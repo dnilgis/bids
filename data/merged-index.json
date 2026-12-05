@@ -1,12 +1,12 @@
 {
  "schema": "agsist-merged-index/1",
- "generated": "2026-12-05T12:49:01Z",
+ "generated": "2026-12-05T12:59:19Z",
  "note": "One row per elevator, crop, delivery period and commodity label. `commodity` and `delivery` are the board's own words, never rewritten. `crop` and `period` are derived here so a consumer can group like with like — `periodVia` says how each period was arrived at, and an inferred year says so. Nothing is averaged. Rows that could not be read are dropped and counted under `dropped`, never quietly omitted.",
  "sources": {
   "scrape": {
    "rows": 25311,
-   "boards": 2088,
-   "generated": "2026-12-05T12:40:28.511Z"
+   "boards": 2094,
+   "generated": "2026-12-05T12:50:27.557Z"
   },
   "barchart": {
    "rows": 0,
@@ -128,38 +128,38 @@
  },
  "dropped": {
   "scrape": {
-   "refused: price is 616.1h old, past the 14h withdrawal": 1,
-   "refused: price is 17.3h old, past the 14h withdrawal": 2,
+   "skipped: price is 616.3h old, past the 14h withdrawal": 1,
+   "refused: price is 17.5h old, past the 14h withdrawal": 2,
    "leftover board file from a retired or disabled source": 34,
-   "broken: price is 853.0h old, past the 14h withdrawal": 9,
-   "refused: price is 829.3h old, past the 14h withdrawal": 1,
-   "refused: price is 119.1h old, past the 14h withdrawal": 3,
+   "broken: price is 853.1h old, past the 14h withdrawal": 9,
+   "refused: price is 829.5h old, past the 14h withdrawal": 1,
+   "refused: price is 119.3h old, past the 14h withdrawal": 3,
    "inMerge is false on the source": 1,
-   "refused: price is 18.0h old, past the 14h withdrawal": 3,
-   "refused: price is 1208.5h old, past the 14h withdrawal": 1,
-   "refused: price is 1383.8h old, past the 14h withdrawal": 1,
-   "broken: price is 1522.3h old, past the 14h withdrawal": 15,
-   "broken: price is 2231.8h old, past the 14h withdrawal": 1,
-   "refused: price is 238.8h old, past the 14h withdrawal": 1,
-   "refused: price is 807.5h old, past the 14h withdrawal": 1,
-   "refused: price is 18.1h old, past the 14h withdrawal": 1,
-   "refused: price is 1290.8h old, past the 14h withdrawal": 1,
-   "refused: price is 1572.1h old, past the 14h withdrawal": 1,
-   "refused: price is 17.5h old, past the 14h withdrawal": 3,
-   "refused: price is 1792.5h old, past the 14h withdrawal": 1,
-   "broken: price is 1698.1h old, past the 14h withdrawal": 1,
-   "refused: price is 78.8h old, past the 14h withdrawal": 1,
-   "refused: price is 18.8h old, past the 14h withdrawal": 1,
-   "refused: price is 143.9h old, past the 14h withdrawal": 1,
-   "broken: price is 377.6h old, past the 14h withdrawal": 7,
-   "broken: price is 378.1h old, past the 14h withdrawal": 1,
-   "broken: price is 357.8h old, past the 14h withdrawal": 11,
-   "refused: price is 1933.1h old, past the 14h withdrawal": 1,
-   "refused: price is 1247.6h old, past the 14h withdrawal": 1,
-   "broken: price is 119.1h old, past the 14h withdrawal": 1,
-   "broken: price is 45.6h old, past the 14h withdrawal": 15,
-   "broken: price is 45.5h old, past the 14h withdrawal": 1,
-   "refused: price is 2157.5h old, past the 14h withdrawal": 1
+   "refused: price is 18.1h old, past the 14h withdrawal": 3,
+   "refused: price is 1208.6h old, past the 14h withdrawal": 1,
+   "refused: price is 1384.0h old, past the 14h withdrawal": 1,
+   "broken: price is 1522.5h old, past the 14h withdrawal": 15,
+   "broken: price is 2232.0h old, past the 14h withdrawal": 1,
+   "refused: price is 239.0h old, past the 14h withdrawal": 1,
+   "skipped: price is 807.6h old, past the 14h withdrawal": 1,
+   "refused: price is 18.3h old, past the 14h withdrawal": 1,
+   "refused: price is 1291.0h old, past the 14h withdrawal": 1,
+   "refused: price is 1572.3h old, past the 14h withdrawal": 1,
+   "refused: price is 17.6h old, past the 14h withdrawal": 3,
+   "refused: price is 1792.6h old, past the 14h withdrawal": 1,
+   "refused: price is 1698.2h old, past the 14h withdrawal": 1,
+   "refused: price is 79.0h old, past the 14h withdrawal": 1,
+   "refused: price is 19.0h old, past the 14h withdrawal": 1,
+   "refused: price is 144.0h old, past the 14h withdrawal": 1,
+   "broken: price is 377.8h old, past the 14h withdrawal": 7,
+   "broken: price is 378.3h old, past the 14h withdrawal": 1,
+   "broken: price is 358.0h old, past the 14h withdrawal": 11,
+   "refused: price is 1933.3h old, past the 14h withdrawal": 1,
+   "refused: price is 1247.8h old, past the 14h withdrawal": 1,
+   "broken: price is 119.3h old, past the 14h withdrawal": 1,
+   "broken: price is 45.8h old, past the 14h withdrawal": 15,
+   "broken: price is 45.6h old, past the 14h withdrawal": 1,
+   "skipped: price is 2157.6h old, past the 14h withdrawal": 1
   },
   "barchart": {},
   "guards": {
@@ -741,8 +741,8 @@
  "facilitiesNotYetInDirectory": [],
  "shards": {
   "dir": "data/merged",
-  "written": 2159,
-  "unchanged": 0,
+  "written": 2158,
+  "unchanged": 1,
   "orphaned": [
    "adm-buffalo-ny-a07d4136.json",
    "adm-clinton-ia-31cca9a2.json",
@@ -2607,36 +2607,9 @@
      "delivery": "Jun/Jul '27 (2027-07)"
     }
    },
-   "now": {
-    "corn": {
-     "cash": 4.8025,
-     "basis": 0.2,
-     "basisCents": 20,
-     "period": "2026-12",
-     "commodity": "Corn",
-     "delivery": "Dec (2027-03)"
-    },
-    "soybeans": {
-     "cash": 13.05,
-     "basis": 0.47,
-     "basisCents": 47,
-     "period": "2026-12",
-     "commodity": "Soybeans",
-     "delivery": "Dec (2027-01)"
-    }
-   },
+   "now": {},
    "pricedAt": "2026-12-04T20:00:32.261Z",
-   "checkedAt": "2026-12-05T12:40:28.511Z",
-   "nowLater": {
-    "wheat": {
-     "cash": 5.86,
-     "basis": -0.15,
-     "basisCents": -15,
-     "period": "2027-06/2027-07",
-     "commodity": "Wheat (Soft Red Winter)",
-     "delivery": "Jun/Jul '27 (2027-07)"
-    }
-   }
+   "checkedAt": "2026-12-05T12:40:28.511Z"
   },
   {
    "place": "ADM||Fostoria|OH",
@@ -40699,7 +40672,7 @@
     }
    },
    "pricedAt": "2026-12-04T19:40:35.142Z",
-   "checkedAt": "2026-12-05T12:10:33.903Z"
+   "checkedAt": "2026-12-05T12:50:27.557Z"
   },
   {
    "place": "CHS Ag Services||Beltrami|MN",
@@ -40787,7 +40760,7 @@
     }
    },
    "pricedAt": "2026-12-04T19:40:35.142Z",
-   "checkedAt": "2026-12-05T12:10:33.903Z"
+   "checkedAt": "2026-12-05T12:50:27.557Z"
   },
   {
    "place": "CHS Ag Services||Callaway|MN",
@@ -40875,7 +40848,7 @@
     }
    },
    "pricedAt": "2026-12-04T19:40:35.142Z",
-   "checkedAt": "2026-12-05T12:10:33.903Z"
+   "checkedAt": "2026-12-05T12:50:27.557Z"
   },
   {
    "place": "CHS Ag Services||Crookston Terminal|MN",
@@ -40963,7 +40936,7 @@
     }
    },
    "pricedAt": "2026-12-04T19:40:35.142Z",
-   "checkedAt": "2026-12-05T12:10:33.903Z"
+   "checkedAt": "2026-12-05T12:50:27.557Z"
   },
   {
    "place": "CHS Ag Services||Erskine|MN",
@@ -41051,7 +41024,7 @@
     }
    },
    "pricedAt": "2026-12-04T19:40:35.142Z",
-   "checkedAt": "2026-12-05T12:10:33.903Z"
+   "checkedAt": "2026-12-05T12:50:27.557Z"
   },
   {
    "place": "CHS Ag Services||Greenbush|MN",
@@ -41120,7 +41093,7 @@
     }
    },
    "pricedAt": "2026-12-04T19:40:35.142Z",
-   "checkedAt": "2026-12-05T12:10:33.903Z"
+   "checkedAt": "2026-12-05T12:50:27.557Z"
   },
   {
    "place": "CHS Ag Services||Grygla|MN",
@@ -41189,7 +41162,7 @@
     }
    },
    "pricedAt": "2026-12-04T19:40:35.142Z",
-   "checkedAt": "2026-12-05T12:10:33.903Z"
+   "checkedAt": "2026-12-05T12:50:27.557Z"
   },
   {
    "place": "CHS Ag Services||Hazel|MN",
@@ -41277,7 +41250,7 @@
     }
    },
    "pricedAt": "2026-12-04T19:40:35.142Z",
-   "checkedAt": "2026-12-05T12:10:33.903Z"
+   "checkedAt": "2026-12-05T12:50:27.557Z"
   },
   {
    "place": "CHS Ag Services||Mahnomen|MN",
@@ -41365,7 +41338,7 @@
     }
    },
    "pricedAt": "2026-12-04T19:40:35.142Z",
-   "checkedAt": "2026-12-05T12:10:33.903Z"
+   "checkedAt": "2026-12-05T12:50:27.557Z"
   },
   {
    "place": "CHS Ag Services||Oklee|MN",
@@ -41453,7 +41426,7 @@
     }
    },
    "pricedAt": "2026-12-04T19:40:35.142Z",
-   "checkedAt": "2026-12-05T12:10:33.903Z"
+   "checkedAt": "2026-12-05T12:50:27.557Z"
   },
   {
    "place": "CHS Ag Services||Roseau|MN",
@@ -41522,7 +41495,7 @@
     }
    },
    "pricedAt": "2026-12-04T19:40:35.142Z",
-   "checkedAt": "2026-12-05T12:10:33.903Z"
+   "checkedAt": "2026-12-05T12:50:27.557Z"
   },
   {
    "place": "CHS Ag Services||Ulen|MN",
@@ -41610,7 +41583,7 @@
     }
    },
    "pricedAt": "2026-12-04T19:40:35.142Z",
-   "checkedAt": "2026-12-05T12:10:33.903Z"
+   "checkedAt": "2026-12-05T12:50:27.557Z"
   },
   {
    "place": "CHS Ag Services||Warren|MN",
@@ -41699,7 +41672,7 @@
     }
    },
    "pricedAt": "2026-12-04T19:40:35.142Z",
-   "checkedAt": "2026-12-05T12:10:33.903Z"
+   "checkedAt": "2026-12-05T12:50:27.557Z"
   },
   {
    "place": "CHS Big Sky||Havre|MT",
@@ -78970,9 +78943,18 @@
      "delivery": "06/01/2027"
     }
    },
-   "now": {},
+   "now": {
+    "soybeans": {
+     "cash": 12.03,
+     "basis": -0.55,
+     "basisCents": -55,
+     "period": "2026-12",
+     "commodity": "Soybeans",
+     "delivery": "12/01/2026"
+    }
+   },
    "pricedAt": "2026-12-04T20:30:34.520Z",
-   "checkedAt": "2026-12-05T12:10:33.903Z"
+   "checkedAt": "2026-12-05T12:50:27.557Z"
   },
   {
    "place": "Farmers Win Cooperative||Bremer|IA",
@@ -79023,9 +79005,26 @@
      "delivery": "06/01/2027"
     }
    },
-   "now": {},
+   "now": {
+    "corn": {
+     "cash": 4.23,
+     "basis": -0.37,
+     "basisCents": -37,
+     "period": "2026-12",
+     "commodity": "Corn",
+     "delivery": "12/01/2026"
+    },
+    "soybeans": {
+     "cash": 11.92,
+     "basis": -0.66,
+     "basisCents": -66,
+     "period": "2026-12",
+     "commodity": "Soybeans",
+     "delivery": "12/01/2026"
+    }
+   },
    "pricedAt": "2026-12-04T19:30:53.702Z",
-   "checkedAt": "2026-12-05T12:10:33.903Z"
+   "checkedAt": "2026-12-05T12:50:27.557Z"
   },
   {
    "place": "Farmers Win Cooperative||Cresco|IA",
@@ -79076,9 +79075,26 @@
      "delivery": "06/01/2027"
     }
    },
-   "now": {},
+   "now": {
+    "corn": {
+     "cash": 4.15,
+     "basis": -0.45,
+     "basisCents": -45,
+     "period": "2026-12",
+     "commodity": "Corn",
+     "delivery": "12/01/2026"
+    },
+    "soybeans": {
+     "cash": 11.74,
+     "basis": -0.84,
+     "basisCents": -84,
+     "period": "2026-12",
+     "commodity": "Soybeans",
+     "delivery": "12/01/2026"
+    }
+   },
    "pricedAt": "2026-12-04T19:30:53.702Z",
-   "checkedAt": "2026-12-05T12:10:33.903Z"
+   "checkedAt": "2026-12-05T12:50:27.557Z"
   },
   {
    "place": "Farmers Win Cooperative||F'Burg|IA",
@@ -79129,9 +79145,26 @@
      "delivery": "06/01/2027"
     }
    },
-   "now": {},
+   "now": {
+    "corn": {
+     "cash": 4.2,
+     "basis": -0.4,
+     "basisCents": -40,
+     "period": "2026-12",
+     "commodity": "Corn",
+     "delivery": "12/01/2026"
+    },
+    "soybeans": {
+     "cash": 11.82,
+     "basis": -0.76,
+     "basisCents": -76,
+     "period": "2026-12",
+     "commodity": "Soybeans",
+     "delivery": "12/01/2026"
+    }
+   },
    "pricedAt": "2026-12-04T19:30:53.702Z",
-   "checkedAt": "2026-12-05T12:10:33.903Z"
+   "checkedAt": "2026-12-05T12:50:27.557Z"
   },
   {
    "place": "Farmers Win Cooperative||Granger|IA",
@@ -79182,9 +79215,26 @@
      "delivery": "06/01/2027"
     }
    },
-   "now": {},
+   "now": {
+    "corn": {
+     "cash": 4.1,
+     "basis": -0.5,
+     "basisCents": -50,
+     "period": "2026-12",
+     "commodity": "Corn",
+     "delivery": "12/01/2026"
+    },
+    "soybeans": {
+     "cash": 11.7,
+     "basis": -0.88,
+     "basisCents": -88,
+     "period": "2026-12",
+     "commodity": "Soybeans",
+     "delivery": "12/01/2026"
+    }
+   },
    "pricedAt": "2026-12-04T19:30:53.702Z",
-   "checkedAt": "2026-12-05T12:10:33.903Z"
+   "checkedAt": "2026-12-05T12:50:27.557Z"
   },
   {
    "place": "Farmers Win Cooperative||Hawkeye|IA",
@@ -79235,9 +79285,26 @@
      "delivery": "06/01/2027"
     }
    },
-   "now": {},
+   "now": {
+    "corn": {
+     "cash": 4.18,
+     "basis": -0.42,
+     "basisCents": -42,
+     "period": "2026-12",
+     "commodity": "Corn",
+     "delivery": "12/01/2026"
+    },
+    "soybeans": {
+     "cash": 11.81,
+     "basis": -0.77,
+     "basisCents": -77,
+     "period": "2026-12",
+     "commodity": "Soybeans",
+     "delivery": "12/01/2026"
+    }
+   },
    "pricedAt": "2026-12-04T19:30:53.702Z",
-   "checkedAt": "2026-12-05T12:10:33.903Z"
+   "checkedAt": "2026-12-05T12:50:27.557Z"
   },
   {
    "place": "Farmers Win Cooperative||Homeland|IA",
@@ -79279,9 +79346,18 @@
      "delivery": "06/01/2027"
     }
    },
-   "now": {},
+   "now": {
+    "corn": {
+     "cash": 4.35,
+     "basis": -0.25,
+     "basisCents": -25,
+     "period": "2026-12",
+     "commodity": "Corn",
+     "delivery": "12/01/2026"
+    }
+   },
    "pricedAt": "2026-12-04T19:30:53.702Z",
-   "checkedAt": "2026-12-05T12:10:33.903Z"
+   "checkedAt": "2026-12-05T12:50:27.557Z"
   },
   {
    "place": "Farmers Win Cooperative||Houston|MN",
@@ -79332,9 +79408,26 @@
      "delivery": "06/01/2027"
     }
    },
-   "now": {},
+   "now": {
+    "corn": {
+     "cash": 4,
+     "basis": -0.6,
+     "basisCents": -60,
+     "period": "2026-12",
+     "commodity": "Corn",
+     "delivery": "12/01/2026"
+    },
+    "soybeans": {
+     "cash": 11.55,
+     "basis": -1.03,
+     "basisCents": -103,
+     "period": "2026-12",
+     "commodity": "Soybeans",
+     "delivery": "12/01/2026"
+    }
+   },
    "pricedAt": "2026-12-04T19:30:53.702Z",
-   "checkedAt": "2026-12-05T12:10:33.903Z"
+   "checkedAt": "2026-12-05T12:50:27.557Z"
   },
   {
    "place": "Farmers Win Cooperative||Mabel|MN",
@@ -79385,9 +79478,26 @@
      "delivery": "06/01/2027"
     }
    },
-   "now": {},
+   "now": {
+    "corn": {
+     "cash": 4,
+     "basis": -0.6,
+     "basisCents": -60,
+     "period": "2026-12",
+     "commodity": "Corn",
+     "delivery": "12/01/2026"
+    },
+    "soybeans": {
+     "cash": 11.68,
+     "basis": -0.9,
+     "basisCents": -90,
+     "period": "2026-12",
+     "commodity": "Soybeans",
+     "delivery": "12/01/2026"
+    }
+   },
    "pricedAt": "2026-12-04T19:30:53.702Z",
-   "checkedAt": "2026-12-05T12:10:33.903Z"
+   "checkedAt": "2026-12-05T12:50:27.557Z"
   },
   {
    "place": "Farmers Win Cooperative||Poet Fairbank|IA",
@@ -79429,9 +79539,18 @@
      "delivery": "06/01/2027"
     }
    },
-   "now": {},
+   "now": {
+    "corn": {
+     "cash": 4.38,
+     "basis": -0.22,
+     "basisCents": -22,
+     "period": "2026-12",
+     "commodity": "Corn",
+     "delivery": "12/01/2026"
+    }
+   },
    "pricedAt": "2026-12-04T19:30:53.702Z",
-   "checkedAt": "2026-12-05T12:10:33.903Z"
+   "checkedAt": "2026-12-05T12:50:27.557Z"
   },
   {
    "place": "Farmers Win Cooperative||Poet Shell Rock|IA",
@@ -79473,9 +79592,18 @@
      "delivery": "06/01/2027"
     }
    },
-   "now": {},
+   "now": {
+    "corn": {
+     "cash": 4.4,
+     "basis": -0.2,
+     "basisCents": -20,
+     "period": "2026-12",
+     "commodity": "Corn",
+     "delivery": "12/01/2026"
+    }
+   },
    "pricedAt": "2026-12-04T19:30:53.702Z",
-   "checkedAt": "2026-12-05T12:10:33.903Z"
+   "checkedAt": "2026-12-05T12:50:27.557Z"
   },
   {
    "place": "Farmers Win Cooperative||Ridgeway|IA",
@@ -79526,9 +79654,26 @@
      "delivery": "06/01/2027"
     }
    },
-   "now": {},
+   "now": {
+    "corn": {
+     "cash": 4.15,
+     "basis": -0.45,
+     "basisCents": -45,
+     "period": "2026-12",
+     "commodity": "Corn",
+     "delivery": "12/01/2026"
+    },
+    "soybeans": {
+     "cash": 11.74,
+     "basis": -0.84,
+     "basisCents": -84,
+     "period": "2026-12",
+     "commodity": "Soybeans",
+     "delivery": "12/01/2026"
+    }
+   },
    "pricedAt": "2026-12-04T19:30:53.702Z",
-   "checkedAt": "2026-12-05T12:10:33.903Z"
+   "checkedAt": "2026-12-05T12:50:27.557Z"
   },
   {
    "place": "Farmers Win Cooperative||Rushford|MN",
@@ -79579,9 +79724,26 @@
      "delivery": "06/01/2027"
     }
    },
-   "now": {},
+   "now": {
+    "corn": {
+     "cash": 3.97,
+     "basis": -0.63,
+     "basisCents": -63,
+     "period": "2026-12",
+     "commodity": "Corn",
+     "delivery": "12/01/2026"
+    },
+    "soybeans": {
+     "cash": 11.59,
+     "basis": -0.99,
+     "basisCents": -99,
+     "period": "2026-12",
+     "commodity": "Soybeans",
+     "delivery": "12/01/2026"
+    }
+   },
    "pricedAt": "2026-12-04T19:30:53.702Z",
-   "checkedAt": "2026-12-05T12:10:33.903Z"
+   "checkedAt": "2026-12-05T12:50:27.557Z"
   },
   {
    "place": "Farmers Win Cooperative||Spring Grove|MN",
@@ -79632,9 +79794,26 @@
      "delivery": "06/01/2027"
     }
    },
-   "now": {},
+   "now": {
+    "corn": {
+     "cash": 3.95,
+     "basis": -0.65,
+     "basisCents": -65,
+     "period": "2026-12",
+     "commodity": "Corn",
+     "delivery": "12/01/2026"
+    },
+    "soybeans": {
+     "cash": 11.65,
+     "basis": -0.93,
+     "basisCents": -93,
+     "period": "2026-12",
+     "commodity": "Soybeans",
+     "delivery": "12/01/2026"
+    }
+   },
    "pricedAt": "2026-12-04T19:30:53.702Z",
-   "checkedAt": "2026-12-05T12:10:33.903Z"
+   "checkedAt": "2026-12-05T12:50:27.557Z"
   },
   {
    "place": "Farmers Win Cooperative||SRSP|IA",
@@ -79676,9 +79855,18 @@
      "delivery": "06/01/2027"
     }
    },
-   "now": {},
+   "now": {
+    "soybeans": {
+     "cash": 12.18,
+     "basis": -0.4,
+     "basisCents": -40,
+     "period": "2026-12",
+     "commodity": "Soybeans",
+     "delivery": "12/01/2026"
+    }
+   },
    "pricedAt": "2026-12-04T19:30:53.702Z",
-   "checkedAt": "2026-12-05T12:10:33.903Z"
+   "checkedAt": "2026-12-05T12:50:27.557Z"
   },
   {
    "place": "Farmers Win Cooperative||Sumner|IA",
@@ -79729,9 +79917,26 @@
      "delivery": "06/01/2027"
     }
    },
-   "now": {},
+   "now": {
+    "corn": {
+     "cash": 4.18,
+     "basis": -0.42,
+     "basisCents": -42,
+     "period": "2026-12",
+     "commodity": "Corn",
+     "delivery": "12/01/2026"
+    },
+    "soybeans": {
+     "cash": 11.86,
+     "basis": -0.72,
+     "basisCents": -72,
+     "period": "2026-12",
+     "commodity": "Soybeans",
+     "delivery": "12/01/2026"
+    }
+   },
    "pricedAt": "2026-12-04T19:30:53.702Z",
-   "checkedAt": "2026-12-05T12:10:33.903Z"
+   "checkedAt": "2026-12-05T12:50:27.557Z"
   },
   {
    "place": "Farmers Win Cooperative||Valero|IA",
@@ -79773,9 +79978,18 @@
      "delivery": "06/01/2027"
     }
    },
-   "now": {},
+   "now": {
+    "corn": {
+     "cash": 4.3,
+     "basis": -0.3,
+     "basisCents": -30,
+     "period": "2026-12",
+     "commodity": "Corn",
+     "delivery": "12/01/2026"
+    }
+   },
    "pricedAt": "2026-12-04T19:30:53.702Z",
-   "checkedAt": "2026-12-05T12:10:33.903Z"
+   "checkedAt": "2026-12-05T12:50:27.557Z"
   },
   {
    "place": "Farmers Win Cooperative||Viserion|IA",
@@ -79816,7 +80030,17 @@
    },
    "now": {},
    "pricedAt": "2026-12-04T19:30:53.702Z",
-   "checkedAt": "2026-12-05T12:10:33.903Z"
+   "checkedAt": "2026-12-05T12:50:27.557Z",
+   "nowLater": {
+    "soybeans": {
+     "cash": 12.34,
+     "basis": -0.29,
+     "basisCents": -29,
+     "period": "2027-04",
+     "commodity": "Soybeans",
+     "delivery": "04/01/2027"
+    }
+   }
   },
   {
    "place": "Farmward Cooperative||Farmward Cooperative - Clements|MN",
@@ -89969,16 +90193,7 @@
      "delivery": "Dec 26"
     }
    },
-   "now": {
-    "soybeans": {
-     "cash": 12.53,
-     "basis": -0.05,
-     "basisCents": -5,
-     "period": "2026-12",
-     "commodity": "Soybeans-AGP",
-     "delivery": "Dec 26"
-    }
-   },
+   "now": {},
    "pricedAt": "2026-12-04T19:20:31.037Z",
    "checkedAt": "2026-12-05T12:40:28.511Z"
   },
@@ -113724,7 +113939,7 @@
     }
    },
    "pricedAt": "2026-12-04T21:36:49.102Z",
-   "checkedAt": "2026-12-05T11:10:27.866Z"
+   "checkedAt": "2026-12-05T12:50:27.557Z"
   },
   {
    "place": "Landus Cooperative||Hamlin|IA",
@@ -113795,7 +114010,7 @@
     }
    },
    "pricedAt": "2026-12-04T21:36:49.102Z",
-   "checkedAt": "2026-12-05T11:10:27.866Z"
+   "checkedAt": "2026-12-05T12:50:27.557Z"
   },
   {
    "place": "Landus Cooperative||Ida Grove|IA",
@@ -113866,7 +114081,7 @@
     }
    },
    "pricedAt": "2026-12-04T21:36:49.102Z",
-   "checkedAt": "2026-12-05T11:10:27.866Z"
+   "checkedAt": "2026-12-05T12:50:27.557Z"
   },
   {
    "place": "Landus Cooperative||Jefferson|IA",
@@ -113937,7 +114152,7 @@
     }
    },
    "pricedAt": "2026-12-04T21:36:49.102Z",
-   "checkedAt": "2026-12-05T11:10:27.866Z"
+   "checkedAt": "2026-12-05T12:50:27.557Z"
   },
   {
    "place": "Landus Cooperative||Lake City|IA",
@@ -131439,24 +131654,7 @@
      "delivery": "June 27"
     }
    },
-   "now": {
-    "corn": {
-     "cash": 3.9,
-     "basis": -0.7,
-     "basisCents": -70,
-     "period": "2026-12",
-     "commodity": "Corn",
-     "delivery": "December 26"
-    },
-    "soybeans": {
-     "cash": 11.83,
-     "basis": -0.75,
-     "basisCents": -75,
-     "period": "2026-12",
-     "commodity": "Soybeans",
-     "delivery": "December 26"
-    }
-   },
+   "now": {},
    "pricedAt": "2026-12-04T19:40:35.142Z",
    "checkedAt": "2026-12-05T12:40:28.511Z"
   },
@@ -131523,36 +131721,9 @@
      "delivery": "June 27"
     }
    },
-   "now": {
-    "corn": {
-     "cash": 3.95,
-     "basis": -0.65,
-     "basisCents": -65,
-     "period": "2026-12",
-     "commodity": "Corn",
-     "delivery": "December 26"
-    },
-    "soybeans": {
-     "cash": 11.83,
-     "basis": -0.75,
-     "basisCents": -75,
-     "period": "2026-12",
-     "commodity": "Soybeans",
-     "delivery": "December 26"
-    }
-   },
+   "now": {},
    "pricedAt": "2026-12-04T19:40:35.142Z",
-   "checkedAt": "2026-12-05T12:40:28.511Z",
-   "nowLater": {
-    "wheat": {
-     "cash": 5.16,
-     "basis": -0.85,
-     "basisCents": -85,
-     "period": "newcrop-2027",
-     "commodity": "Soft Red Winter Wheat",
-     "delivery": "New crop 2027"
-    }
-   }
+   "checkedAt": "2026-12-05T12:40:28.511Z"
   },
   {
    "place": "Northwood Equity Elevator||Hatton|ND",
@@ -135801,7 +135972,7 @@
     }
    },
    "pricedAt": "2026-12-05T01:26:05.737Z",
-   "checkedAt": "2026-12-05T12:10:33.903Z"
+   "checkedAt": "2026-12-05T12:50:27.557Z"
   },
   {
    "place": "Premier Cooperative - IL||Broadlands|IL",
@@ -154251,32 +154422,7 @@
      "delivery": "07/01/2027"
     }
    },
-   "now": {
-    "corn": {
-     "cash": 4.35,
-     "basis": -0.25,
-     "basisCents": -25,
-     "period": "2026-12",
-     "commodity": "Corn",
-     "delivery": "12/01/2026"
-    },
-    "soybeans": {
-     "cash": 12.28,
-     "basis": -0.3,
-     "basisCents": -30,
-     "period": "2026-12",
-     "commodity": "Soybeans",
-     "delivery": "12/01/2026"
-    },
-    "wheat": {
-     "cash": 5.5,
-     "basis": -0.35,
-     "basisCents": -35,
-     "period": "2026-12",
-     "commodity": "Wheat",
-     "delivery": "12/01/2026"
-    }
-   },
+   "now": {},
    "pricedAt": "2026-12-04T19:30:53.702Z",
    "checkedAt": "2026-12-05T12:40:28.511Z"
   },
