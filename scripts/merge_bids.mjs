@@ -591,8 +591,16 @@ export const TOWN_ZIP_SLACK_KM = 1;
 export function displayTown(f, geo, t = {}) {
   const none = (why) => ({ town: null, townVia: null, townWhy: why });
   const city = String(f?.city ?? "").trim();
+  const st = String(f?.state ?? "").toUpperCase();
+  /* 0. "manifest": the source file states the town, with the evidence for it
+        in its own note (placedBy). Read before the NAMEY_CITY gate, because
+        "United Energy Necedah" names no grain word and is still not a town. */
+  const mt = f?.via === "scrape" && t.manifestTown ? t.manifestTown(f.source) : null;
+  if (mt && city) {
+    const tn = (t.canon && t.canon(mt, st)) || mt;
+    if (normTown(tn) !== normTown(city)) return { town: tn, townVia: "manifest", townWhy: null };
+  }
   if (!city || !NAMEY_CITY.test(city)) return none(null);
-  const st = String(f.state ?? "").toUpperCase();
   const g = f.via === "scrape" ? (geo?.places || {})[f.source] : null;
   const rf = String(g?.resolvedFrom ?? "");
   const ok = (town, via) => {
@@ -670,6 +678,13 @@ function townTables() {
       return best ? { zip: best, km: bd } : null;
     },
     canon: (town, st) => canonMap.get(`${normTown(town)}|${st}`) || null,
+    /* The town a generated manifest states for a label that is not one
+       (scripts/stonehedge-manifests.mjs, 2026-12-08: "United Energy Necedah"
+       -> Necedah, from the licence roll that names it). */
+    manifestTown: (() => {
+      const files = sourceFiles();
+      return (id) => { const t = files.get(id)?.town; return typeof t === "string" && t.trim() ? t.trim() : null; };
+    })(),
   };
 }
 
