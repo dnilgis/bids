@@ -460,6 +460,12 @@ test("every manifest passes validateSource and its picker id and name are on the
   }
 });
 
+const n2 = (x) => String(x ?? "").toLowerCase().replace(/[^a-z0-9]/g, "");
+function zipCentre(z) {
+  const f = join(ROOT, "data/zips", `${String(z).slice(0, 2)}.json`);
+  return existsSync(f) ? (JSON.parse(readFileSync(f, "utf8"))[z] ?? null) : null;
+}
+
 test("manifests are what the generator produces from the evidence, and coordinates are never invented", () => {
   const { manifests } = buildManifests();
   // The generator and sources/ must hold exactly the same set. When the
@@ -484,6 +490,18 @@ test("manifests are what the generator produces from the evidence, and coordinat
       assert.ok(claimed.some((c) => c && c.lat === disk.lat && c.lon === disk.lon && c.precision === disk.latPrecision),
         `${disk.id}: coordinate is not one of the rows it claims`);
     }
+    else if (disk.placedBy) {
+      /* placed without a claim (2026-12-08): the town centre from a licence row
+         of its own operator at that town, or the ZIP table's centroid for the
+         one ZIP that town has. Never a lookup, never another business's point. */
+      assert.equal(disk.latPrecision, "town", `${disk.id}: a placed-not-claimed label is never more precise than its town`);
+      assert.ok(["licence-roll", "zip-table"].includes(disk.placedBy), `${disk.id}: ${disk.placedBy} carries a coordinate`);
+      const zc = disk.zip ? zipCentre(disk.zip) : null;
+      const roll = Object.values(geo.registry).some((r) => r.state === disk.state && r.lat === disk.lat && r.lon === disk.lon
+        && r.precision === "town" && n2(r.location) === n2(disk.town));
+      assert.ok(roll || (zc && zc[0] === disk.lat && zc[1] === disk.lon),
+        `${disk.id}: coordinate is neither its town's licence row nor its ZIP's centroid`);
+    }
     else { assert.ok(text.includes(String(disk.lat)) && text.includes(String(disk.lon)), `${disk.id}: coordinate not in the roster`); }
   }
   assert.ok(nulls >= 0);
@@ -491,11 +509,18 @@ test("manifests are what the generator produces from the evidence, and coordinat
 
 /* Cendak and United Cooperative are not in the roster. Since 2026-10-18 they are
    identified from the licence rolls instead (scripts/stonehedge-manifests.mjs,
-   registryEvidence). What used to be "no manifest at all" is now checked row by
-   row: every one claims a licence row of ITS operator, in ITS state, whose town
-   IS the label or the label less one generic word, and a label with no such row
-   or one that shares its town with another label has no manifest. */
-test("operators not in the roster: a manifest only where a licence row names the town", () => {
+   registryEvidence). A manifest that CLAIMS a licence row claims one of ITS
+   operator, in ITS state, whose town IS the label, the label less one generic
+   word, or (2026-12-08) the label less the operator's own name and one plant
+   word ("United Energy Necedah").
+   CHANGED 2026-12-08, and the later rule wins: this test used to assert that
+   Ripon North/South, Auroraville North, Center Valley, United Energy Necedah and
+   Niles had NO manifest. That locked in the bug a farmer called about (no
+   prices for the Necedah ethanol plant). Sig's rule (Nov 10, restated Dec 8)
+   is that no elevator is dropped; every one of them is now published, placed
+   by the best evidence on file and saying which (placedBy), and a label no
+   evidence places is published flagged needsTown with no coordinate. */
+test("operators not in the roster: a claim only where a licence row names the town, and no location is dropped", () => {
   const geo = JSON.parse(readFileSync(join(ROOT, "geocodes/places.json"), "utf8"));
   const want = { cendakcooperative: ["CenDak Cooperative", "ND"], unitedcooperative: ["United Cooperative", "WI"] };
   const files = readdirSync(join(ROOT, "sources")).filter((f) => /^(cendakcooperative|unitedcooperative)-/.test(f));
@@ -506,23 +531,32 @@ test("operators not in the roster: a manifest only where a licence row names the
     assert.equal(m.operator, op, m.id);
     assert.equal(m.state, st, m.id);
     const regs = [].concat(m.registryId ?? []);
-    assert.ok(regs.length >= 1, `${m.id}: claims no licence row`);
+    if (!m.placedBy) assert.ok(regs.length >= 1, `${m.id}: identified by the roll but claims no licence row`);
+    if (m.needsTown) { assert.equal(m.lat, null, `${m.id}: needs a town and has a coordinate`); assert.equal(regs.length, 0, m.id); }
     for (const r of regs) {
       const row = geo.registry[r.replace(/^reg:/, "")];
       assert.ok(row, `${m.id}: ${r} is not a licence row`);
       assert.equal(row.operator, op, `${m.id}: ${r} is another operator's row`);
       assert.equal(row.state, st, `${m.id}: ${r} is in ${row.state}`);
-      assert.ok(n(row.location) === n(m.location) || n(row.location) === n(m.location.replace(/\s+(grain|elevator)$/i, "")),
+      const label = m.location, less = label.replace(/\s+(grain|elevator)$/i, ""),
+            plant = label.replace(new RegExp(`^${op.split(" ")[0]}\\s+(energy|ethanol)\\s+`, "i"), "");
+      assert.ok([label, less, plant].some((x) => n(row.location) === n(x)),
         `${m.id}: the label ${m.location} is not the town ${row.location}`);
     }
   }
   const ids = new Set(files.map((f) => f.replace(/\.json$/, "")));
-  /* two yards one roll row: not identified; no roll row: not identified; no bids: not written */
-  for (const no of ["unitedcooperative-riponnorthgrain", "unitedcooperative-riponsouthgrain",
-                    "unitedcooperative-auroravillenorthgrain", "unitedcooperative-centervalleygrain",
-                    "unitedcooperative-unitedenergynecedah", "cendakcooperative-niles", "cendakcooperative-futuresonly"])
-    assert.ok(!ids.has(no), `${no} has a manifest`);
-  assert.equal(files.length, 26);
+  for (const yes of ["unitedcooperative-riponnorthgrain", "unitedcooperative-riponsouthgrain",
+                     "unitedcooperative-auroravillenorthgrain", "unitedcooperative-centervalleygrain",
+                     "unitedcooperative-unitedenergynecedah", "unitedcooperative-unitedethanolmilton",
+                     "cendakcooperative-niles"])
+    assert.ok(ids.has(yes), `${yes} has no manifest: a board location was dropped`);
+  /* Two yards in Ripon and the roll lists Ripon once: both published, neither claims it. */
+  for (const r of ["unitedcooperative-riponnorthgrain", "unitedcooperative-riponsouthgrain"]) {
+    const m = JSON.parse(readFileSync(join(ROOT, "sources", `${r}.json`), "utf8"));
+    assert.equal(m.town, "Ripon"); assert.equal(m.registryId, undefined, `${r} claims a roll row two yards share`);
+  }
+  assert.ok(!ids.has("cendakcooperative-futuresonly"), "the futures row is not a location");
+  assert.equal(files.length, 35);
 });
 
 test("every stonehedge manifest builds a valid board file through buildFile", () => {
