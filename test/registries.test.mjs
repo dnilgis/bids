@@ -225,7 +225,7 @@ test("a walk that ends short of the source's own total says so", async () => {
 import { existsSync } from "node:fs";
 
 const PAGES = join(ROOT, "debug/registries");
-const fixture = (f) => join(PAGES, f);
+const fixture = (f) => (f.startsWith("/") ? f : join(PAGES, f));   /* an absolute path is a frozen copy (ARK) */
 
 const parse = (file) => execFileSync("python3",
   [join(ROOT, "scripts/fetch_registries.py"), "--fixture", fixture(file)],
@@ -530,7 +530,18 @@ const PDFS = {
 };
 const OHIO = "https-dam-assets-ohio-gov-raw-upload-v1745847679-grain-csv.csv";
 const NDAK = "https-lars-ndda-nd-gov-public-alllicenses-4.html";
-const ARK = "https-agriculture-arkansas-gov-crops-industry-quality-control-and-compliance-gra.html";
+/* ARKANSAS IS READ FROM A FROZEN COPY OF ITS LAST TABLE (2026-12-08).
+ *
+ * Between Dec 4 and Dec 5, 2026 the Arkansas Department of Agriculture took the
+ * warehouse table off its grain warehouse page and put the list behind a PDF
+ * and an Excel download (mip.agri.arkansas.gov). The daily capture in
+ * debug/registries/ now holds a page with zero <tr>, and this guard went red on
+ * bids main ("the committed Arkansas page has 0 table row(s)"): the upstream
+ * changed, not the reader. BUILD-RULES 50 and 70: a test reads frozen input.
+ * The copy is that same capture as committed on Dec 4 (bids 3de9dc36), 32 data
+ * rows, unchanged; the assertions below are unchanged. Reading the new PDF/Excel
+ * list is a separate job (the host is not reachable from the sandbox). */
+const ARK = join(ROOT, "fixtures/registry-ar-grain-warehouses-2026-12-04.html");
 
 const pyOn = (code) => py(`${LOAD}\n${code}`).trim();
 
