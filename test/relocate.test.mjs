@@ -131,7 +131,12 @@ test("relocated with the widget's own delivery periods, Frontier publishes the v
 });
 
 test("every Frontier manifest builds a valid board from the relocated table, under the identity it already declares", () => {
-  const files = readdirSync(join(ROOT, "sources")).filter((f) => f.startsWith("frontiercooperative-"));
+  const all = readdirSync(join(ROOT, "sources")).filter((f) => f.startsWith("frontiercooperative-"));
+  /* locations first seen on the Dec 9 capture are not on the Sep 26 board this
+     test relocates; test/stonehedge.test.mjs checks them against their own capture */
+  const later = all.filter((f) => /component-rendered-\d{4}-\d{2}-\d{2}\.html/.test(JSON.parse(readFileSync(join(ROOT, "sources", f), "utf8")).note ?? ""));
+  assert.equal(later.length, 10, later.join(", "));
+  const files = all.filter((f) => !later.includes(f));
   assert.ok(files.length >= 40);
   for (const f of files) {
     const m = JSON.parse(readFileSync(join(ROOT, "sources", f), "utf8"));
