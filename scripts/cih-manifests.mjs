@@ -27,6 +27,7 @@
 import { readFileSync, writeFileSync, existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { extract, widgetUrl, legacyUrl } from "../lib/adapters/cih.mjs";
+import { placeLabel, evidenceStates, homeState, zipCoord, placedText, townZips } from "./place-label.mjs";
 
 const ROOT = fileURLToPath(new URL("../", import.meta.url));
 const rd = (p) => readFileSync(ROOT + p, "utf8");
@@ -34,8 +35,11 @@ const CAPTURED = "2026-10-02";
 
 /* site slug -> the CIH site number on the customer's page, the operator's name
    exactly as the directory spells it, and the page that embeds the widget.
-   Ladd Elevator and Russell Grain are captured and have no usable directory
-   identity for their cards, so they are listed and reported, never written. */
+   Ladd Elevator and Russell Grain have no roster or known-elevators identity
+   for their cards; since 2026-12-09 their cards are placed by scripts/place-label.mjs
+   like every other label nothing identifies (never drop an elevator). Ladd's
+   operator name is its own licence row's (geocodes/places.json
+   IL|laddelevatorcompany|northladd, data/directory.json "Ladd Elevator Company"). */
 export const SITES = {
   alcorn:                    { siteId: "239483", operator: "Al-Corn Clean Fuel",               page: "https://al-corn.com/cash-bids/" },
   bushmillsethanol:          { siteId: "110773", operator: "Bushmills Ethanol Inc.",           page: "https://bushmillsethanol.com/corn-procurement-and-pricing/" },
@@ -46,7 +50,7 @@ export const SITES = {
   granitefallsenergy:        { siteId: "15460",  operator: "Granite Falls Energy LLC",         page: "https://granitefallsenergy.com/" },
   homelandenergysolutions:   { siteId: "15563",  operator: "Homeland Energy Solutions",        page: "https://www.homelandenergysolutions.com/grain-bids/" },
   huskerag:                  { siteId: "106378", operator: "Husker Ag, LLC",                   page: "https://huskerag.com/cash-bids/" },
-  laddelevator:              { siteId: "25584",  operator: null,                               page: "https://laddelevator.com/bids/" },
+  laddelevator:              { siteId: "25584",  operator: "Ladd Elevator Company",                             page: "https://laddelevator.com/bids/" },
   lincolnwayenergy:          { siteId: "106377", operator: "Lincolnway Energy LLC",            page: "https://lincolnwayenergy.com/corn-bids/" },
   littlesiouxcornprocessors: { siteId: "15569",  operator: "Little Sioux Corn Processors",     page: "https://littlesiouxcornprocessors.com/" },
   norfolkcrush:              { siteId: "132225", operator: "Norfolk Crush",                    page: "https://norfolkcrush.com/bid-offers-soybeans/" },
@@ -64,6 +68,21 @@ export const SITES = {
      either), Mogler Farms (two cards) and Guardian Lima (no directory row) are
      captured too and do not identify, so they are not listed. */
   nebraskacornprocessing:    { siteId: "15591",  operator: "Nebraska Corn Processing", captured: "2026-10-18", page: "https://nebraskacornprocessing.com/grain-bids/" },
+};
+
+/* NOTHING ON A BOARD IS DROPPED (2026-12-09, the Nov 10 rule). A card that is
+   not a place a farmer delivers to is listed here with its reason, and
+   test/no-dropped-locations.test.mjs counts everything else. */
+export const HELD = {
+  "russellgrain: Picked Up": "ask the owner: a price for grain Russell Grain picks up at the farm, not a delivery point",
+};
+
+/* BUYER PLANTS THE LABEL NAMES BY THE BUYER ALONE. A delivery point at another
+   business's plant, placed at that plant's town from the buyer's own directory
+   row. No coordinate is taken: the town is the buyer's, the pin would be a guess. */
+export const DELIVERY = {
+  "laddelevator: Marquis": { town: "Hennepin", state: "IL", buyer: "Marquis Energy",
+    why: "Marquis Energy's own row in data/directory.json is at Hennepin, IL, and the Marquis delivery rows of four other Illinois buyers there (FS Grain, River Valley Cooperative, Seatonville Elevator, Tettens Grain) sit on the same Hennepin coordinate" },
 };
 
 const norm = (s) => String(s ?? "").toLowerCase().replace(/[^a-z0-9]+/g, "");
@@ -126,14 +145,34 @@ export function build() {
 
     for (const [locationId, loc] of byLoc) {
       const tag = `${site}: ${loc.name}`;
-      if (!cfg.operator) { skipped.push({ tag, why: "the operator is in neither data/known-elevators.json nor the roster under any name checked, so no card can be identified" }); continue; }
-      const id = identify(loc.name, ev, byLoc.size);
-      if (!id) { skipped.push({ tag, why: `"${loc.name}" is not a branch of ${cfg.operator} in the directory, and the board has ${byLoc.size} cards, so the sole-location rule does not apply` }); continue; }
-      if (id.ambiguous) { skipped.push({ tag, why: `"${loc.name}" matches more than one town: ${id.ambiguous.join(", ")}` }); continue; }
+      if (HELD[tag]) { skipped.push({ tag, why: HELD[tag], held: true }); continue; }
+      let id = identify(loc.name, ev, byLoc.size), firstWhy = null;
+      if (!id) firstWhy = `"${loc.name}" is not a branch of ${cfg.operator} in the directory, and the board has ${byLoc.size} cards, so the sole-location rule does not apply`;
+      else if (id.ambiguous) firstWhy = `"${loc.name}" matches more than one town: ${id.ambiguous.join(", ")}`;
+      let at = null;
+      if (firstWhy) {
+        /* PUBLISHED, NOT DROPPED (2026-12-09): placed by scripts/place-label.mjs. */
+        const states = evidenceStates(cfg.operator, ev.map((r) => r.state));
+        const d = DELIVERY[tag];
+        at = d ? { placedBy: "buyer-directory", town: d.town, state: d.state, zips: townZips(d.town, d.state), buyer: d.buyer, why: d.why }
+          : placeLabel({ label: loc.name, operator: cfg.operator, states, home: homeState(states) });
+        at.states = states;
+        id = { how: "placed", city: at.town, state: at.state, hits: [] };
+      }
 
       const k = `${norm(id.city)}|${id.state}`;
-      let coord = coordOf.get(k) ?? null, coordWhy = null;
-      if (!coord) coordWhy = "the roster has no coordinate for this town";
+      let coord = at ? null : coordOf.get(k) ?? null, coordWhy = null;
+      if (at) {
+        const row = at.placedBy === "licence-roll" && !at.compass
+          ? at.rows.find((h) => h.v.lat != null && (h.v.precision === "street" || h.v.precision === "town"))?.v : null;
+        coord = row ? { lat: row.lat, lon: row.lon, precision: row.precision }
+          : at.placedBy === "licence-roll" || at.placedBy === "zip-table" ? zipCoord(at.zips) : null;
+        if (!coord) coordWhy = at.placedBy === "buyer-directory" ? "a delivery point at a buyer's plant; no coordinate is taken for it"
+          : at.placedBy === "zip-table" || at.placedBy === "licence-roll" ? `${at.town}, ${at.state} has ${at.zips.length} ZIPs, so no one centre stands for it`
+          : at.placedBy === "directory" ? "the directory names the place but another business's coordinate is not borrowed"
+          : "nothing on file places it";
+      }
+      else if (!coord) coordWhy = "the roster has no coordinate for this town";
       else if ((owners.get(`${coord.lat},${coord.lon}`) ?? []).length > 1) {
         coordWhy = `the roster gives ${id.city}, ${id.state} the same coordinate as ${owners.get(`${coord.lat},${coord.lon}`).filter((x) => x !== k).join(", ")}, a geocoder collision, not a fact`;
         coord = null;
@@ -141,7 +180,7 @@ export function build() {
       const res = residuals(loc.rows);
       const lo = Math.min(...res), hi = Math.max(...res);
       const roundingOk = res.every((x) => Math.abs(x) < 1);
-      const zip = id.hits.map((h) => h.zip).find(Boolean) ?? null;
+      const zip = id.hits.map((h) => h.zip).find(Boolean) ?? (at?.zips?.length === 1 ? at.zips[0] : null);
       const phone = id.hits.map((h) => h.phone).find(Boolean) ?? null;
       const commodities = [...new Set(loc.rows.map((r) => r.commodity))];
       const m = {
@@ -170,13 +209,19 @@ export function build() {
         email: null,
         website: new URL(cfg.page).origin + "/",
         inMerge: true,
+        ...(at ? { town: at.town, placedBy: at.placedBy } : {}),
+        ...(at?.buyer ? { deliveryPoint: at.buyer } : {}),
+        ...(at?.needsTown ? { needsTown: true, stateDerivedBy: `the operator's own state: ${at.why}; its own rows are in ${at.states.join(", ")}` } : {}),
       };
       m.note = `GENERATED by scripts/cih-manifests.mjs from ${fixture(site)}, the CIH widget response their page at ${cfg.page} asked for, `
         + `captured ${cfg.captured ?? CAPTURED} by capture.yml. PROOF THE LOCATION IS ON THE BOARD: a card "${loc.name}" with data-location-i-d ${locationId} and ${loc.rows.length} readable row(s) (${commodities.join(", ")}). `
-        + `IDENTITY: ${id.how === "branch"
+        + (at ? `PUBLISHED, NOT DROPPED (2026-12-09, never drop an elevator): the roster and directory identity did not hold (${firstWhy}). `
+            + (at.placedBy === "buyer-directory" ? `A DELIVERY POINT at ${at.buyer}'s plant, not a ${cfg.operator} yard: ${at.why}. Placed at ${at.town}, ${at.state}. ` : placedText(at, cfg.operator, at.states))
+          : `IDENTITY: ${id.how === "branch"
             ? `the card's label is the branch of a ${id.hits[0].src === "roster" ? "Barchart roster row" : "data/known-elevators.json row"} for ${cfg.operator}`
-            : `the board carries one card and ${cfg.operator} has exactly one town in the directory`}: ${id.city}, ${id.state}${zip ? ` ${zip}` : ""}. `
-        + (coord ? `Coordinate is the roster's own for ${id.city}, ${id.state} (${coord.precision ?? "town"} precision, not the plant). `
+            : `the board carries one card and ${cfg.operator} has exactly one town in the directory`}: ${id.city}, ${id.state}${zip ? ` ${zip}` : ""}. `)
+        + (coord && at ? `Coordinate: ${at.placedBy === "zip-table" || !at.rows?.some((h) => h.v.lat === coord.lat) ? "the ZIP centroid of the town" : "the licence row's own"} (${coord.precision} precision, not the plant). `
+          : coord ? `Coordinate is the roster's own for ${id.city}, ${id.state} (${coord.precision ?? "town"} precision, not the plant). `
                  : `NO COORDINATE: ${coordWhy}. lat and lon are null on purpose, so it is read and published and kept off the distance map. `)
         + `ROUNDING, measured on the capture: futures - (cash - basis) runs ${lo} to ${hi} cents across ${res.length} row(s)`
         + (roundingOk ? `, all inside round-cent-both's open (-1, +1) bound, because the bid is posted to the cent against a four-decimal quote.`

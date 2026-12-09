@@ -74,6 +74,12 @@ test("a buyer's plant is a destination: its own town, never a coordinate", () =>
   assert.ok(!BUYER.test("Adams, MN"));
 });
 
+/* A location published although its rows on the saved capture do not check
+   (2026-12-09, never drop an elevator), with the number of its rows refused.
+   AGP Mason City on Five Star's Oct 1 board: a past "Sept 2026" soybean row and
+   an "Oct 2026." row, both implying 1284c, 7c off the nearest quote. */
+const NO_BID_ON_CAPTURE = { "fivestar-agpmasoncity": 2 };
+
 test("sources/ holds exactly what the generator produces, and every one publishes from its capture", () => {
   const { manifests, skipped } = build();
   const onDisk = readdirSync(join(ROOT, "sources")).filter((f) => f.endsWith(".json"))
@@ -93,16 +99,23 @@ test("sources/ holds exactly what the generator produces, and every one publishe
     assert.deepEqual(JSON.parse(readFileSync(join(ROOT, "sources", `${m.id}.json`), "utf8")), m, `${m.id} differs on disk`);
     assert.deepEqual(validateSource(m), [], m.id);
     if (m.lat == null) assert.equal(m.lon, null);
+    if (NO_BID_ON_CAPTURE[m.id]) {
+      /* published, and on this capture it posts nothing that checks: the poller reports it as posting no bid */
+      const ex = adapterFor(m.platform, { contracts: TONIGHT });
+      const refused = ex(fixtureOf[m.platform], m.url).unreconciled.filter((u) => u.location === m.location);
+      assert.equal(refused.length, NO_BID_ON_CAPTURE[m.id], `${m.id}: ${JSON.stringify(refused)}`);
+      for (const u of refused) assert.match(u.why, /nearest quoted soybeans contract/, m.id);
+      assert.throws(() => buildFile(fixtureOf[m.platform], { now: new Date("2026-10-02T02:00:00Z"), sourceUrl: m.url, source: toConfig(m),
+        extract: adapterFor(m.platform, { contracts: TONIGHT }) }), /none for location/, m.id);
+      continue;
+    }
     const b = buildFile(fixtureOf[m.platform], { now: new Date("2026-10-02T02:00:00Z"), sourceUrl: m.url, source: toConfig(m), extract: adapterFor(m.platform, m.platform === "fivestar" ? { contracts: TONIGHT } : undefined) });
     assert.ok(b.file.count > 0, m.id);
     assert.equal((b.file.withheld ?? []).length, 0, `${m.id} withheld rows`);
   }
   assert.ok(manifests.length >= 150);
-  /* The three left out are left out for a reason that is printed. */
-  assert.deepEqual(skipped.map((s) => s.tag).sort(), ["cpicoop: AGP David City", "cpicoop: AGP Hastings", "cpicoop: Hayland", "cpicoop: Lewis",
-    "fivestar: AGP Mason City", "fivestar: Christensen Farms FC", "fivestar: GGE Mason City", "fivestar: Reicks View Milling",
-    "fivestar: Shell Rock Soy Processing", "fivestar: Valero Charles City",
-    "landus: Mcleansboro, IL", "nexus: GOLDEN GRAIN, IA"]);
+  /* Nothing is left out (2026-12-09, never drop an elevator). */
+  assert.deepEqual(skipped.map((s) => s.tag), []);
 });
 
 /* ---------------- Landus ---------------- */
@@ -258,4 +271,32 @@ test("a misspelled licence row is read as the town it names, and nothing else is
     assert.match(m.note, /ZIP-table centroid of Juniata, NE.*town precision/s, "a coordinate names where it came from");
     assert.ok(Math.abs(m.lat - 40.5867) < 0.01 && Math.abs(m.lon + 98.515) < 0.01, "Juniata's own centroid, not another town's");
   }
+});
+
+test("the twelve labels refused until 2026-12-09 are published, each saying how it was placed", () => {
+  const { manifests } = build();
+  const by = (id) => manifests.find((x) => x.manifest.id === id)?.manifest;
+  const want = {
+    "cpicoop-agpdavidcity": ["NE", "David City", "AGP David City"], "cpicoop-agphastings": ["NE", "Hastings", "AGP Hastings"],
+    "fivestar-agpmasoncity": ["IA", "Mason City", "AGP Mason City"], "fivestar-ggemasoncity": ["IA", "Mason City", "GGE Mason City"],
+    "fivestar-valerocharlescity": ["IA", "Charles City", "Valero Charles City"],
+    "fivestar-shellrocksoyprocessing": ["IA", "Shell Rock", "Shell Rock Soy Processing"],
+    "nexus-goldengrainia": ["IA", "Mason City", "Golden Grain Energy"],
+    /* nothing places these: the operator's state, no town, no pin */
+    "fivestar-reicksviewmilling": ["IA", null, "Reicks View Milling"], "fivestar-christensenfarmsfc": ["IA", null, "Christensen Farms FC"],
+    "cpicoop-hayland": ["NE", null, undefined], "cpicoop-lewis": ["NE", null, undefined],
+  };
+  for (const [id, [state, town, buyer]] of Object.entries(want)) {
+    const m = by(id);
+    assert.ok(m, `${id} is not published`);
+    assert.deepEqual([m.state, m.town, m.deliveryPoint], [state, town, buyer], id);
+    assert.ok(m.placedBy, id);
+    if (buyer) assert.equal(m.lat, null, `${id}: a buyer's plant takes no pin`);
+    if (town === null) assert.equal(m.needsTown, true, id);
+  }
+  /* CPI's own rows are all Nebraska: Lewis, Kansas (another firm's town, 150 miles off) is not taken */
+  assert.match(by("cpicoop-lewis").stateDerivedBy, /own rows are in NE/);
+  /* Landus's own list puts Mcleansboro in Illinois: published there, at the town's one ZIP centre */
+  const mc = by("landus-mcleansboro");
+  assert.deepEqual([mc.state, mc.zip, mc.latPrecision], ["IL", "62859", "town"]);
 });

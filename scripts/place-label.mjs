@@ -1,0 +1,156 @@
+/* WHERE A BOARD LABEL IS, WHEN THE ROSTER AND THE DIRECTORY DO NOT SAY.
+ *
+ * 2026-12-09. The same placement scripts/stonehedge-manifests.mjs has used
+ * since 2026-12-08 (placeLabel), for any generator: CIH (cih-manifests.mjs) and
+ * the co-ops that render their own board (own-board-manifests.mjs). The rule
+ * behind it (STANDING-DECISIONS Nov 10): never drop an elevator because we
+ * cannot place it or price it. A label is published, placed by the best
+ * evidence on file, and says which:
+ *
+ *   licence-roll  a licence row of THIS operator names the town, in one of the
+ *                 operator's states.
+ *   zip-table     the town is a USPS place name (geocodes/zip-towns.json) in
+ *                 exactly one of the operator's states. Coordinate: that ZIP's
+ *                 centroid (data/zips), only when the town has one ZIP.
+ *   directory     another data/directory.json row, in exactly one of the
+ *                 operator's states, is at a place of that name, and the board
+ *                 marked the label as a place (a generic or compass word). Town
+ *                 only; another business's coordinate is never borrowed.
+ *   board-label   none of those. Published in the operator's state, needsTown,
+ *                 no coordinate.
+ *
+ * The operator's states come from its own evidence rows (its manifests, its
+ * licence rows, its directory rows), never from a guess about how far it
+ * reaches: a town of the same name 200 miles off in a state the operator has
+ * no yard in is not evidence.
+ *
+ * One reading is added to the StoneX ones: a label that ends in a buyer's name
+ * ("Sheffield Bartlett", Bartlett Grain's yard at Sheffield) is also read
+ * without it. */
+import { readFileSync, readdirSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import { operatorKey } from "../lib/orgkey.mjs";
+import { labelCores, townSpelling, isCompanyLabel } from "./stonehedge-manifests.mjs";
+
+const ROOT = fileURLToPath(new URL("../", import.meta.url));
+const rd = (p) => readFileSync(ROOT + p, "utf8");
+const norm = (s) => String(s ?? "").toLowerCase().replace(/[^a-z0-9]+/g, "");
+const tidy = (s) => String(s ?? "").replace(/\s+/g, " ").trim();
+export const opKey = (name) => operatorKey(String(name ?? "")).replace(/NONSTOCK$/, "");
+const TRAILING = /\s+(grain|elevator)$/i;
+
+let T = null;
+function tables() {
+  if (T) return T;
+  const geo = JSON.parse(rd("geocodes/places.json"));
+  const zt = JSON.parse(rd("geocodes/zip-towns.json")).zips || {};
+  const zipsOf = new Map();
+  for (const [z, [c, st]] of Object.entries(zt)) {
+    const k = `${norm(c)}|${st}`;
+    if (!zipsOf.has(k)) zipsOf.set(k, []);
+    zipsOf.get(k).push(z);
+  }
+  const zc = {};
+  for (const f of readdirSync(ROOT + "data/zips").filter((x) => /^\d\d\.json$/.test(x)))
+    Object.assign(zc, JSON.parse(rd("data/zips/" + f)));
+  /* NOT OUR OWN BOARDS. build_directory.mjs files every manifest as a
+     directory row (status read, id = the source id). Read back here, a label
+     nothing placed would become a place of that name on the next run: a
+     manifest would be its own evidence (cedarcountycoop-gpc turned main red
+     that way on 2026-12-09). Only rows that are not our boards count. */
+  const dir = (JSON.parse(rd("data/directory.json")).elevators || [])
+    .filter((e) => !e.id || /^(known|reg):/.test(String(e.id)) || e.status === "known");
+  const dirTowns = new Map();
+  for (const e of dir) {
+    if (!e.state || !e.location) continue;
+    const k = `${norm(e.location)}|${e.state}`;
+    if (!dirTowns.has(k)) dirTowns.set(k, e.location);
+  }
+  return (T = { geo, zipsOf, zc, dir, dirTowns });
+}
+
+/* The states an operator has evidence in: its licence rows and directory rows
+   (by operatorKey), plus any states the caller already holds (its manifests,
+   its roster rows). */
+export function evidenceStates(operator, extra = []) {
+  const { geo, dir } = tables();
+  const key = opKey(operator);
+  const st = new Set(extra.filter(Boolean));
+  if (key) {
+    for (const v of Object.values(geo.registry || {})) if (v.state && opKey(v.operator) === key) st.add(v.state);
+    for (const e of dir) if (e.state && e.operator && opKey(e.operator) === key) st.add(e.state);
+  }
+  return [...st].sort();
+}
+
+/* The state most of the given states are, for a label nothing places. */
+export function homeState(states) {
+  const tally = new Map();
+  for (const s of states.filter(Boolean)) tally.set(s, (tally.get(s) ?? 0) + 1);
+  return [...tally].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))[0]?.[0] ?? null;
+}
+
+/* Every reading of a label as a town: StoneX's (labelCores), plus the label
+   with a trailing buyer's name taken off, plus any the caller adds. */
+export function cores(label, operator, more = []) {
+  const out = [...labelCores(label, operator)];
+  const seen = new Set(out.map((c) => norm(c.core)));
+  const add = (core, compass = false) => { const c = tidy(core); if (c && !seen.has(norm(c))) { seen.add(norm(c)); out.push({ core: c, compass }); } };
+  const words = tidy(String(label).replace(/\([^)]*\)/g, " ")).split(" ");
+  for (let n = 1; n < words.length; n++) {
+    const tail = words.slice(words.length - n).join(" ");
+    if (isCompanyLabel(tail)) add(words.slice(0, words.length - n).join(" ").replace(TRAILING, ""));
+  }
+  for (const m of more) add(m);
+  return out;
+}
+
+/* Where a label is. `states` are the operator's evidence states, `home` the
+   state to publish in when nothing places it. Pure; reads the tables only. */
+export function placeLabel({ label, operator, states, home, more = [], marked = null }) {
+  const t = tables();
+  const key = opKey(operator);
+  const cs = cores(label, operator, more);
+  const unique = (hits) => { const ks = new Set(hits.map((h) => `${norm(h.town)}|${h.state}`)); return ks.size === 1 ? hits : null; };
+  let hits = [];
+  if (key)
+    for (const { core, compass } of cs)
+      for (const [rid, v] of Object.entries(t.geo.registry || {}))
+        if (opKey(v.operator) === key && states.includes(v.state) && !/\(/.test(v.location) && norm(v.location) === norm(core))
+          hits.push({ rid, v, town: v.location, state: v.state, compass });
+  if (unique(hits)?.length) return { placedBy: "licence-roll", town: townSpelling(hits[0].town, hits[0].state), state: hits[0].state,
+    rows: hits, compass: hits.some((h) => h.compass), zips: t.zipsOf.get(`${norm(hits[0].town)}|${hits[0].state}`) ?? [] };
+  hits = [];
+  for (const { core, compass } of cs)
+    for (const st of states) { const z = t.zipsOf.get(`${norm(core)}|${st}`); if (z) hits.push({ town: core, state: st, zips: z, compass }); }
+  if (unique(hits)?.length) return { placedBy: "zip-table", town: townSpelling(hits[0].town, hits[0].state), state: hits[0].state,
+    zips: hits[0].zips, compass: hits.some((h) => h.compass) };
+  const zipAmbiguous = hits.length > 0;
+  hits = [];
+  for (const { core, compass } of cs)
+    for (const st of states) { const tw = t.dirTowns.get(`${norm(core)}|${st}`); if (tw) hits.push({ town: tw, state: st, compass }); }
+  const markedLabel = marked ?? (TRAILING.test(tidy(label)) || cs.some((c) => c.compass));
+  if (!zipAmbiguous && markedLabel && unique(hits)?.length) return { placedBy: "directory", town: townSpelling(hits[0].town, hits[0].state), state: hits[0].state,
+    zips: [], compass: hits.some((h) => h.compass) };
+  return { placedBy: "board-label", town: null, state: home, needsTown: true, zips: [],
+    why: zipAmbiguous || hits.length ? `the town in the label is in more than one of ${operator}'s states (${states.join(", ")})`
+      : `no licence row, ZIP table entry or directory row in ${states.join("/") || "the operator's state"} names a town in the label` };
+}
+
+/* The ZIP centroid of a town with exactly one ZIP, town precision. */
+export function zipCoord(zips) {
+  if (!zips || zips.length !== 1) return null;
+  const c = tables().zc[zips[0]];
+  return Array.isArray(c) ? { lat: c[0], lon: c[1], precision: "town" } : null;
+}
+
+/* The words a manifest note uses for a placement. */
+export function placedText(at, operator, states) {
+  return at.placedBy === "licence-roll" ? `Placed by the licence roll: ${operator}'s own row${at.rows.length > 1 ? "s" : ""} ${at.rows.map((h) => "reg:" + h.rid).join(", ")} name${at.rows.length > 1 ? "" : "s"} ${at.town}, ${at.state}. `
+    : at.placedBy === "zip-table" ? `Placed by the ZIP table: ${at.town} is a USPS place name in ${at.state} and in none of the operator's other states (${states.join(", ")}). `
+    : at.placedBy === "directory" ? `Placed by the directory: another row there is at ${at.town}, ${at.state}, the only one of the operator's states with a place of that name. `
+    : `NEEDS A TOWN: ${at.why}. Published in ${at.state}, the state the operator's own rows are in. `;
+}
+
+/* The ZIPs of a town in a state, from the USPS table. */
+export function townZips(town, state) { return tables().zipsOf.get(`${norm(town)}|${state}`) ?? []; }
