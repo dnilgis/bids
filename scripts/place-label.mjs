@@ -53,7 +53,13 @@ function tables() {
   const zc = {};
   for (const f of readdirSync(ROOT + "data/zips").filter((x) => /^\d\d\.json$/.test(x)))
     Object.assign(zc, JSON.parse(rd("data/zips/" + f)));
-  const dir = JSON.parse(rd("data/directory.json")).elevators || [];
+  /* NOT OUR OWN BOARDS. build_directory.mjs files every manifest as a
+     directory row (status read, id = the source id). Read back here, a label
+     nothing placed would become a place of that name on the next run: a
+     manifest would be its own evidence (cedarcountycoop-gpc turned main red
+     that way on 2026-12-09). Only rows that are not our boards count. */
+  const dir = (JSON.parse(rd("data/directory.json")).elevators || [])
+    .filter((e) => !e.id || /^(known|reg):/.test(String(e.id)) || e.status === "known");
   const dirTowns = new Map();
   for (const e of dir) {
     if (!e.state || !e.location) continue;
