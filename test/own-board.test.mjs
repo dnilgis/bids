@@ -9,6 +9,7 @@ import { fileURLToPath } from "node:url";
 import { extract as newcoop, ticks, dateRange as ncRange, NewCoopRefused } from "../lib/adapters/newcoop.mjs";
 import { extract as nexus, contractMonth, NexusRefused } from "../lib/adapters/nexus.mjs";
 import { build, place, BUYER, respelled } from "../scripts/own-board-manifests.mjs";
+import { townZips, zipCoord } from "../scripts/place-label.mjs";
 import { buildFile } from "../lib/board.mjs";
 import { validateSource, toConfig, PLATFORMS, wireOf, transportOf, methodOf } from "../lib/sources.mjs";
 import { adapterFor } from "../lib/adapters/index.mjs";
@@ -299,4 +300,21 @@ test("the twelve labels refused until 2026-12-09 are published, each saying how 
   /* Landus's own list puts Mcleansboro in Illinois: published there, at the town's one ZIP centre */
   const mc = by("landus-mcleansboro");
   assert.deepEqual([mc.state, mc.zip, mc.latPrecision], ["IL", "62859", "town"]);
+});
+
+test("a Landus pin that is the centre of a one-ZIP town carries that ZIP, whichever route placed it (Mcleansboro, 2026-12-09)", () => {
+  /* After #52 the coordinate came from geocodes/places.json and skipped the
+     branch that set the ZIP: 13 Landus manifests, Mcleansboro, IL among them,
+     published a ZIP-table centre with zip null. No licence row has a ZIP for
+     them; the ZIP table is the same evidence as the coordinate. */
+  const { manifests } = build();
+  let checked = 0;
+  for (const { manifest: m } of manifests) {
+    if (m.platform !== "landus" || m.latPrecision !== "town" || m.lat == null) continue;
+    const zs = townZips(m.location, m.state), c = zipCoord(zs);
+    if (!c || Math.abs(c.lat - m.lat) > 1e-3 || Math.abs(c.lon - m.lon) > 1e-3) continue;
+    checked++;
+    assert.equal(m.zip, zs[0], `${m.id}: its pin is the centre of ${zs[0]} and the manifest does not say so`);
+  }
+  assert.ok(checked >= 13, `only ${checked} Landus pins were at a one-ZIP centre`);
 });
