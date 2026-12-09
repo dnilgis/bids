@@ -31,6 +31,7 @@ import { extract as nexus, BOARD_URL as NEXUS_URL } from "../lib/adapters/nexus.
 import { bidsUrl as landusUrl, VERIFIED_BY as LANDUS_VERIFIED } from "../lib/adapters/landus.mjs";
 const LANDUS_PAGE = "https://www.landus.ag/businesses/grain/grain-bids";
 import { extract as cpicoop, BOARD_URL as CPI_URL } from "../lib/adapters/cpicoop.mjs";
+import { placeLabel, evidenceStates, homeState, placedText, townZips } from "./place-label.mjs";
 import { parseTable as fivestarTable, BOARD_URL as FIVESTAR_URL, VERIFIED_BY as FIVESTAR_VERIFIED } from "../lib/adapters/fivestar.mjs";
 
 const ROOT = fileURLToPath(new URL("../", import.meta.url));
@@ -228,7 +229,11 @@ export function buildLandus() {
       const z = zipCentroid(`landus-${norm(l.locationName)}`, p.city);
       if (z) { coord = z; coordWhy = null; }
     }
-    if (!coord && !LANDUS.homeStates.includes(p.state)) { skipped.push({ tag, why: `${p.city}, ${p.state} is outside ${LANDUS.homeStates.join("/")} with no coordinate` }); continue; }
+    /* OUTSIDE HOME WITH NO COORDINATE: published, kept off the map (2026-12-09,
+       never drop an elevator). Until then it was refused, because a pin there
+       could not be checked; with no pin there is nothing to check, and Landus's
+       own list names the town and state. */
+    if (!coord && !LANDUS.homeStates.includes(p.state)) coordWhy = `${p.city}, ${p.state} is outside ${LANDUS.homeStates.join("/")}, and no roster row or ZIP-table entry for it can be checked against Landus's other yards, so no pin is drawn`;
     const zip = p.hits.map((h) => h.zip).find(Boolean) ?? null;
     const phone = p.hits.map((h) => h.phone).find(Boolean) ?? null;
     const m = {
@@ -325,6 +330,30 @@ export function withLocated(m) {
   return { ...m, address: x.address ?? m.address, zip: x.zip,
     note: `${m.note}\n\nLOCATED (${x.on ?? LOCATED_ON}): ${x.why[0].toUpperCase()}${x.why.slice(1)}` };
 }
+/* BUYER PLANTS A LABEL NAMES BY THE BUYER ALONE, placed at the buyer's own town. */
+export const DELIVERY = {
+  "nexus: GOLDEN GRAIN, IA": { town: "Mason City", state: "IA", buyer: "Golden Grain Energy",
+    why: "Golden Grain Energy's own board (sources/ggecorn-goldengrainenergy.json, ZIP 50401) and its row in data/directory.json put its one plant at Mason City, IA" },
+};
+
+/* A label place() refuses, placed by scripts/place-label.mjs in the operator's
+   own evidence states. A label that prints "Town, ST" is placed in that state
+   only. A buyer's name is set aside for the town and kept as the delivery point;
+   the directory tier is not used for it, because a buyer's plant is filed there
+   under its own name ("Reicks View Milling"), which is not a town. */
+export function placeOwn(site, cfg, label, ev) {
+  const d = DELIVERY[`${site}: ${label}`];
+  if (d) return { placedBy: "buyer-directory", town: d.town, state: d.state, zips: townZips(d.town, d.state), destination: true, buyer: d.buyer, why: d.why, states: [d.state] };
+  const m = /^(.*?),\s*([A-Z]{2})$/.exec(tidy(label));
+  const st = m && STATES.has(m[2]) ? m[2] : null;
+  const bare = st ? tidy(m[1]) : tidy(label);
+  const buyer = BUYER.exec(bare)?.[0] ?? null;
+  const states = st ? [st] : evidenceStates(cfg.operator, ev.map((r) => r.state));
+  const more = buyer ? [tidy(bare.replace(new RegExp(BUYER.source, "gi"), " "))] : [];
+  const at = placeLabel({ label: bare, operator: cfg.operator, states, home: st ?? homeState(ev.map((r) => r.state)), more, marked: buyer ? false : null });
+  return { ...at, states, destination: Boolean(buyer), buyer: buyer ? bare : null };
+}
+
 function buildRaw() {
   const manifests = [], skipped = [];
   { const l = buildLandus(); manifests.push(...l.manifests); skipped.push(...l.skipped); }
@@ -345,11 +374,18 @@ function buildRaw() {
     for (const [locationId, loc] of byLoc) {
       const tag = `${site}: ${loc.name}`;
       const owned = cfg.placed?.[loc.name];
-      const p = owned ? { how: "owner", city: owned.city, state: owned.state, hits: [] } : place(loc.name, ev);
-      if (p.skip) { skipped.push({ tag, why: p.skip }); continue; }
+      let p = owned ? { how: "owner", city: owned.city, state: owned.state, hits: [] } : place(loc.name, ev);
+      let at = null, firstWhy = null;
+      if (p.skip) {
+        /* PUBLISHED, NOT DROPPED (2026-12-09): placed by scripts/place-label.mjs. */
+        firstWhy = p.skip;
+        at = placeOwn(site, cfg, loc.name, ev);
+        p = { how: "placed", city: at.town, state: at.state, hits: [], destination: at.destination };
+      }
       const k = `${norm(p.city)}|${p.state}`;
       let coord = p.destination ? null : coordOf.get(k) ?? null, coordWhy = null;
       if (p.destination) coordWhy = "a delivery point named for a buyer's plant; no coordinate is taken for it";
+      else if (at) { coord = null; coordWhy = at.placedBy === "board-label" ? "nothing on file places it" : "placed from the label alone; no row for this operator stands at that town, so no pin is taken"; }
       else if (!coord) coordWhy = `the roster has no coordinate for ${p.city}, ${p.state} under this operator`;
       else if ((owners.get(`${coord.lat},${coord.lon}`) ?? []).length > 1) {
         coordWhy = `the roster gives ${p.city}, ${p.state} the same coordinate as ${owners.get(`${coord.lat},${coord.lon}`).filter((x) => x !== k).join(", ")}, a geocoder collision`;
@@ -372,10 +408,9 @@ function buildRaw() {
         coord = { lat: pin.lat, lon: pin.lon, precision: "town", via: "zip", pinned: pin.zip }; coordWhy = null;
       }
       const home = cfg.homeStates;
-      if (!coord && home && !home.includes(p.state)) {
-        skipped.push({ tag, why: `${p.city}, ${p.state} is outside ${cfg.operator}'s home state(s) (${home.join(", ")}) and has no coordinate in the roster or the repo's ZIP table, so nothing can check it` });
-        continue;
-      }
+      /* Outside home with no coordinate: published, kept off the map (2026-12-09). */
+      if (!coord && home && !home.includes(p.state))
+        coordWhy = `${coordWhy}; ${p.city}, ${p.state} is outside ${cfg.operator}'s home state(s) (${home.join(", ")}), so no pin could be checked anyway`;
       /* A board with no futures column is measured against ITSELF: each row's
          implied futures against the median of its commodity/delivery group across
          the whole board, the check its adapter runs (MAX 3c). */
@@ -387,7 +422,7 @@ function buildRaw() {
         : loc.rows.map((r) => Math.round((r.futuresPrice - (r.cash - r.basis) * 100) * 10000) / 10000);
       const lo = Math.min(...res), hi = Math.max(...res);
       const roundingOk = cfg.verified ? res.every((x) => Math.abs(x) <= 3) : res.every((x) => Math.abs(x) < 1);
-      const zip = p.hits.map((h) => h.zip).find(Boolean) ?? null;
+      const zip = p.hits.map((h) => h.zip).find(Boolean) ?? (at?.zips?.length === 1 ? at.zips[0] : null);
       const phone = p.hits.map((h) => h.phone).find(Boolean) ?? null;
       let id = `${site}-${norm(loc.name)}`;
       if (usedIds.has(id)) { skipped.push({ tag, why: `id ${id} would collide with another location` }); continue; }
@@ -396,6 +431,9 @@ function buildRaw() {
         ? `the label matches ${p.hits.length} row(s) for ${cfg.operator} (${[...new Set(p.hits.map((h) => h.src))].join(", ")}) at ${p.city}, ${p.state}`
         : p.how === "owner" ? `no directory or licence row places the heading "${loc.name}"; NEW Cooperative's own locations page (newcoop.com/locations, read by the owner 2026-11-12) puts it at ${p.city}, ${p.state}`
         : p.how === "label" ? `the board's own label writes "${loc.name}"; no row for this operator names that town, so no ZIP and no coordinate are taken`
+        : p.how === "placed" ? `PUBLISHED, NOT DROPPED (2026-12-09, never drop an elevator): ${firstWhy}. `
+          + (at.destination ? `A DELIVERY POINT at ${at.buyer}'s plant, not a ${cfg.operator} yard. ` : "")
+          + (at.placedBy === "buyer-directory" ? `${at.why}. Placed at ${at.town}, ${at.state}` : placedText(at, cfg.operator, at.states).trim().replace(/\.$/, ""))
         : `DESTINATION: the label names a buyer's plant and its town, "${loc.name}". It is where the grain goes, not a ${cfg.operator} yard`;
       const m = {
         id,
@@ -424,6 +462,9 @@ function buildRaw() {
         email: null,
         website: cfg.website,
         inMerge: true,
+        ...(at ? { town: at.town, placedBy: at.placedBy } : {}),
+        ...(at?.destination ? { deliveryPoint: at.buyer } : {}),
+        ...(at?.needsTown ? { needsTown: true, stateDerivedBy: `the operator's own state: ${at.why}; its own rows are in ${at.states.join(", ")}` } : {}),
       };
       m.note = `GENERATED by scripts/own-board-manifests.mjs from ${cfg.fixture}, their own page ${cfg.capturedAt ?? cfg.url} captured ${CAPTURED} by capture.yml. `
         + `PROOF THE LOCATION IS ON THE BOARD: "${loc.name}" (locationId ${locationId}) with ${loc.rows.length} readable row(s). `

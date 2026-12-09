@@ -116,11 +116,32 @@ test("every CIH manifest validates and publishes rows from its own capture throu
   }
 });
 
-test("a label with no identity is reported, never written: Ladd Elevator and Russell Grain", () => {
+test("Ladd Elevator and Russell Grain: every card is published or held with its reason (2026-12-09)", () => {
   const { manifests, skipped } = buildManifests();
-  assert.ok(!manifests.some((x) => /^(laddelevator|russellgrain)-/.test(x.manifest.id)));
-  assert.ok(skipped.some((s) => s.tag.startsWith("laddelevator:")));
-  assert.ok(skipped.some((s) => s.tag.startsWith("russellgrain:")));
+  const by = (id) => manifests.find((x) => x.manifest.id === id)?.manifest;
+  /* never drop an elevator: only "Picked Up" (a farm pickup price) is held */
+  assert.deepEqual(skipped.map((s) => [s.tag, Boolean(s.held)]), [["russellgrain: Picked Up", true]]);
+  for (const id of ["laddelevator-ladd", "laddelevator-marquis", "laddelevator-river", "laddelevator-sheffieldbartlett",
+    "russellgrain-adair", "russellgrain-bartlettgrain", "russellgrain-beardstown", "russellgrain-havana",
+    "russellgrain-quincy", "russellgrain-russellgrainbids", "russellgrain-trioak"]) {
+    const m = by(id);
+    assert.ok(m, `${id} is not published`);
+    assert.equal(m.state, "IL", id);
+    assert.ok(m.placedBy, `${id} does not say how it was placed`);
+    if (m.needsTown) { assert.equal(m.lat, null, id); assert.equal(m.town, null, id); }
+  }
+  /* placed by the ZIP table, in the operator's one state */
+  assert.deepEqual([by("laddelevator-ladd").town, by("laddelevator-ladd").zip, by("laddelevator-ladd").placedBy], ["Ladd", "61329", "zip-table"]);
+  assert.equal(by("russellgrain-havana").town, "Havana");
+  /* Bartlett Grain's yard at Sheffield: the buyer's name read off the end */
+  assert.equal(by("laddelevator-sheffieldbartlett").town, "Sheffield");
+  /* a buyer's plant named by the buyer alone: its town, no pin */
+  const marquis = by("laddelevator-marquis");
+  assert.deepEqual([marquis.town, marquis.deliveryPoint, marquis.lat], ["Hennepin", "Marquis Energy", null]);
+  /* a company's name is never a town (Bartlett, IL is a Chicago suburb) */
+  assert.equal(by("russellgrain-bartlettgrain").needsTown, true);
+  /* Quincy has three ZIPs: town, no centre */
+  assert.deepEqual([by("russellgrain-quincy").town, by("russellgrain-quincy").lat], ["Quincy", null]);
 });
 
 test("the older CIH widget (St. Ansgar Mills, Whitewater Milling): same columns, a heading per location", () => {
