@@ -572,7 +572,9 @@ test("every stonehedge manifest builds a valid board file through buildFile", ()
     const site = SITES.find((s) => m.id.startsWith(s + "-"));
     if (/layout is the saved board's/.test(m.note ?? "")) {
       /* written from a later capture whose table layout the adapter refuses: the
-         refusal is loud, never a silent misread (the live poll draws the saved layout) */
+         refusal is loud, never a silent misread. The poller reads it by relocation with the
+         widget's delivery periods (test/relocate.test.mjs); the Dec 9 periods capture
+         was cut at 400,000 bytes, so it is not a fixture */
       assert.throws(() => buildFile(fxOf(m, site), { now: NOW, sourceUrl: `${m.url}?locs=${m.locationId}`, source: toConfig(m), extract: adapterFor("stonehedge", ctx) }), /refused, not guessed/, m.id);
       ok++;
       continue;
