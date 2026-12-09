@@ -622,6 +622,7 @@ function placeLabelUncached(site, label) {
   if (unique(hits)?.length) return { placedBy: "zip-table", town: townSpelling(hits[0].town, hits[0].state), state: hits[0].state,
     zips: hits[0].zips, compass: hits.some((h) => h.compass) };
   const zipAmbiguous = hits.length > 0;
+  const zipHits = hits;
   /* directory */
   hits = [];
   for (const { core, compass } of cores)
@@ -640,8 +641,20 @@ function placeLabelUncached(site, label) {
   const word = pick.length === 1 && markedLabel && !zipAmbiguous && !hits.length && /^[A-Za-z][A-Za-z .']+$/.test(pick[0].core)
     ? pick[0].core : null;
   return { placedBy: "board-label", town: word, state: home, needsTown: true,
-    why: zipAmbiguous || hits.length ? `the town in the label is in more than one of ${cfg.registry?.operator ?? operatorOf(cfg)}'s states (${states.join(", ")})`
-      : `no licence row, ZIP table entry or directory row in ${states.join("/")} names a town in the label` };
+    why: unplacedWhyHere(zipAmbiguous ? zipHits : hits, !zipAmbiguous && !markedLabel, cfg.registry?.operator ?? operatorOf(cfg), states) };
+}
+
+/* Why nothing placed a label. The same rule as unplacedWhy in place-label.mjs
+   (which imports this file, so it is not imported back): "more than one of the
+   operator's states" only when the hits are in more than one state (2026-12-09,
+   Five Star's "Reicks View Milling" said that of one state, IA). */
+function unplacedWhyHere(hits, unmarkedDir, operator, states) {
+  const hitStates = [...new Set(hits.map((h) => h.state))].sort();
+  if (hitStates.length > 1) return `the town in the label is in more than one of ${operator}'s states (${states.join(", ")})`;
+  const towns = [...new Set(hits.map((h) => tidy(h.town)))];
+  if (hits.length && unmarkedDir && towns.length === 1) return `a directory row in ${hitStates[0]} is at a place named ${towns[0]}, but the board did not mark the label as a place, so it is not taken as the town`;
+  if (hits.length) return `the label reads as more than one town in ${hitStates[0]} (${towns.join(", ")})`;
+  return `no licence row, ZIP table entry or directory row in ${states.join("/")} names a town in the label`;
 }
 
 /* One manifest for a label the roster and the roll could not identify. */

@@ -125,16 +125,32 @@ export function placeLabel({ label, operator, states, home, more = [], marked = 
     for (const st of states) { const z = t.zipsOf.get(`${norm(core)}|${st}`); if (z) hits.push({ town: core, state: st, zips: z, compass }); }
   if (unique(hits)?.length) return { placedBy: "zip-table", town: townSpelling(hits[0].town, hits[0].state), state: hits[0].state,
     zips: hits[0].zips, compass: hits.some((h) => h.compass) };
-  const zipAmbiguous = hits.length > 0;
-  hits = [];
-  for (const { core, compass } of cs)
-    for (const st of states) { const tw = t.dirTowns.get(`${norm(core)}|${st}`); if (tw) hits.push({ town: tw, state: st, compass }); }
+  const zipHits = hits;
+  /* The directory is read only for a label the board marked as a place (or
+     the caller says so). An unmarked label, a buyer's plant above all, is not
+     placed by it, so its rows do not change what the manifest says either:
+     until 2026-12-09 a known row at "Reicks View Milling", IA made Five Star's
+     delivery point say its town "is in more than one of Five Star
+     Cooperative's states (IA)", one state, and the line flipped back once the
+     poll filed our own board in that row's place. */
   const markedLabel = marked ?? (TRAILING.test(tidy(label)) || cs.some((c) => c.compass));
-  if (!zipAmbiguous && markedLabel && unique(hits)?.length) return { placedBy: "directory", town: townSpelling(hits[0].town, hits[0].state), state: hits[0].state,
+  hits = [];
+  if (markedLabel)
+    for (const { core, compass } of cs)
+      for (const st of states) { const tw = t.dirTowns.get(`${norm(core)}|${st}`); if (tw) hits.push({ town: tw, state: st, compass }); }
+  if (!zipHits.length && unique(hits)?.length) return { placedBy: "directory", town: townSpelling(hits[0].town, hits[0].state), state: hits[0].state,
     zips: [], compass: hits.some((h) => h.compass) };
-  return { placedBy: "board-label", town: null, state: home, needsTown: true, zips: [],
-    why: zipAmbiguous || hits.length ? `the town in the label is in more than one of ${operator}'s states (${states.join(", ")})`
-      : `no licence row, ZIP table entry or directory row in ${states.join("/") || "the operator's state"} names a town in the label` };
+  return { placedBy: "board-label", town: null, state: home, needsTown: true, zips: [], why: unplacedWhy(zipHits.length ? zipHits : hits, operator, states) };
+}
+
+/* Why nothing placed a label, from the hits that were not one town. "More
+   than one of the operator's states" only when the hits are in more than one
+   state; hits in one state are more than one town there. */
+export function unplacedWhy(hits, operator, states) {
+  const hitStates = [...new Set(hits.map((h) => h.state))].sort();
+  if (hitStates.length > 1) return `the town in the label is in more than one of ${operator}'s states (${states.join(", ")})`;
+  if (hits.length) return `the label reads as more than one town in ${hitStates[0]} (${[...new Set(hits.map((h) => tidy(h.town)))].join(", ")})`;
+  return `no licence row, ZIP table entry or directory row in ${states.join("/") || "the operator's state"} names a town in the label`;
 }
 
 /* The ZIP centroid of a town with exactly one ZIP, town precision. */
