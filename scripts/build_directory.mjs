@@ -43,6 +43,7 @@ import { awaitingFirstFile } from "../lib/sources.mjs";
 import { assignIds, readLedger, writeLedger } from "../lib/elevid.mjs";
 import { decideMerges, loadAliases, fillEmpty } from "../lib/dup-merge.mjs";
 import { loadCounties, fipsFor } from "../lib/county.mjs";
+import { directoryPoint, manifestCoordWhy } from "../lib/directory-point.mjs";
 import { readFileSync, writeFileSync, readdirSync, existsSync } from "node:fs";
 import { join, dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -114,7 +115,9 @@ const elevators = sources
   .filter((s) => s.enabled !== false)
   .map((s) => {
     const l = live.get(s.id);
-    const g = geo[s.id];
+    /* The geocode table's pin, else the point the manifest itself carries
+       (lib/directory-point.mjs): never a point derived here. */
+    const g = directoryPoint(s, geo[s.id], noGeo[s.id]);
     const e = {
       id: s.id,
       operator: s.operator || null,
@@ -134,13 +137,15 @@ const elevators = sources
       health: l ? (l.health || l.status || null) : null,
       placed: Boolean(g),
     };
-    if (g) { e.lat = g.lat; e.lon = g.lon; e.precision = g.precision; }
+    if (g) { e.lat = g.lat; e.lon = g.lon; e.precision = g.precision; if (g.via !== "geocodes") e.pinVia = g.via; }
     /* The reason is the whole point of the gap list: "no pin" and "no data"
        are useless without why. */
     /* The geocoder knows exactly why it could not place this one; repeating a
        generic sentence here would throw that away and make the work queue
        useless. Fall back only when the table predates the reasons. */
-    if (!g) e.why = noGeo[s.id] || "location not resolved";
+    /* A manifest that left its coordinate null on purpose says why in its own
+       note; that reason is the most specific one on file. */
+    if (!g) e.why = noGeo[s.id] || manifestCoordWhy(s) || "location not resolved";
     /* The map's words are about the PRICE (read / stale / down); the reason is
        about the READ, and the read is what a person goes and fixes. So the
        reason is taken whenever the last read failed, whatever the price's age
