@@ -2,50 +2,50 @@
  "generated": "2026-12-09T00:37:48.975Z",
  "note": "Every elevator this project knows of. 'read' means we have its board; 'known' means we know it exists and have not built a way in yet. precision 'town' is a ZIP centroid, not the elevator itself. elevId is permanent (docs/ELEVATOR-IDS.md); fips is the county, fipsVia how it was found, fipsSure false when the point is near a county line on the 20m Census outline.",
  "counts": {
-  "total": 8238,
+  "total": 8235,
   "byStatus": {
    "read": 2139,
    "stale": 72,
-   "known": 5852,
+   "known": 5849,
    "down": 175
   },
   "byPrecision": {
-   "unplaced": 142,
-   "town": 5808,
+   "unplaced": 107,
+   "town": 5840,
    "street": 1714,
    "county": 574
   },
-  "placed": 8096,
+  "placed": 8128,
   "states": 45,
   "knownOnly": 1100,
-  "fromRegistries": 4752,
+  "fromRegistries": 4749,
   "registryMergedByPhone": 116,
   "registryMergedByName": 1120,
   "registryClaimedBySource": 171,
   "registryMergedWithinRegistries": 56,
   "registryKeptOnADifferentPhone": 15,
-  "duplicateSuspects": 1208,
+  "duplicateSuspects": 1207,
   "dupMerge": {
-   "suspects": 1459,
+   "suspects": 1458,
    "merged": 251,
    "byRule": {
     "phone": 229,
     "near+operator": 17,
     "near+alias": 5
    },
-   "ambiguous": 45,
+   "ambiguous": 46,
    "phoneBoardUnplaced": 3,
-   "stillFlagged": 1208,
+   "stillFlagged": 1207,
    "knownFolded": 243,
    "registryFolded": 8
   },
   "knownDeclaredSame": 237,
   "knownMergedByName": 674,
   "knownKeptOnADifferentPhone": 20,
-  "operators": 2692,
+  "operators": 2689,
   "elevIds": {
-   "kept": 8238,
-   "minted": 0,
+   "kept": 8233,
+   "minted": 2,
    "claimed": 0,
    "renamed": 0,
    "renameAmbiguous": 0,
@@ -58,10 +58,10 @@
    "folded": 251
   },
   "fips": {
-   "withFips": 8096,
-   "sure": 7606,
+   "withFips": 8128,
+   "sure": 7632,
    "byVia": {
-    "town-point": 2340,
+    "town-point": 2372,
     "point": 1464,
     "licence-county": 4287,
     "nearest-in-state": 2,
@@ -69,7 +69,7 @@
    },
    "licenceDisagreesWithPoint": 191,
    "why": {
-    "no coordinate": 113,
+    "no coordinate": 78,
     "in Canada; FIPS codes are US counties": 29
    }
   }
@@ -598,6 +598,39 @@
    "fipsSure": true
   },
   {
+   "id": "reg:AR|admgraincohelenaelevator|helena",
+   "elevId": "er83ncfgn1",
+   "operator": "ADM Grain Co. - Helena Elevator",
+   "location": "Helena",
+   "state": "AR",
+   "status": "known",
+   "platform": null,
+   "website": null,
+   "commodities": null,
+   "rows": null,
+   "checkedAt": null,
+   "pricedAt": null,
+   "placed": true,
+   "lat": 34.5325,
+   "lon": -90.6298,
+   "precision": "town",
+   "county": null,
+   "address": null,
+   "capacity": null,
+   "facility": null,
+   "licences": [
+    "warehouse"
+   ],
+   "knownFrom": "registry-ar",
+   "licenceClass": "80-GW-008",
+   "licenceStatus": null,
+   "why": "holds a state warehouse licence; no bid feed found yet — and we already read an elevator in this town",
+   "duplicateSuspect": true,
+   "fips": "05107",
+   "fipsVia": "town-point",
+   "fipsSure": true
+  },
+  {
    "id": "reg:AR|agrimarketinginc|portia",
    "elevId": "ep1aj1evad",
    "operator": "Agri Marketing, Inc.",
@@ -662,39 +695,6 @@
    "fipsSure": true
   },
   {
-   "id": "reg:AR|auvergnegraincompanyllc|newport",
-   "elevId": "ewje32y57t",
-   "operator": "Auvergne Grain Company, L.L.C.",
-   "location": "Newport",
-   "state": "AR",
-   "status": "known",
-   "platform": null,
-   "website": null,
-   "commodities": null,
-   "rows": null,
-   "checkedAt": null,
-   "pricedAt": null,
-   "placed": true,
-   "lat": 35.5988,
-   "lon": -91.2571,
-   "precision": "town",
-   "county": null,
-   "address": null,
-   "capacity": null,
-   "facility": null,
-   "licences": [
-    "warehouse"
-   ],
-   "knownFrom": "registry-ar",
-   "licenceClass": "80-GW-031",
-   "licenceStatus": null,
-   "why": "holds a state warehouse licence; no bid feed found yet — and we already read an elevator in this town",
-   "duplicateSuspect": true,
-   "fips": "05067",
-   "fipsVia": "town-point",
-   "fipsSure": true
-  },
-  {
    "id": "known:2219",
    "elevId": "eygc4c12pd",
    "operator": "Baltz Feed Company",
@@ -755,7 +755,7 @@
   {
    "id": "reg:AR|bearskingrainllc|scott",
    "elevId": "e8gnsa34es",
-   "operator": "Bearskin Grain LLC",
+   "operator": "Bearskin Grain, LLC",
    "location": "Scott",
    "state": "AR",
    "status": "known",
@@ -776,8 +776,8 @@
    "licences": [
     "warehouse"
    ],
-   "knownFrom": "registry-wcmd",
-   "licenceClass": "State",
+   "knownFrom": "registry-ar",
+   "licenceClass": "80-GW-010",
    "licenceStatus": null,
    "why": "holds a state warehouse licence; no bid feed found yet",
    "fips": "05085",
@@ -2153,7 +2153,7 @@
    "id": "reg:AR|lawrencecountyseedcoinc|walnutridge",
    "elevId": "enf0rxahhp",
    "operator": "Lawrence County Seed Co. Inc.",
-   "location": "Walnut Ridge",
+   "location": "WALNUT RIDGE",
    "state": "AR",
    "status": "known",
    "platform": null,
@@ -2214,42 +2214,10 @@
    "fipsSure": true
   },
   {
-   "id": "reg:AR|lrmgrainllc|marianna",
-   "elevId": "epyr24n3pw",
-   "operator": "LRM Grain, LLC",
-   "location": "Marianna",
-   "state": "AR",
-   "status": "known",
-   "platform": null,
-   "website": null,
-   "commodities": null,
-   "rows": null,
-   "checkedAt": null,
-   "pricedAt": null,
-   "placed": true,
-   "lat": 34.7759,
-   "lon": -90.7785,
-   "precision": "town",
-   "county": null,
-   "address": null,
-   "capacity": null,
-   "facility": null,
-   "licences": [
-    "warehouse"
-   ],
-   "knownFrom": "registry-ar",
-   "licenceClass": "80-GW-133",
-   "licenceStatus": null,
-   "why": "holds a state warehouse licence; no bid feed found yet",
-   "fips": "05077",
-   "fipsVia": "town-point",
-   "fipsSure": true
-  },
-  {
    "id": "reg:AR|mdthompsonsoncompany|mccrory",
    "elevId": "e1scjh8s9a",
    "operator": "M. D. Thompson & Son Company",
-   "location": "Mccrory",
+   "location": "McCrory",
    "state": "AR",
    "status": "known",
    "platform": null,
@@ -2278,42 +2246,10 @@
    "fipsSure": true
   },
   {
-   "id": "reg:AR|mfaenterprisesincdbamfaagriservicesmidsouth|piggott",
-   "elevId": "ef0zjnaexe",
-   "operator": "MFA Enterprises, Inc. d/b/a MFA Agri Services Midsouth",
-   "location": "Piggott",
-   "state": "AR",
-   "status": "known",
-   "platform": null,
-   "website": null,
-   "commodities": null,
-   "rows": null,
-   "checkedAt": null,
-   "pricedAt": null,
-   "placed": true,
-   "lat": 36.387,
-   "lon": -90.1926,
-   "precision": "town",
-   "county": null,
-   "address": null,
-   "capacity": null,
-   "facility": null,
-   "licences": [
-    "warehouse"
-   ],
-   "knownFrom": "registry-ar",
-   "licenceClass": "80-GW-088",
-   "licenceStatus": null,
-   "why": "holds a state warehouse licence; no bid feed found yet",
-   "fips": "05021",
-   "fipsVia": "town-point",
-   "fipsSure": true
-  },
-  {
-   "id": "reg:AR|minturngrain|hoxie",
-   "elevId": "ervezsbvqm",
+   "id": "reg:AR|minturngrain|bay",
+   "elevId": "ec2rrbrv7x",
    "operator": "Minturn Grain",
-   "location": "Hoxie",
+   "location": "Bay",
    "state": "AR",
    "status": "known",
    "platform": null,
@@ -2323,8 +2259,8 @@
    "checkedAt": null,
    "pricedAt": null,
    "placed": true,
-   "lat": 36.0326,
-   "lon": -90.9715,
+   "lat": 35.7456,
+   "lon": -90.5507,
    "precision": "town",
    "county": null,
    "address": null,
@@ -2337,7 +2273,7 @@
    "licenceClass": "80-GW-132",
    "licenceStatus": null,
    "why": "holds a state warehouse licence; no bid feed found yet",
-   "fips": "05075",
+   "fips": "05031",
    "fipsVia": "town-point",
    "fipsSure": true
   },
@@ -4538,8 +4474,8 @@
   {
    "id": "reg:AR|vincentsoybeangraincoinc|crawfordsville",
    "elevId": "e5rbes3kft",
-   "operator": "Vincent Soybean & Grain Co Inc",
-   "location": "CRAWFORDSVILLE",
+   "operator": "Vincent Soybean & Grain Co., Inc.",
+   "location": "Crawfordsville",
    "state": "AR",
    "status": "known",
    "platform": null,
@@ -4559,8 +4495,8 @@
    "licences": [
     "warehouse"
    ],
-   "knownFrom": "registry-wcmd",
-   "licenceClass": "State",
+   "knownFrom": "registry-ar",
+   "licenceClass": "80-GW-046",
    "licenceStatus": null,
    "why": "holds a state warehouse licence; no bid feed found yet",
    "fips": "05035",
@@ -14058,7 +13994,7 @@
    "pricedAt": "2026-12-09T00:17:06.940Z",
    "health": "live",
    "placed": false,
-   "why": "location not resolved",
+   "why": "no street address on file, the town is not in the ZIP table, and it has no ZIP on file",
    "fips": null,
    "fipsWhy": "no coordinate"
   },
@@ -14113,7 +14049,7 @@
    "pricedAt": "2026-12-09T00:17:06.940Z",
    "health": "live",
    "placed": false,
-   "why": "location not resolved",
+   "why": "no street address on file, the town is not in the ZIP table, and it has no ZIP on file",
    "fips": null,
    "fipsWhy": "no coordinate"
   },
@@ -14135,7 +14071,7 @@
    "pricedAt": "2026-12-09T00:17:06.940Z",
    "health": "live",
    "placed": false,
-   "why": "location not resolved",
+   "why": "no street address on file, the town is not in the ZIP table, and it has no ZIP on file",
    "fips": null,
    "fipsWhy": "no coordinate"
   },
@@ -14156,7 +14092,7 @@
    "pricedAt": "2026-12-09T00:17:06.940Z",
    "health": "live",
    "placed": false,
-   "why": "location not resolved",
+   "why": "no street address on file, the town is not in the ZIP table, and it has no ZIP on file",
    "fips": null,
    "fipsWhy": "no coordinate"
   },
@@ -14202,10 +14138,13 @@
    "checkedAt": "2026-12-09T00:37:48.975Z",
    "pricedAt": "2026-12-09T00:17:06.940Z",
    "health": "live",
-   "placed": false,
-   "why": "location not resolved",
-   "fips": null,
-   "fipsWhy": "no coordinate"
+   "placed": true,
+   "lat": 41.6726,
+   "lon": -91.3141,
+   "precision": "town",
+   "fips": "19031",
+   "fipsVia": "town-point",
+   "fipsSure": true
   },
   {
    "id": "known:Central Farm Service|Dolliver|Dolliver|IA",
@@ -37142,7 +37081,7 @@
    "pricedAt": "2026-12-09T00:17:06.940Z",
    "health": "live",
    "placed": false,
-   "why": "location not resolved",
+   "why": "no street address on file, the town is not in the ZIP table, and it has no ZIP on file",
    "fips": null,
    "fipsWhy": "no coordinate"
   },
@@ -37253,10 +37192,13 @@
    "checkedAt": "2026-12-09T00:37:48.975Z",
    "pricedAt": "2026-12-09T00:17:06.940Z",
    "health": "live",
-   "placed": false,
-   "why": "location not resolved",
-   "fips": null,
-   "fipsWhy": "no coordinate"
+   "placed": true,
+   "lat": 41.5509,
+   "lon": -90.4942,
+   "precision": "town",
+   "fips": "19163",
+   "fipsVia": "town-point",
+   "fipsSure": true
   },
   {
    "id": "rivervalleycoop-cargillcedarrapids",
@@ -37276,7 +37218,7 @@
    "pricedAt": "2026-12-09T00:17:06.940Z",
    "health": "live",
    "placed": false,
-   "why": "location not resolved",
+   "why": "no street address on file, the town is not in the ZIP table, and it has no ZIP on file",
    "fips": null,
    "fipsWhy": "no coordinate"
   },
@@ -37297,10 +37239,13 @@
    "checkedAt": "2026-12-09T00:37:48.975Z",
    "pricedAt": "2026-12-09T00:17:06.940Z",
    "health": "live",
-   "placed": false,
-   "why": "location not resolved",
-   "fips": null,
-   "fipsWhy": "no coordinate"
+   "placed": true,
+   "lat": 41.4304,
+   "lon": -91.0509,
+   "precision": "town",
+   "fips": "19139",
+   "fipsVia": "town-point",
+   "fipsSure": false
   },
   {
    "id": "rivervalleycoop-chsdavenport",
@@ -37319,10 +37264,13 @@
    "checkedAt": "2026-12-09T00:37:48.975Z",
    "pricedAt": "2026-12-09T00:17:06.940Z",
    "health": "live",
-   "placed": false,
-   "why": "location not resolved",
-   "fips": null,
-   "fipsWhy": "no coordinate"
+   "placed": true,
+   "lat": 41.56538,
+   "lon": -90.5916,
+   "precision": "town",
+   "fips": "19163",
+   "fipsVia": "town-point",
+   "fipsSure": true
   },
   {
    "id": "known:River Valley Cooperative|ADM - Clinton Grain|Clinton|IA",
@@ -37418,7 +37366,7 @@
    "pricedAt": "2026-12-09T00:17:06.940Z",
    "health": "live",
    "placed": false,
-   "why": "location not resolved",
+   "why": "no street address on file, the town is not in the ZIP table, and it has no ZIP on file",
    "fips": null,
    "fipsWhy": "no coordinate"
   },
@@ -37438,10 +37386,13 @@
    "checkedAt": "2026-12-09T00:37:48.975Z",
    "pricedAt": "2026-12-09T00:17:06.940Z",
    "health": "live",
-   "placed": false,
-   "why": "location not resolved",
-   "fips": null,
-   "fipsWhy": "no coordinate"
+   "placed": true,
+   "lat": 41.4304,
+   "lon": -91.0509,
+   "precision": "town",
+   "fips": "19139",
+   "fipsVia": "town-point",
+   "fipsSure": false
   },
   {
    "id": "rivervalleycoop-martelle",
@@ -37484,10 +37435,13 @@
    "checkedAt": "2026-12-09T00:37:48.975Z",
    "pricedAt": "2026-12-09T00:17:06.940Z",
    "health": "live",
-   "placed": false,
-   "why": "location not resolved",
-   "fips": null,
-   "fipsWhy": "no coordinate"
+   "placed": true,
+   "lat": 41.56538,
+   "lon": -90.5916,
+   "precision": "town",
+   "fips": "19163",
+   "fipsVia": "town-point",
+   "fipsSure": true
   },
   {
    "id": "rivervalleycoop-olin",
@@ -37556,7 +37510,7 @@
    "pricedAt": "2026-12-09T00:17:06.940Z",
    "health": "live",
    "placed": false,
-   "why": "location not resolved",
+   "why": "no street address on file, the town is not in the ZIP table, and it has no ZIP on file",
    "fips": null,
    "fipsWhy": "no coordinate"
   },
@@ -37577,10 +37531,13 @@
    "checkedAt": "2026-12-09T00:37:48.975Z",
    "pricedAt": "2026-12-09T00:17:06.940Z",
    "health": "live",
-   "placed": false,
-   "why": "location not resolved",
-   "fips": null,
-   "fipsWhy": "no coordinate"
+   "placed": true,
+   "lat": 41.6453,
+   "lon": -90.7256,
+   "precision": "town",
+   "fips": "19163",
+   "fipsVia": "town-point",
+   "fipsSure": true
   },
   {
    "id": "reg:IA|rivervalleycooperative|davenport",
@@ -44700,39 +44657,6 @@
    "knownFrom": "barchart",
    "why": "known to exist; no adapter for it yet",
    "fips": "17085",
-   "fipsVia": "town-point",
-   "fipsSure": true
-  },
-  {
-   "id": "reg:IL|admgraincohelenaelevator|decatur",
-   "elevId": "e675qa0htp",
-   "operator": "ADM Grain Co. – Helena Elevator",
-   "location": "Decatur",
-   "state": "IL",
-   "status": "known",
-   "platform": null,
-   "website": null,
-   "commodities": null,
-   "rows": null,
-   "checkedAt": null,
-   "pricedAt": null,
-   "placed": true,
-   "lat": 39.84845,
-   "lon": -88.96453,
-   "precision": "town",
-   "county": null,
-   "address": null,
-   "capacity": null,
-   "facility": null,
-   "licences": [
-    "warehouse"
-   ],
-   "knownFrom": "registry-ar",
-   "licenceClass": "80-GW-008",
-   "licenceStatus": null,
-   "why": "holds a state warehouse licence; no bid feed found yet — and we already read an elevator in this town",
-   "duplicateSuspect": true,
-   "fips": "17115",
    "fipsVia": "town-point",
    "fipsSure": true
   },
@@ -65988,7 +65912,7 @@
    "pricedAt": "2026-12-09T00:17:06.940Z",
    "health": "live",
    "placed": false,
-   "why": "location not resolved",
+   "why": "no street address on file, the town is not in the ZIP table, and it has no ZIP on file",
    "fips": null,
    "fipsWhy": "no coordinate"
   },
@@ -66010,7 +65934,7 @@
    "pricedAt": "2026-12-09T00:17:06.940Z",
    "health": "live",
    "placed": false,
-   "why": "location not resolved",
+   "why": "no street address on file, the town is not in the ZIP table, and it has no ZIP on file",
    "fips": null,
    "fipsWhy": "no coordinate"
   },
@@ -66098,10 +66022,13 @@
    "checkedAt": "2026-12-09T00:37:48.975Z",
    "pricedAt": "2026-12-09T00:17:06.940Z",
    "health": "live",
-   "placed": false,
-   "why": "location not resolved",
-   "fips": null,
-   "fipsWhy": "no coordinate"
+   "placed": true,
+   "lat": 41.1128,
+   "lon": -90.1598,
+   "precision": "town",
+   "fips": "17095",
+   "fipsVia": "town-point",
+   "fipsSure": true
   },
   {
    "id": "rivervalleycoop-bartlettgrain",
@@ -66120,10 +66047,13 @@
    "checkedAt": "2026-12-09T00:37:48.975Z",
    "pricedAt": "2026-12-09T00:17:06.940Z",
    "health": "live",
-   "placed": false,
-   "why": "location not resolved",
-   "fips": null,
-   "fipsWhy": "no coordinate"
+   "placed": true,
+   "lat": 41.98945,
+   "lon": -88.1757,
+   "precision": "town",
+   "fips": "17031",
+   "fipsVia": "town-point",
+   "fipsSure": false
   },
   {
    "id": "rivervalleycoop-bigriverwburlington",
@@ -66142,7 +66072,7 @@
    "pricedAt": "2026-12-09T00:17:06.940Z",
    "health": "live",
    "placed": false,
-   "why": "location not resolved",
+   "why": "no street address on file, the town is not in the ZIP table, and it has no ZIP on file",
    "fips": null,
    "fipsWhy": "no coordinate"
   },
@@ -66162,10 +66092,13 @@
    "checkedAt": "2026-12-09T00:37:48.975Z",
    "pricedAt": "2026-12-09T00:17:06.940Z",
    "health": "live",
-   "placed": false,
-   "why": "location not resolved",
-   "fips": null,
-   "fipsWhy": "no coordinate"
+   "placed": true,
+   "lat": 41.1656,
+   "lon": -90.0481,
+   "precision": "town",
+   "fips": "17073",
+   "fipsVia": "town-point",
+   "fipsSure": false
   },
   {
    "id": "rivervalleycoop-biourjapeoria",
@@ -66184,7 +66117,7 @@
    "pricedAt": "2026-12-09T00:17:06.940Z",
    "health": "live",
    "placed": false,
-   "why": "location not resolved",
+   "why": "no street address on file, the town is not in the ZIP table, and it has no ZIP on file",
    "fips": null,
    "fipsWhy": "no coordinate"
   },
@@ -66230,10 +66163,13 @@
    "checkedAt": "2026-12-09T00:37:48.975Z",
    "pricedAt": "2026-12-09T00:17:06.940Z",
    "health": "live",
-   "placed": false,
-   "why": "location not resolved",
-   "fips": null,
-   "fipsWhy": "no coordinate"
+   "placed": true,
+   "lat": 41.3114,
+   "lon": -90.1805,
+   "precision": "town",
+   "fips": "17073",
+   "fipsVia": "town-point",
+   "fipsSure": true
   },
   {
    "id": "rivervalleycoop-cargilllaconspringvalley",
@@ -66253,7 +66189,7 @@
    "pricedAt": "2026-12-09T00:17:06.940Z",
    "health": "live",
    "placed": false,
-   "why": "location not resolved",
+   "why": "no street address on file, the town is not in the ZIP table, and it has no ZIP on file",
    "fips": null,
    "fipsWhy": "no coordinate"
   },
@@ -66274,7 +66210,7 @@
    "pricedAt": "2026-12-09T00:17:06.940Z",
    "health": "live",
    "placed": false,
-   "why": "location not resolved",
+   "why": "no street address on file, the town is not in the ZIP table, and it has no ZIP on file",
    "fips": null,
    "fipsWhy": "no coordinate"
   },
@@ -66295,10 +66231,13 @@
    "checkedAt": "2026-12-09T00:37:48.975Z",
    "pricedAt": "2026-12-09T00:17:06.940Z",
    "health": "live",
-   "placed": false,
-   "why": "location not resolved",
-   "fips": null,
-   "fipsWhy": "no coordinate"
+   "placed": true,
+   "lat": 41.7659,
+   "lon": -90.2081,
+   "precision": "town",
+   "fips": "17195",
+   "fipsVia": "town-point",
+   "fipsSure": true
   },
   {
    "id": "rivervalleycoop-cgbhennepin",
@@ -66350,10 +66289,13 @@
    "checkedAt": "2026-12-09T00:37:48.975Z",
    "pricedAt": "2026-12-09T00:17:06.940Z",
    "health": "live",
-   "placed": false,
-   "why": "location not resolved",
-   "fips": null,
-   "fipsWhy": "no coordinate"
+   "placed": true,
+   "lat": 41.398,
+   "lon": -89.9129,
+   "precision": "town",
+   "fips": "17073",
+   "fipsVia": "town-point",
+   "fipsSure": true
   },
   {
    "id": "reg:IL|rivervalleycooperative|deergrove",
@@ -66436,10 +66378,13 @@
    "checkedAt": "2026-12-09T00:37:48.975Z",
    "pricedAt": "2026-12-09T00:17:06.940Z",
    "health": "live",
-   "placed": false,
-   "why": "location not resolved",
-   "fips": null,
-   "fipsWhy": "no coordinate"
+   "placed": true,
+   "lat": 41.1656,
+   "lon": -90.0481,
+   "precision": "town",
+   "fips": "17073",
+   "fipsVia": "town-point",
+   "fipsSure": false
   },
   {
    "id": "known:River Valley Cooperative|Marquis Energy|Hennepin|IL",
@@ -66485,7 +66430,7 @@
    "pricedAt": "2026-12-09T00:17:06.940Z",
    "health": "live",
    "placed": false,
-   "why": "location not resolved",
+   "why": "no street address on file, the town is not in the ZIP table, and it has no ZIP on file",
    "fips": null,
    "fipsWhy": "no coordinate"
   },
@@ -66506,10 +66451,13 @@
    "checkedAt": "2026-12-09T00:37:48.975Z",
    "pricedAt": "2026-12-09T00:17:06.940Z",
    "health": "live",
-   "placed": false,
-   "why": "location not resolved",
-   "fips": null,
-   "fipsWhy": "no coordinate"
+   "placed": true,
+   "lat": 41.4555,
+   "lon": -89.6697,
+   "precision": "town",
+   "fips": "17011",
+   "fipsVia": "town-point",
+   "fipsSure": true
   },
   {
    "id": "rivervalleycoop-marquisenergy",
@@ -66552,10 +66500,13 @@
    "checkedAt": "2026-12-09T00:37:48.975Z",
    "pricedAt": "2026-12-09T00:17:06.940Z",
    "health": "live",
-   "placed": false,
-   "why": "location not resolved",
-   "fips": null,
-   "fipsWhy": "no coordinate"
+   "placed": true,
+   "lat": 41.4036,
+   "lon": -89.8201,
+   "precision": "town",
+   "fips": "17011",
+   "fipsVia": "town-point",
+   "fipsSure": true
   },
   {
    "id": "rivervalleycoop-princeville",
@@ -66624,10 +66575,13 @@
    "checkedAt": "2026-12-09T00:37:48.975Z",
    "pricedAt": "2026-12-09T00:17:06.940Z",
    "health": "live",
-   "placed": false,
-   "why": "location not resolved",
-   "fips": null,
-   "fipsWhy": "no coordinate"
+   "placed": true,
+   "lat": 41.3949,
+   "lon": -89.7115,
+   "precision": "town",
+   "fips": "17011",
+   "fipsVia": "town-point",
+   "fipsSure": true
   },
   {
    "id": "reg:IL|rivervalleycooperative|sheffieldmanlius",
@@ -66703,10 +66657,13 @@
    "checkedAt": "2026-12-09T00:37:48.975Z",
    "pricedAt": "2026-12-09T00:17:06.940Z",
    "health": "live",
-   "placed": false,
-   "why": "location not resolved",
-   "fips": null,
-   "fipsWhy": "no coordinate"
+   "placed": true,
+   "lat": 41.1009,
+   "lon": -89.8606,
+   "precision": "town",
+   "fips": "17175",
+   "fipsVia": "town-point",
+   "fipsSure": true
   },
   {
    "id": "rivervalleycoop-valley",
@@ -88358,10 +88315,13 @@
    "checkedAt": "2026-12-09T00:37:48.975Z",
    "pricedAt": "2026-12-09T00:17:06.940Z",
    "health": "live",
-   "placed": false,
-   "why": "location not resolved",
-   "fips": null,
-   "fipsWhy": "no coordinate"
+   "placed": true,
+   "lat": 39.6762,
+   "lon": -100.2834,
+   "precision": "town",
+   "fips": "20039",
+   "fipsVia": "town-point",
+   "fipsSure": true
   },
   {
    "id": "agvalley-norton",
@@ -88383,10 +88343,13 @@
    "checkedAt": "2026-12-09T00:37:48.975Z",
    "pricedAt": "2026-12-09T00:17:06.940Z",
    "health": "live",
-   "placed": false,
-   "why": "location not resolved",
-   "fips": null,
-   "fipsWhy": "no coordinate"
+   "placed": true,
+   "lat": 39.8407,
+   "lon": -99.8878,
+   "precision": "town",
+   "fips": "20137",
+   "fipsVia": "town-point",
+   "fipsSure": true
   },
   {
    "id": "agmarkllc-4corners",
@@ -149650,7 +149613,7 @@
    "pricedAt": "2026-12-09T00:17:06.940Z",
    "health": "live",
    "placed": false,
-   "why": "location not resolved",
+   "why": "no street address on file, the town is not in the ZIP table, and it has no ZIP on file",
    "fips": null,
    "fipsWhy": "no coordinate"
   },
@@ -154034,10 +153997,13 @@
    "checkedAt": "2026-12-09T00:37:48.975Z",
    "pricedAt": "2026-12-09T00:17:06.940Z",
    "health": "live",
-   "placed": false,
-   "why": "location not resolved",
-   "fips": null,
-   "fipsWhy": "no coordinate"
+   "placed": true,
+   "lat": 46.0721,
+   "lon": -97.6986,
+   "precision": "town",
+   "fips": "38081",
+   "fipsVia": "town-point",
+   "fipsSure": true
   },
   {
    "id": "reg:ND|fullcircleag|gwinner",
@@ -160849,10 +160815,13 @@
    "checkedAt": "2026-12-09T00:37:48.975Z",
    "pricedAt": "2026-12-09T00:17:06.940Z",
    "health": "live",
-   "placed": false,
-   "why": "location not resolved",
-   "fips": null,
-   "fipsWhy": "no coordinate"
+   "placed": true,
+   "lat": 40.2581,
+   "lon": -100.2908,
+   "precision": "town",
+   "fips": "31145",
+   "fipsVia": "town-point",
+   "fipsSure": true
   },
   {
    "id": "agvalley-bigsprings",
@@ -160873,10 +160842,13 @@
    "checkedAt": "2026-12-09T00:37:48.975Z",
    "pricedAt": "2026-12-09T00:17:06.940Z",
    "health": "live",
-   "placed": false,
-   "why": "location not resolved",
-   "fips": null,
-   "fipsWhy": "no coordinate"
+   "placed": true,
+   "lat": 41.0696,
+   "lon": -102.0933,
+   "precision": "town",
+   "fips": "31049",
+   "fipsVia": "town-point",
+   "fipsSure": true
   },
   {
    "id": "agvalley-edison",
@@ -160898,10 +160870,13 @@
    "checkedAt": "2026-12-09T00:37:48.975Z",
    "pricedAt": "2026-12-09T00:17:06.940Z",
    "health": "live",
-   "placed": false,
-   "why": "location not resolved",
-   "fips": null,
-   "fipsWhy": "no coordinate"
+   "placed": true,
+   "lat": 40.2802,
+   "lon": -99.786,
+   "precision": "town",
+   "fips": "31065",
+   "fipsVia": "town-point",
+   "fipsSure": true
   },
   {
    "id": "agvalley-eustis",
@@ -160972,10 +160947,13 @@
    "checkedAt": "2026-12-09T00:37:48.975Z",
    "pricedAt": "2026-12-09T00:17:06.940Z",
    "health": "live",
-   "placed": false,
-   "why": "location not resolved",
-   "fips": null,
-   "fipsWhy": "no coordinate"
+   "placed": true,
+   "lat": 40.3019,
+   "lon": -100.0136,
+   "precision": "town",
+   "fips": "31065",
+   "fipsVia": "town-point",
+   "fipsSure": true
   },
   {
    "id": "agvalley-logan",
@@ -161082,10 +161060,13 @@
    "checkedAt": "2026-12-09T00:37:48.975Z",
    "pricedAt": "2026-12-09T00:17:06.940Z",
    "health": "live",
-   "placed": false,
-   "why": "location not resolved",
-   "fips": null,
-   "fipsWhy": "no coordinate"
+   "placed": true,
+   "lat": 40.1484,
+   "lon": -99.4572,
+   "precision": "town",
+   "fips": "31083",
+   "fipsVia": "town-point",
+   "fipsSure": true
   },
   {
    "id": "agvalley-wilsonville",
@@ -161107,10 +161088,13 @@
    "checkedAt": "2026-12-09T00:37:48.975Z",
    "pricedAt": "2026-12-09T00:17:06.940Z",
    "health": "live",
-   "placed": false,
-   "why": "location not resolved",
-   "fips": null,
-   "fipsWhy": "no coordinate"
+   "placed": true,
+   "lat": 40.1089,
+   "lon": -100.1211,
+   "precision": "town",
+   "fips": "31065",
+   "fipsVia": "town-point",
+   "fipsSure": true
   },
   {
    "id": "reg:NE|agvalleycooperativenonstock|arapahoe",
@@ -173366,10 +173350,13 @@
    "checkedAt": "2026-12-09T00:37:48.975Z",
    "pricedAt": "2026-12-09T00:17:06.940Z",
    "health": "live",
-   "placed": false,
-   "why": "location not resolved",
-   "fips": null,
-   "fipsWhy": "no coordinate"
+   "placed": true,
+   "lat": 41.4611,
+   "lon": -98.0866,
+   "precision": "town",
+   "fips": "31125",
+   "fipsVia": "town-point",
+   "fipsSure": true
   },
   {
    "id": "frontiercooperative-bellwood",
@@ -173845,10 +173832,14 @@
    "checkedAt": null,
    "pricedAt": null,
    "health": "refused",
-   "placed": false,
-   "why": "location not resolved",
-   "fips": null,
-   "fipsWhy": "no coordinate"
+   "placed": true,
+   "lat": 41.725,
+   "lon": -97.0028,
+   "precision": "town",
+   "why": "parsed 821 bids but none for location 83AY6WJF8T7VHZHVBFK9. The page contained: ADM Columbus (U4QRIWK2IC6P4TU1J4DR), Adams (QKGM3GQWWQQN0O2BOXQI), Avoca (72VZ80HCUHZBH4B7KO4B), Belgrade (D6FWT61YGOOEMZS8YJ0R), Bellwood (CWBUJ5C71A1AR1DPDTKU), Bennet (OQBS0DPMP0AAVM16581G), Brainard (YWKN0UURARG2OZ92",
+   "fips": "31037",
+   "fipsVia": "town-point",
+   "fipsSure": false
   },
   {
    "id": "frontiercooperative-lincoln",
@@ -174277,10 +174268,13 @@
    "checkedAt": "2026-12-09T00:37:48.975Z",
    "pricedAt": "2026-12-09T00:17:06.940Z",
    "health": "live",
-   "placed": false,
-   "why": "location not resolved",
-   "fips": null,
-   "fipsWhy": "no coordinate"
+   "placed": true,
+   "lat": 41.6702,
+   "lon": -97.4986,
+   "precision": "town",
+   "fips": "31141",
+   "fipsVia": "town-point",
+   "fipsSure": true
   },
   {
    "id": "frontiercooperative-tecumsech",
@@ -243397,7 +243391,7 @@
    "pricedAt": "2026-12-09T00:17:06.940Z",
    "health": "live",
    "placed": false,
-   "why": "location not resolved",
+   "why": "no street address on file, the town is not in the ZIP table, and it has no ZIP on file",
    "fips": null,
    "fipsWhy": "no coordinate"
   },
@@ -243420,7 +243414,7 @@
    "pricedAt": "2026-12-09T00:17:06.940Z",
    "health": "live",
    "placed": false,
-   "why": "location not resolved",
+   "why": "no street address on file, the town is not in the ZIP table, and it has no ZIP on file",
    "fips": null,
    "fipsWhy": "no coordinate"
   },
@@ -243592,7 +243586,7 @@
    "pricedAt": "2026-12-09T00:17:06.940Z",
    "health": "live",
    "placed": false,
-   "why": "location not resolved",
+   "why": "no street address on file, the town is not in the ZIP table, and it has no ZIP on file",
    "fips": null,
    "fipsWhy": "no coordinate"
   },
@@ -243877,10 +243871,13 @@
    "checkedAt": "2026-12-09T00:37:48.975Z",
    "pricedAt": "2026-12-09T00:17:06.940Z",
    "health": "live",
-   "placed": false,
-   "why": "location not resolved",
-   "fips": null,
-   "fipsWhy": "no coordinate"
+   "placed": true,
+   "lat": 43.8454,
+   "lon": -88.8424,
+   "precision": "town",
+   "fips": "55039",
+   "fipsVia": "town-point",
+   "fipsSure": true
   },
   {
    "id": "unitedcooperative-riponsouthgrain",
@@ -243899,10 +243896,13 @@
    "checkedAt": "2026-12-09T00:37:48.975Z",
    "pricedAt": "2026-12-09T00:17:06.940Z",
    "health": "live",
-   "placed": false,
-   "why": "location not resolved",
-   "fips": null,
-   "fipsWhy": "no coordinate"
+   "placed": true,
+   "lat": 43.8454,
+   "lon": -88.8424,
+   "precision": "town",
+   "fips": "55039",
+   "fipsVia": "town-point",
+   "fipsSure": true
   },
   {
    "id": "unitedcooperative-rockspringsgrain",
@@ -243999,10 +243999,13 @@
    "checkedAt": "2026-12-09T00:37:48.975Z",
    "pricedAt": "2026-12-09T00:17:06.940Z",
    "health": "live",
-   "placed": false,
-   "why": "location not resolved",
-   "fips": null,
-   "fipsWhy": "no coordinate"
+   "placed": true,
+   "lat": 43.4616,
+   "lon": -88.8407,
+   "precision": "town",
+   "fips": "55027",
+   "fipsVia": "town-point",
+   "fipsSure": true
   },
   {
    "id": "unitedcooperative-unitedenergynecedah",
@@ -244020,10 +244023,13 @@
    "checkedAt": "2026-12-09T00:37:48.975Z",
    "pricedAt": "2026-12-09T00:17:06.940Z",
    "health": "live",
-   "placed": false,
-   "why": "location not resolved",
-   "fips": null,
-   "fipsWhy": "no coordinate"
+   "placed": true,
+   "lat": 44.0345,
+   "lon": -90.06,
+   "precision": "town",
+   "fips": "55057",
+   "fipsVia": "town-point",
+   "fipsSure": true
   },
   {
    "id": "unitedcooperative-unitedethanolmilton",
@@ -244041,10 +244047,13 @@
    "checkedAt": "2026-12-09T00:37:48.975Z",
    "pricedAt": "2026-12-09T00:17:06.940Z",
    "health": "live",
-   "placed": false,
-   "why": "location not resolved",
-   "fips": null,
-   "fipsWhy": "no coordinate"
+   "placed": true,
+   "lat": 42.7791,
+   "lon": -88.9531,
+   "precision": "town",
+   "fips": "55105",
+   "fipsVia": "town-point",
+   "fipsSure": true
   },
   {
    "id": "unitedcooperative-waupungrain",
