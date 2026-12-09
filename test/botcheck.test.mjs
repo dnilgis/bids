@@ -105,22 +105,34 @@ try { browser = findBrowser(); } catch { /* no browser here */ }
 
 test("a challenge at the board's address ends the read in seconds, as a BotCheck",
   { skip: browser ? false : "no browser on this machine" }, async () => {
-  let hits = 0;
+  let hits = 0, firstHitAt = 0;
   const srv = createServer((req, res) => {
     hits++;
+    firstHitAt ||= Date.now();
     res.writeHead(403, { "content-type": "text/html", "cf-mitigated": "challenge" });
     res.end(CHECK);
   });
   await new Promise((r) => srv.listen(0, "127.0.0.1", r));
   const page = `http://127.0.0.1:${srv.address().port}/cash-bids`;
-  const t0 = Date.now();
   try {
     await assert.rejects(
       capture({ pageUrl: page, target: page, browser, timeoutMs: 40000, accept: acceptOf("newcoop"),
                 botCheckGraceMs: 1500 }),
       (e) => e instanceof BotCheck && /blocked by a bot check: 127\.0\.0\.1:\d+/.test(e.message));
-    const ms = Date.now() - t0;
-    assert.ok(ms < 15000, `it waited ${ms}ms; the whole 40s clock is what this replaces`);
+    /* THE CLOCK STARTS WHEN THE CHALLENGE ARRIVES, NOT WHEN CHROME IS SPAWNED
+       -- 2026-12-09. This used to time the whole call. Launching Chrome is the
+       one step here the code does not control: on the CI runner, with three
+       browser tests starting at once, it took 2s on one run and 16s on the
+       next (main for #52: "it waited 16011ms"; the same test alone, 2s), and
+       the read itself, from the challenge to the BotCheck, took the same 1.5s
+       grace both times. What this test proves is that a challenge ends the
+       read after the grace and not after the 40s clock, so it times from the
+       server's first answer. A read that ran out the 40s clock would still
+       fail here (a plain timeout Error is not a BotCheck, and the span below
+       would be 40s), and the 15s ceiling is unchanged. */
+    assert.ok(firstHitAt > 0, "the browser did reach the board's address");
+    const ms = Date.now() - firstHitAt;
+    assert.ok(ms < 15000, `it waited ${ms}ms after the challenge; the whole 40s clock is what this replaces`);
   } finally { srv.close(); }
 });
 
