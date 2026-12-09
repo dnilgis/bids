@@ -125,3 +125,22 @@ test("United Energy Necedah publishes as Necedah, WI (Juneau County) with its co
     { places: {} }, { manifestTown: (id) => (id === m.id ? m.town : null) });
   assert.deepEqual(town, { town: "Necedah", townVia: "manifest", townWhy: null });
 });
+
+/* ── a manifest is never its own evidence (2026-12-09) ───────────────────── */
+
+test("the directory's copy of a manifest does not place that manifest's own label", () => {
+  /* build_directory.mjs files every manifest as a directory row ("Cedar County
+     Coop", "GPC", status read). Read back as a place, it changed the reason on
+     cedarcountycoop-gpc and turned test/stonehedge.test.mjs red on main with no
+     code change. With the copy on file, the label is still unplaced, for the
+     reason it had before the copy existed. */
+  const dir = JSON.parse(readFileSync(join(ROOT, "data/directory.json"), "utf8")).elevators;
+  const own = dir.filter((e) => e.id && SITES[String(e.id).split("-")[0]] && e.location);
+  assert.ok(own.length > 0, "no generated manifest is filed in the directory, so this case is not being tested");
+  const { manifests } = build();
+  const gpc = manifests.find((x) => x.manifest.id === "cedarcountycoop-gpc")?.manifest;
+  assert.ok(gpc, "cedarcountycoop-gpc is not generated");
+  if (dir.some((e) => e.id === "cedarcountycoop-gpc"))
+    assert.match(gpc.stateDerivedBy, /no licence row, ZIP table entry or directory row/);
+  assert.equal(gpc.placedBy, "board-label");
+});
