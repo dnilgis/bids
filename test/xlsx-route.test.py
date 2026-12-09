@@ -173,6 +173,24 @@ try:
 finally:
     urllib.request.urlopen = real
 
+# ── 5. the workbook Arkansas published, captured Dec 9, 2026 ─────────────
+# registries.yml run 48201521246 asked the portal as AGSIST/1.0 and got 200,
+# 7,493 bytes; the file is frozen here (BUILD-RULES 50 and 70: a test reads
+# frozen input). Its own title rows say "Current count: 32".
+FX = ROOT / "fixtures" / "registry-ar-grain-warehouses-2026-12-09.xlsx"
+check(FX.exists(), "the captured Arkansas workbook is missing")
+if FX.exists():
+    d = {}
+    recs, text = fr.read_xlsx(FX.read_bytes(), d)
+    check(d.get("statedTotal") == {"total": 32}, "the workbook's own count was not read: %r" % d.get("statedTotal"))
+    check(len(recs) == d.get("rowsSeen") == 32, "%d records from %r data rows" % (len(recs), d.get("rowsSeen")))
+    check("INCOMPLETE" not in d, d.get("INCOMPLETE"))
+    check(all(r.get("st") == "AR" and r.get("city") and r.get("name") for r in recs), "a row lost its name, town or state")
+    check(all(r.get("licence", "").startswith("80-GW-") for r in recs), "the licence column is not mapped")
+    short = {}
+    fr.read_xlsx(workbook([["Fiscal year 2027 | Current count: 40"]] + ROWS[1:]), short)
+    check("says 40" in (short.get("INCOMPLETE") or ""), "a parse short of the stated count is not said: %r" % short)
+
 # ── 4. the router ─────────────────────────────────────────────────────────
 SRC = (ROOT / "scripts" / "fetch_registries.py").read_text()
 check("xlsx" in fr.ROUTES, "ROUTES does not name xlsx")
@@ -183,4 +201,4 @@ if fails:
     for f in fails:
         print("  -", f)
     sys.exit(1)
-print("ok xlsx-route: 4 groups")
+print("ok xlsx-route: 5 groups")

@@ -1070,7 +1070,19 @@ def read_xlsx(raw, diag, columns=None):
     buf = io.StringIO()
     _csv.writer(buf, lineterminator="\n").writerows(grid)
     text = buf.getvalue()
-    return read_csv(text, diag, columns), text
+    recs = read_csv(text, diag, columns)
+    # ARKANSAS COUNTS ITS OWN LIST above the header: "Fiscal year 2027 |
+    # Current count: 32 | Generated: 2026-12-04 15:29 UTC". A parse short of
+    # that is said, every run, as the PDF route says it.
+    told = XLSX_COUNT.search("\n".join(" ".join(r) for r in grid[:diag.get("headerRow", 0) + 1]))
+    if told:
+        diag["statedTotal"] = {"total": int(told.group(1))}
+        if len(recs) < int(told.group(1)):
+            diag["INCOMPLETE"] = ("the workbook says %s and this parse found %d" % (told.group(1), len(recs)))
+    return recs, text
+
+
+XLSX_COUNT = re.compile(r"\bcurrent count:\s*(\d{1,5})\b", re.I)
 
 
 def pdf_text(raw, diag):
