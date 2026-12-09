@@ -74,6 +74,12 @@ test("a buyer's plant is a destination: its own town, never a coordinate", () =>
   assert.ok(!BUYER.test("Adams, MN"));
 });
 
+/* A location published although its rows on the saved capture do not check
+   (2026-12-09, never drop an elevator), with the number of its rows refused.
+   AGP Mason City on Five Star's Oct 1 board: a past "Sept 2026" soybean row and
+   an "Oct 2026." row, both implying 1284c, 7c off the nearest quote. */
+const NO_BID_ON_CAPTURE = { "fivestar-agpmasoncity": 2 };
+
 test("sources/ holds exactly what the generator produces, and every one publishes from its capture", () => {
   const { manifests, skipped } = build();
   const onDisk = readdirSync(join(ROOT, "sources")).filter((f) => f.endsWith(".json"))
@@ -93,6 +99,16 @@ test("sources/ holds exactly what the generator produces, and every one publishe
     assert.deepEqual(JSON.parse(readFileSync(join(ROOT, "sources", `${m.id}.json`), "utf8")), m, `${m.id} differs on disk`);
     assert.deepEqual(validateSource(m), [], m.id);
     if (m.lat == null) assert.equal(m.lon, null);
+    if (NO_BID_ON_CAPTURE[m.id]) {
+      /* published, and on this capture it posts nothing that checks: the poller reports it as posting no bid */
+      const ex = adapterFor(m.platform, { contracts: TONIGHT });
+      const refused = ex(fixtureOf[m.platform], m.url).unreconciled.filter((u) => u.location === m.location);
+      assert.equal(refused.length, NO_BID_ON_CAPTURE[m.id], `${m.id}: ${JSON.stringify(refused)}`);
+      for (const u of refused) assert.match(u.why, /nearest quoted soybeans contract/, m.id);
+      assert.throws(() => buildFile(fixtureOf[m.platform], { now: new Date("2026-10-02T02:00:00Z"), sourceUrl: m.url, source: toConfig(m),
+        extract: adapterFor(m.platform, { contracts: TONIGHT }) }), /none for location/, m.id);
+      continue;
+    }
     const b = buildFile(fixtureOf[m.platform], { now: new Date("2026-10-02T02:00:00Z"), sourceUrl: m.url, source: toConfig(m), extract: adapterFor(m.platform, m.platform === "fivestar" ? { contracts: TONIGHT } : undefined) });
     assert.ok(b.file.count > 0, m.id);
     assert.equal((b.file.withheld ?? []).length, 0, `${m.id} withheld rows`);
