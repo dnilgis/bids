@@ -1166,6 +1166,70 @@ export function idsFromDirectory(dir) {
   return out;
 }
 
+/* ── EVERY LOCATION WE KNOW IS LISTED, PRICED OR NOT (2026-12-09) ──────────
+ * Sig's rule (STANDING-DECISIONS Nov 10): never drop an elevator because we
+ * cannot get a price; keep it listed and its town page indexed. Until today a
+ * board that posted no current bid (data/index.json emptyBoard, e.g.
+ * fsgrain-sycamore), a board withdrawn past its window, a board not asked this
+ * pass with no good file, and a manifest not yet polled all left this feed
+ * entirely, so agsist could not name them.
+ *
+ * `listed` in merged-all.json names each such location once: where it is
+ * (the same place key, town and pin rules as a priced row) and why it has no
+ * row here. It carries NO price, so nothing that counts, ranks or takes a
+ * middle can read one from it. `noBid` says why, in one of three words:
+ *   "no-current-bid"  read, and the board posts no bid that is still open
+ *   "not-read"        not read lately (site down, refused, not asked, withdrawn)
+ *   "not-read-yet"    a manifest the poller has not reached yet
+ * `lastPricedAt` is the last time it posted a price we read, when we have one.
+ * A relay (a board that posts another board's bids) says so in `sameBidsAs`. */
+export function listedLocations({ index, kept, files, places, idsOf = new Map(), tt = null }) {
+  const priced = new Set(kept.map((b) => b.source));
+  const pricedPlaces = new Set(kept.map((b) => `${b.state}|${b.place}`));
+  /* One yard read two ways (oneBoardPerYard) or one place on two boards
+     (dedupe) is already listed by the board that priced it. */
+  const regs = (f) => [].concat(f?.registryId ?? []).filter(Boolean);
+  const pricedRegs = new Set([...priced].flatMap((id) => regs(files.get(id))));
+  const retired = retiredSourceIds(files);
+  const branches = facilityBranches(index.sources, files);
+  const out = [];
+  const seen = new Set();
+  const add = (id, s, noBid) => {
+    const f = files.get(id) ?? {};
+    const state = s.usState ?? f.state ?? null;
+    if (regs(f).some((r) => pricedRegs.has(r))) return;
+    const g = coordOf({ id, lat: s.lat ?? f.lat ?? null, lon: s.lon ?? f.lon ?? null, latPrecision: f.latPrecision ?? null }, places);
+    const branch = (branches.get(id) ?? branchOf(s)) || null;
+    if (pricedPlaces.has(`${state}|${placeKey(s.operator, branch, s.location, state)}`)) return;
+    const town = tt ? displayTown({ city: s.location, state, zip: s.zip ?? f.zip ?? null, lat: g.lat, lon: g.lon, via: "scrape", source: id }, places, tt) : { town: null };
+    out.push({
+      source: id, place: placeKey(s.operator, branch, s.location, state),
+      operator: s.operator ?? null, branch, city: s.location ?? null, town: town.town ?? null, state,
+      zip: s.zip ?? f.zip ?? null, lat: g.lat, lon: g.lon, precision: g.precision,
+      noBid, status: s.status ?? null,
+      lastPricedAt: s.pricedAt ?? null, checkedAt: s.checkedAt ?? null,
+      elevId: idsOf.get(id)?.elevId ?? null, fips: idsOf.get(id)?.fips ?? null,
+      ...(f.needsTown ? { needsTown: true } : {}),
+      ...(f.placedBy ? { placedBy: f.placedBy } : {}),
+      ...(f.deliveryPoint ? { deliveryPoint: f.deliveryPoint } : {}),
+      ...(f.sameBidsAs ? { sameBidsAs: f.sameBidsAs } : {}),
+    });
+    seen.add(id);
+  };
+  for (const s of index.sources) {
+    if (priced.has(s.id) || seen.has(s.id)) continue;
+    if (s.inMerge === false || retired.has(s.id)) continue;
+    const empty = s.emptyBoard === true || (s.status === "ok" && !s.rows);
+    add(s.id, s, empty ? "no-current-bid" : s.status === "ok" ? "no-current-bid" : "not-read");
+  }
+  for (const [id, f] of files) {
+    if (seen.has(id) || priced.has(id) || retired.has(id) || f.inMerge !== true) continue;
+    if (index.sources.some((s) => s.id === id)) continue;
+    add(id, { id, operator: f.operator, location: f.location, usState: f.state, zip: f.zip, lat: f.lat, lon: f.lon }, "not-read-yet");
+  }
+  return out.sort((a, b) => a.source.localeCompare(b.source));
+}
+
 function main() {
   const idxPath = join(ROOT, "data", "index.json");
   const plPath = join(ROOT, "geocodes", "places.json");
@@ -1511,6 +1575,10 @@ function main() {
    * consumer reads one shape whichever it fetches. 3 MB raw and about 170 KB
    * gzipped -- the same order as merged-index.json, which is already rewritten
    * every run, and git deltas successive versions of it cheaply. */
+  const listed = listedLocations({ index, kept, files, places, idsOf, tt });
+  const listedBy = {};
+  for (const l of listed) listedBy[l.noBid] = (listedBy[l.noBid] ?? 0) + 1;
+  console.log(`\nlisted with no row: ${listed.length} location(s)`, listedBy);
   const allOut = {
     schema: "agsist-merged-all/1",
     generated: out.generated,
@@ -1518,12 +1586,14 @@ function main() {
         + "all of them in one request. Same field names as data/merged/*.json. "
         + "A browser should read merged-index.json plus the shards it needs "
         + "instead -- see the header of scripts/merge_bids.mjs.",
-    counts: out.counts,
+    counts: { ...out.counts, listed: listed.length, listedBy },
     /* source -> { elevId, fips, fipsVia, fipsSure } for every source with a
        row here, so a server-side join need not fetch the directory. */
     elevators: Object.fromEntries([...new Set(kept.map((b) => b.source))].sort()
       .filter((sid) => idsOf.has(sid)).map((sid) => [sid, idsOf.get(sid)])),
     bids: kept,
+    /* Every location with no row above, and why (listedLocations). No price. */
+    listed,
   };
   const allPath = arg("--out-all", join(ROOT, "data", "merged-all.json"));
   writeFileSync(allPath, JSON.stringify(allOut));
