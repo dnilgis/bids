@@ -493,6 +493,13 @@ function tables() {
   const dirTowns = new Map();
   for (const e of JSON.parse(rd("data/directory.json")).elevators || []) {
     if (!e.state || !e.location) continue;
+    /* NOT ITS OWN EVIDENCE (2026-12-09). build_directory.mjs files every
+       manifest this file writes as a directory row ("Cedar County Coop", "GPC",
+       status read). Read back here, a label nothing placed became a place of
+       that name in the next run, every needsTown reason changed, and
+       test/stonehedge.test.mjs went red on main with no code change. Rows
+       that are this generator's own manifests are left out. */
+    if (e.id && SITES[String(e.id).split("-")[0]] && !/^(known|reg):/.test(e.id)) continue;
     const k = `${norm(e.location)}|${e.state}`;
     if (!dirTowns.has(k)) dirTowns.set(k, e.location);
   }
