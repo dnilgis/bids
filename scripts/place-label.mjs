@@ -12,7 +12,8 @@
  *   zip-table     the town is a USPS place name (geocodes/zip-towns.json) in
  *                 exactly one of the operator's states. Coordinate: that ZIP's
  *                 centroid (data/zips), only when the town has one ZIP.
- *   directory     another data/directory.json row, in exactly one of the
+ *   directory     a known elevator row (geocodes/places.json known or registry,
+ *                 never data/directory.json), in exactly one of the
  *                 operator's states, is at a place of that name, and the board
  *                 marked the label as a place (a generic or compass word). Town
  *                 only; another business's coordinate is never borrowed.
@@ -20,7 +21,7 @@
  *                 no coordinate.
  *
  * The operator's states come from its own evidence rows (its manifests, its
- * licence rows, its directory rows), never from a guess about how far it
+ * licence rows, its known elevator rows), never from a guess about how far it
  * reaches: a town of the same name 200 miles off in a state the operator has
  * no yard in is not evidence.
  *
@@ -36,6 +37,11 @@ const ROOT = fileURLToPath(new URL("../", import.meta.url));
 const rd = (p) => readFileSync(ROOT + p, "utf8");
 const norm = (s) => String(s ?? "").toLowerCase().replace(/[^a-z0-9]+/g, "");
 const tidy = (s) => String(s ?? "").replace(/\s+/g, " ").trim();
+/* Every known and licence row as { operator, location, state }. */
+export function knownRows(geo) {
+  return [...Object.values(geo.known || {}), ...Object.values(geo.registry || {})]
+    .map((v) => ({ operator: v.operator ?? null, location: v.location ?? null, state: v.state ?? null }));
+}
 export const opKey = (name) => operatorKey(String(name ?? "")).replace(/NONSTOCK$/, "");
 const TRAILING = /\s+(grain|elevator)$/i;
 
@@ -53,13 +59,17 @@ function tables() {
   const zc = {};
   for (const f of readdirSync(ROOT + "data/zips").filter((x) => /^\d\d\.json$/.test(x)))
     Object.assign(zc, JSON.parse(rd("data/zips/" + f)));
-  /* NOT OUR OWN BOARDS. build_directory.mjs files every manifest as a
-     directory row (status read, id = the source id). Read back here, a label
-     nothing placed would become a place of that name on the next run: a
-     manifest would be its own evidence (cedarcountycoop-gpc turned main red
-     that way on 2026-12-09). Only rows that are not our boards count. */
-  const dir = (JSON.parse(rd("data/directory.json")).elevators || [])
-    .filter((e) => !e.id || /^(known|reg):/.test(String(e.id)) || e.status === "known");
+  /* THE KNOWN ROWS, FROM THE FILES THAT HOLD THEM, NEVER FROM
+     data/directory.json. The directory is rebuilt by every poll, and it files
+     each board we publish in place of the known row it matches: a manifest's
+     own publication removed the evidence that had decided its reason
+     (fivestar-reicksviewmilling, 2026-12-09), and a manifest read back from it
+     became its own evidence (cedarcountycoop-gpc, 2026-12-09). These are the
+     rows build_directory.mjs starts from: geocodes/places.json `known` (built
+     from data/known-elevators.json) and `registry` (from data/registries.json),
+     written only by build_geocodes.py in sync_known.yml and registries.yml,
+     the two jobs that run scripts/regen-manifests.mjs before they commit. */
+  const dir = knownRows(geo);
   const dirTowns = new Map();
   for (const e of dir) {
     if (!e.state || !e.location) continue;
@@ -69,7 +79,7 @@ function tables() {
   return (T = { geo, zipsOf, zc, dir, dirTowns });
 }
 
-/* The states an operator has evidence in: its licence rows and directory rows
+/* The states an operator has evidence in: its licence rows and known rows
    (by operatorKey), plus any states the caller already holds (its manifests,
    its roster rows). */
 export function evidenceStates(operator, extra = []) {
@@ -150,7 +160,7 @@ export function unplacedWhy(hits, operator, states) {
   const hitStates = [...new Set(hits.map((h) => h.state))].sort();
   if (hitStates.length > 1) return `the town in the label is in more than one of ${operator}'s states (${states.join(", ")})`;
   if (hits.length) return `the label reads as more than one town in ${hitStates[0]} (${[...new Set(hits.map((h) => tidy(h.town)))].join(", ")})`;
-  return `no licence row, ZIP table entry or directory row in ${states.join("/") || "the operator's state"} names a town in the label`;
+  return `no licence row, ZIP table entry or known elevator row in ${states.join("/") || "the operator's state"} names a town in the label`;
 }
 
 /* The ZIP centroid of a town with exactly one ZIP, town precision. */
@@ -164,7 +174,7 @@ export function zipCoord(zips) {
 export function placedText(at, operator, states) {
   return at.placedBy === "licence-roll" ? `Placed by the licence roll: ${operator}'s own row${at.rows.length > 1 ? "s" : ""} ${at.rows.map((h) => "reg:" + h.rid).join(", ")} name${at.rows.length > 1 ? "" : "s"} ${at.town}, ${at.state}. `
     : at.placedBy === "zip-table" ? `Placed by the ZIP table: ${at.town} is a USPS place name in ${at.state} and in none of the operator's other states (${states.join(", ")}). `
-    : at.placedBy === "directory" ? `Placed by the directory: another row there is at ${at.town}, ${at.state}, the only one of the operator's states with a place of that name. `
+    : at.placedBy === "directory" ? `Placed by a known elevator row: another business's row (Barchart or a licence roll) is at ${at.town}, ${at.state}, the only one of the operator's states with a place of that name. `
     : `NEEDS A TOWN: ${at.why}. Published in ${at.state}, the state the operator's own rows are in. `;
 }
 
