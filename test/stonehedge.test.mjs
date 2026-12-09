@@ -32,6 +32,11 @@ const ROOT = fileURLToPath(new URL("..", import.meta.url));
 const SITES = ["agvalley", "cedarcountycoop", "cendakcooperative", "frontiercooperative", "fullcircleag",
   "milnorgrain", "mrga", "rivervalleycoop", "scottequityexchange", "unitedcooperative"];
 const fx = (s) => readFileSync(join(ROOT, `fixtures/stonehedge-${s}-component-rendered.html`), "utf8");
+/* the capture a manifest was written from, as its own note names it (a later capture for locations the saved board lacks) */
+const fxOf = (m, site) => {
+  const f = /from (fixtures\/stonehedge-[a-z0-9]+-component-rendered(?:-\d{4}-\d{2}-\d{2})?\.html)/.exec(m.note ?? "");
+  return f ? readFileSync(join(ROOT, f[1]), "utf8") : fx(site);
+};
 const URL_OF = "https://stonehedge.stonex.com/component/bids";
 const NOW = new Date("2026-09-26T14:00:00Z");
 
@@ -448,7 +453,7 @@ test("every manifest passes validateSource and its picker id and name are on the
     assert.equal(m.platform, "stonehedge");
     assert.equal(validateSource(m).length ?? 0, 0);
     const site = SITES.find((s) => m.id.startsWith(s + "-"));
-    const doc = parseDocument(fx(site));
+    const doc = parseDocument(fxOf(m, site));
     const idHit = doc.picker.options.find((o) => o.id === m.locationId);
     const ids = doc.picker.present ? (idHit ? [idHit.id] : []) : embedLocs(site);
     assert.ok(ids.includes(m.locationId), `${m.id}: locationId ${m.locationId} is not on the ${site} board`);
@@ -565,7 +570,14 @@ test("every stonehedge manifest builds a valid board file through buildFile", ()
   for (const f of files) {
     const m = JSON.parse(readFileSync(join(ROOT, "sources", f), "utf8"));
     const site = SITES.find((s) => m.id.startsWith(s + "-"));
-    const b = buildFile(fx(site), { now: NOW, sourceUrl: `${m.url}?locs=${m.locationId}`, source: toConfig(m), extract: adapterFor("stonehedge", ctx) });
+    if (/layout is the saved board's/.test(m.note ?? "")) {
+      /* written from a later capture whose table layout the adapter refuses: the
+         refusal is loud, never a silent misread (the live poll draws the saved layout) */
+      assert.throws(() => buildFile(fxOf(m, site), { now: NOW, sourceUrl: `${m.url}?locs=${m.locationId}`, source: toConfig(m), extract: adapterFor("stonehedge", ctx) }), /refused, not guessed/, m.id);
+      ok++;
+      continue;
+    }
+    const b = buildFile(fxOf(m, site), { now: NOW, sourceUrl: `${m.url}?locs=${m.locationId}`, source: toConfig(m), extract: adapterFor("stonehedge", ctx) });
     assert.ok(b.file.count > 0, m.id);
     ok++;
   }

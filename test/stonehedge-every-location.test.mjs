@@ -22,7 +22,7 @@ import { extract, parseDocument } from "../lib/adapters/stonehedge.mjs";
 import { adapterFor } from "../lib/adapters/index.mjs";
 import { buildFile } from "../lib/board.mjs";
 import { toConfig } from "../lib/sources.mjs";
-import { build, SITES, NOT_A_LOCATION, ASK_OWNER, boardPlaces } from "../scripts/stonehedge-manifests.mjs";
+import { build, SITES, NOT_A_LOCATION, ASK_OWNER, boardPlaces, LATER, fixtureOf } from "../scripts/stonehedge-manifests.mjs";
 import { displayTown } from "../scripts/merge_bids.mjs";
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
@@ -54,6 +54,50 @@ test("every location on every saved StoneX board is a published manifest or is l
   assert.deepEqual(missing, [], `board locations dropped: ${missing.join("; ")}`);
   assert.equal(groups, published + listed);
   assert.ok(groups >= 167, `only ${groups} locations on the saved boards`);
+});
+
+test("every location on a later capture is published too (Frontier and Ag Valley, Dec 9)", () => {
+  const missing = [];
+  let seen = 0;
+  for (const [site, date] of Object.entries(LATER)) {
+    const doc = parseDocument(readFileSync(join(ROOT, fixtureOf(site, date)), "utf8"));
+    for (const g of doc.groups) {
+      const name = g.name.replace(/\s+/g, " ").trim();
+      const tag = `${site}: ${name}`;
+      seen++;
+      if (NOT_A_LOCATION[tag] || ASK_OWNER[tag]) continue;
+      if (!existsSync(join(ROOT, "sources", `${site}-${slug(name)}.json`))) missing.push(tag);
+    }
+  }
+  assert.deepEqual(missing, [], `later-capture locations dropped: ${missing.join("; ")}`);
+  assert.ok(seen >= 70, `only ${seen} locations on the later captures`);
+});
+
+test("the eleven locations the saved boards lacked: written from the Dec 9 capture, buyer plants marked", () => {
+  const want = {
+    "frontiercooperative-admcolumbus": "ADM", "frontiercooperative-admfremont": "ADM", "frontiercooperative-admlincoln": "ADM",
+    "frontiercooperative-agpdavidcity": "AGP", "frontiercooperative-bungecb": "Bunge", "frontiercooperative-cargillblair": "Cargill",
+    "frontiercooperative-eenergyadams": "E Energy Adams", "frontiercooperative-greenplainscc": "Green Plains",
+    "frontiercooperative-norfolkcrush": "Norfolk Crush", "frontiercooperative-martell": undefined, "agvalley-agp": "AGP",
+  };
+  const { manifests } = build();
+  for (const [id, buyer] of Object.entries(want)) {
+    const x = manifests.find((y) => y.manifest.id === id);
+    assert.ok(x, `${id} is not generated`);
+    const m = x.manifest;
+    assert.equal(m.deliveryPoint, buyer, id);
+    assert.match(m.note, /captured 2026-12-09/, id);
+    assert.equal(m.enabled, true, id);
+    assert.ok(m.state, id);
+    assert.deepEqual(JSON.parse(readFileSync(join(ROOT, "sources", `${id}.json`), "utf8")), m, `${id} differs on disk`);
+  }
+  /* Frontier's Dec 9 page drew a column set the adapter refuses; the layout is the saved board's, and says so */
+  assert.match(manifests.find((y) => y.manifest.id === "frontiercooperative-admcolumbus").manifest.note, /layout is the saved board's/);
+  assert.equal(manifests.find((y) => y.manifest.id === "frontiercooperative-admcolumbus").manifest.identityAlternative, "stonehedge:contract-named+quotes-agree");
+  /* a location on the saved board is still written from the saved board */
+  assert.match(manifests.find((y) => y.manifest.id === "frontiercooperative-adams").manifest.note, /captured 2026-09-26/);
+  /* Ag Valley's later capture reads in the saved layout itself */
+  assert.doesNotMatch(manifests.find((y) => y.manifest.id === "agvalley-agp").manifest.note, /layout is the saved board's/);
 });
 
 test("the generator skips nothing but the listed labels", () => {
