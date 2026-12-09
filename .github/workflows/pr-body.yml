@@ -1,0 +1,55 @@
+name: pr-body
+# Removes the platform footer line from a pull request body. Runs on every pull request event, and by hand with
+# a list of pull request numbers to clean ones already merged or closed. It reads and edits PR bodies only.
+
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, edited, reopened, synchronize]
+  workflow_dispatch:
+    inputs:
+      prs:
+        description: "Pull request numbers, separated by spaces"
+        required: true
+
+permissions:
+  pull-requests: write
+
+concurrency:
+  group: pr-body-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+
+jobs:
+  strip:
+    if: github.event_name == 'workflow_dispatch' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: strip footer
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PRS: ${{ github.event.pull_request.number || inputs.prs }}
+        run: |
+          python3 - <<'EOF'
+          import json, os, re, sys, urllib.request
+          repo, token = os.environ["REPO"], os.environ["GH_TOKEN"]
+          prs = os.environ["PRS"].split()
+          if not all(p.isdigit() for p in prs):
+              sys.exit("prs must be numbers")
+          footer = re.compile(r"(?:\n[ \t]*-{3,}[ \t]*\n+)?[ \t]*_?(?:\U0001F916 )?Generated (?:by|with) \[Claude Code\]\([^)]*\)_?[ \t]*(?:\n+https://claude\.ai/code/\S*)?[ \t]*", re.I)
+          def call(method, n, body=None):
+              req = urllib.request.Request(f"https://api.github.com/repos/{repo}/pulls/{n}", method=method,
+                  data=None if body is None else json.dumps(body).encode(),
+                  headers={"Authorization": f"Bearer {token}", "Accept": "application/vnd.github+json"})
+              with urllib.request.urlopen(req, timeout=30) as r:
+                  return json.load(r)
+          for n in prs:
+              old = call("GET", n).get("body") or ""
+              new = footer.sub("", old).rstrip() + "\n"
+              if new.strip() == old.strip():
+                  print(f"#{n}: no footer")
+                  continue
+              call("PATCH", n, {"body": new})
+              print(f"#{n}: footer removed")
+          EOF
