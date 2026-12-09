@@ -37,19 +37,25 @@ jobs:
           prs = os.environ["PRS"].split()
           if not all(p.isdigit() for p in prs):
               sys.exit("prs must be numbers")
-          footer = re.compile(r"(?:\n[ \t]*-{3,}[ \t]*\n+)?[ \t]*_?(?:\U0001F916 )?Generated (?:by|with) \[Claude Code\]\([^)]*\)_?[ \t]*(?:\n+https://claude\.ai/code/\S*)?[ \t]*", re.I)
+          footer = re.compile(r"(?m)(?:\n[ \t]*-{3,}[ \t]*\n+)?^[ \t]*_?(?:\U0001F916 )?Generated (?:by|with) \[Claude Code\]\([^)]*\)_?[ \t]*(?:\n+https://claude\.ai/code/\S*)?[ \t]*", re.I)
           def call(method, n, body=None):
               req = urllib.request.Request(f"https://api.github.com/repos/{repo}/pulls/{n}", method=method,
                   data=None if body is None else json.dumps(body).encode(),
                   headers={"Authorization": f"Bearer {token}", "Accept": "application/vnd.github+json"})
               with urllib.request.urlopen(req, timeout=30) as r:
                   return json.load(r)
+          failed = 0
           for n in prs:
-              old = call("GET", n).get("body") or ""
-              new = footer.sub("", old).rstrip() + "\n"
-              if new.strip() == old.strip():
-                  print(f"#{n}: no footer")
-                  continue
-              call("PATCH", n, {"body": new})
-              print(f"#{n}: footer removed")
+              try:
+                  old = (call("GET", n).get("body") or "").replace("\r\n", "\n")
+                  new = footer.sub("", old).rstrip() + "\n"
+                  if new.strip() == old.strip():
+                      print(f"#{n}: no footer")
+                      continue
+                  call("PATCH", n, {"body": new})
+                  print(f"#{n}: footer removed")
+              except Exception as e:
+                  failed += 1
+                  print(f"#{n}: could not clean ({type(e).__name__})")
+          sys.exit(1 if failed else 0)
           EOF
