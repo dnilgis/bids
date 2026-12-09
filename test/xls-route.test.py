@@ -171,7 +171,7 @@ check(SRC.count("def fetch_file(") == 1,
 check(SRC.count('src["route"] == "xls"') == 1,
       "the xls branch is in %d place(s) in the one fetcher"
       % SRC.count('src["route"] == "xls"'))
-check(SRC.count('(".csv" if src["route"] in ("csv", "xls")') == 1,
+check(SRC.count('(".csv" if src["route"] in ("csv", "xls", "xlsx")') == 1,
       "the fetcher does not write an xls run's kept text as .csv")
 check(SRC.count('read_xls(raw, diag, src.get("columns"))') == 1,
       "the fetcher does not pass the source's stated columns through")
