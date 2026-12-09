@@ -57,6 +57,11 @@ const ACCOUNTED_FOR = {
     "fixtures/landus-locations-2026-10-02.json) names \"Rushville\", state IN, location number 165, " +
     "and the Barchart roster and known-elevators both file a Landus Cooperative row at Rushville, IN " +
     "(765-932-2981). A yard far from home, on the operator's own list.",
+  "landus-mcleansboro":
+    "Landus Cooperative is Iowa. Its OWN location list (fixtures/landus-locations-2026-10-02.json) names " +
+    "\"Mcleansboro\", state IL, location number 164, next to Rushville, IN (165). Refused until 2026-12-09 " +
+    "for want of a pin; now at the ZIP-table centre of Mc Leansboro, IL 62859 (town precision). " +
+    "A yard far from home, on the operator's own list.",
   "farmerscooperative-bungeemporia":
     "A DELIVERY POINT, NOT A YARD. Farmers Cooperative of Dorchester is " +
     "Nebraska; Bunge's Emporia, Kansas plant is where it ships, and the co-op " +

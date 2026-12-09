@@ -296,7 +296,7 @@ test("the twelve labels refused until 2026-12-09 are published, each saying how 
   }
   /* CPI's own rows are all Nebraska: Lewis, Kansas (another firm's town, 150 miles off) is not taken */
   assert.match(by("cpicoop-lewis").stateDerivedBy, /own rows are in NE/);
-  /* Landus's own list puts Mcleansboro in Illinois: published there, no pin */
+  /* Landus's own list puts Mcleansboro in Illinois: published there, at the town's one ZIP centre */
   const mc = by("landus-mcleansboro");
-  assert.deepEqual([mc.state, mc.lat], ["IL", null]);
+  assert.deepEqual([mc.state, mc.zip, mc.latPrecision], ["IL", "62859", "town"]);
 });

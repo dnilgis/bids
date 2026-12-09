@@ -31,7 +31,7 @@ import { extract as nexus, BOARD_URL as NEXUS_URL } from "../lib/adapters/nexus.
 import { bidsUrl as landusUrl, VERIFIED_BY as LANDUS_VERIFIED } from "../lib/adapters/landus.mjs";
 const LANDUS_PAGE = "https://www.landus.ag/businesses/grain/grain-bids";
 import { extract as cpicoop, BOARD_URL as CPI_URL } from "../lib/adapters/cpicoop.mjs";
-import { placeLabel, evidenceStates, homeState, placedText, townZips } from "./place-label.mjs";
+import { placeLabel, evidenceStates, homeState, placedText, townZips, zipCoord } from "./place-label.mjs";
 import { parseTable as fivestarTable, BOARD_URL as FIVESTAR_URL, VERIFIED_BY as FIVESTAR_VERIFIED } from "../lib/adapters/fivestar.mjs";
 
 const ROOT = fileURLToPath(new URL("../", import.meta.url));
@@ -229,12 +229,18 @@ export function buildLandus() {
       const z = zipCentroid(`landus-${norm(l.locationName)}`, p.city);
       if (z) { coord = z; coordWhy = null; }
     }
-    /* OUTSIDE HOME WITH NO COORDINATE: published, kept off the map (2026-12-09,
-       never drop an elevator). Until then it was refused, because a pin there
-       could not be checked; with no pin there is nothing to check, and Landus's
-       own list names the town and state. */
-    if (!coord && !LANDUS.homeStates.includes(p.state)) coordWhy = `${p.city}, ${p.state} is outside ${LANDUS.homeStates.join("/")}, and no roster row or ZIP-table entry for it can be checked against Landus's other yards, so no pin is drawn`;
-    const zip = p.hits.map((h) => h.zip).find(Boolean) ?? null;
+    /* OUTSIDE HOME WITH NO COORDINATE (2026-12-09, never drop an elevator).
+       Until then it was refused, because a pin there could not be checked.
+       Landus's own list names the town and state, so it is published at the
+       ZIP-table centre of that town when the town has exactly one ZIP, and
+       declared in test/state-outliers.test.mjs like Rushville, IN. */
+    let pinnedZip = null;
+    if (!coord && !LANDUS.homeStates.includes(p.state)) {
+      const zs = townZips(p.city, p.state), z = zipCoord(zs);
+      if (z) { coord = { ...z, via: "zip", pinned: zs[0] }; pinnedZip = zs[0]; coordWhy = null; }
+      else coordWhy = `${p.city}, ${p.state} is outside ${LANDUS.homeStates.join("/")} and has no one ZIP centre, so no pin is drawn`;
+    }
+    const zip = p.hits.map((h) => h.zip).find(Boolean) ?? pinnedZip;
     const phone = p.hits.map((h) => h.phone).find(Boolean) ?? null;
     const m = {
       id: `landus-${norm(l.locationName)}`,
