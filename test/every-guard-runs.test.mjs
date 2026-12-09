@@ -155,7 +155,7 @@ test("every python guard's third-party imports are installed by the workflow tha
     "pathlib", "importlib", "datetime", "collections", "urllib", "subprocess", "hashlib",
     "argparse", "textwrap", "itertools", "functools", "unittest", "typing", "shutil",
     "tempfile", "random", "string", "difflib", "statistics", "decimal", "warnings",
-    "html", "http", "base64", "unicodedata", "zipfile", "gzip", "socket", "ssl",
+    "html", "http", "base64", "unicodedata", "zipfile", "xml", "posixpath", "gzip", "socket", "ssl",
     "traceback", "copy", "enum", "dataclasses", "operator", "bisect", "heapq", "uuid"]);
 
   const importsOf = (src) => {
