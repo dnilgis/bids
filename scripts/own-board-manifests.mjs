@@ -229,12 +229,23 @@ export function buildLandus() {
       const z = zipCentroid(`landus-${norm(l.locationName)}`, p.city);
       if (z) { coord = z; coordWhy = null; }
     }
+    /* THE ZIP A ZIP-TABLE COORDINATE IS THE CENTRE OF (2026-12-09, after #52).
+       The coordinate above is filed in geocodes/places.json as the centroid of
+       a ZIP. When the USPS table gives the town exactly one ZIP and that ZIP's
+       centre is the very point used, the ZIP is the same evidence and is
+       published with it. Until #52 the town was placed through the outside-home
+       branch below, which sets it; the places.json route skipped that and
+       Mcleansboro, IL lost its 62859 (no licence row carries a ZIP for it). */
+    let pinnedZip = null;
+    if (coord && coord.via === "zip" && !coord.pinned) {
+      const zs = townZips(p.city, p.state), zc = zipCoord(zs);
+      if (zc && Math.abs(zc.lat - coord.lat) < 1e-3 && Math.abs(zc.lon - coord.lon) < 1e-3) pinnedZip = zs[0];
+    }
     /* OUTSIDE HOME WITH NO COORDINATE (2026-12-09, never drop an elevator).
        Until then it was refused, because a pin there could not be checked.
        Landus's own list names the town and state, so it is published at the
        ZIP-table centre of that town when the town has exactly one ZIP, and
        declared in test/state-outliers.test.mjs like Rushville, IN. */
-    let pinnedZip = null;
     if (!coord && !LANDUS.homeStates.includes(p.state)) {
       const zs = townZips(p.city, p.state), z = zipCoord(zs);
       if (z) { coord = { ...z, via: "zip", pinned: zs[0] }; pinnedZip = zs[0]; coordWhy = null; }
