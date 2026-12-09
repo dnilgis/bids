@@ -493,8 +493,9 @@ let COMPANIES = null;
 export function isCompanyLabel(piece) {
   if (!COMPANIES) {
     COMPANIES = new Set();
-    for (const e of JSON.parse(rd("data/directory.json")).elevators || []) if (e.operator) COMPANIES.add(opKey(e.operator));
-    for (const v of Object.values(JSON.parse(rd("geocodes/places.json")).registry || {})) if (v.operator) COMPANIES.add(opKey(v.operator));
+    /* The known (Barchart) and licence rows, never data/directory.json, which every poll rebuilds. */
+    const geo = JSON.parse(rd("geocodes/places.json"));
+    for (const v of [...Object.values(geo.known || {}), ...Object.values(geo.registry || {})]) if (v.operator) COMPANIES.add(opKey(v.operator));
   }
   return COMPANIES.has(opKey(piece)) || COMPANIES.has(opKey(piece + " Grain"));
 }
@@ -543,17 +544,17 @@ function tables() {
   for (const f of readdirSync(ROOT + "data/zips").filter((x) => /^\d\d\.json$/.test(x)))
     Object.assign(zc, JSON.parse(rd("data/zips/" + f)));
   const dirTowns = new Map();
-  for (const e of JSON.parse(rd("data/directory.json")).elevators || []) {
-    if (!e.state || !e.location) continue;
-    /* NOT ITS OWN EVIDENCE (2026-12-09). build_directory.mjs files every
-       manifest this file writes as a directory row ("Cedar County Coop", "GPC",
-       status read). Read back here, a label nothing placed became a place of
-       that name in the next run, every needsTown reason changed, and
-       test/stonehedge.test.mjs went red on main with no code change. Rows
-       that are this generator's own manifests are left out. */
-    if (e.id && SITES[String(e.id).split("-")[0]] && !/^(known|reg):/.test(e.id)) continue;
-    const k = `${norm(e.location)}|${e.state}`;
-    if (!dirTowns.has(k)) dirTowns.set(k, e.location);
+  /* THE KNOWN ROWS, NOT data/directory.json (2026-12-09). The directory is
+     rebuilt by every poll and files each manifest this file writes in place of
+     the known row it matches, so reading it made a manifest its own evidence
+     (cedarcountycoop-gpc) and let a poll change what the next run writes. The
+     rows build_directory.mjs starts from are read instead: geocodes/places.json
+     `known` and `registry`, built from data/known-elevators.json and
+     data/registries.json by the two jobs that run regen-manifests.mjs. */
+  for (const v of [...Object.values(geo.known || {}), ...Object.values(geo.registry || {})]) {
+    if (!v.state || !v.location) continue;
+    const k = `${norm(v.location)}|${v.state}`;
+    if (!dirTowns.has(k)) dirTowns.set(k, v.location);
   }
   const manifestStates = new Map();
   for (const f of readdirSync(ROOT + "sources").filter((x) => x.endsWith(".json"))) {
@@ -652,9 +653,9 @@ function unplacedWhyHere(hits, unmarkedDir, operator, states) {
   const hitStates = [...new Set(hits.map((h) => h.state))].sort();
   if (hitStates.length > 1) return `the town in the label is in more than one of ${operator}'s states (${states.join(", ")})`;
   const towns = [...new Set(hits.map((h) => tidy(h.town)))];
-  if (hits.length && unmarkedDir && towns.length === 1) return `a directory row in ${hitStates[0]} is at a place named ${towns[0]}, but the board did not mark the label as a place, so it is not taken as the town`;
+  if (hits.length && unmarkedDir && towns.length === 1) return `a known elevator row in ${hitStates[0]} is at a place named ${towns[0]}, but the board did not mark the label as a place, so it is not taken as the town`;
   if (hits.length) return `the label reads as more than one town in ${hitStates[0]} (${towns.join(", ")})`;
-  return `no licence row, ZIP table entry or directory row in ${states.join("/")} names a town in the label`;
+  return `no licence row, ZIP table entry or known elevator row in ${states.join("/")} names a town in the label`;
 }
 
 /* One manifest for a label the roster and the roll could not identify. */
@@ -694,7 +695,7 @@ function placedAnyway(site, cfg, p, places, picker, firstWhy) {
     if (!coord) coordWhy = `${at.town}, ${at.state} has ${at.zips.length} ZIPs, so no one centre stands for it`;
   }
   if (!coord && !coordWhy) coordWhy = at.placedBy === "directory"
-    ? "the directory names the place but another business's coordinate is not borrowed"
+    ? "a known elevator row names the place but another business's coordinate is not borrowed"
     : "nothing on file places it";
   const kind = p.kind;
   const m = {
@@ -738,7 +739,7 @@ function placedAnyway(site, cfg, p, places, picker, firstWhy) {
     + (at.placedBy === "licence-roll" ? `Placed by the licence roll: ${operatorOf(cfg)}'s own row${at.rows.length > 1 ? "s" : ""} ${at.rows.map((h) => "reg:" + h.rid).join(", ")} name${at.rows.length > 1 ? "" : "s"} ${at.town}, ${at.state}. `
         + (claim.length ? "No other label on this board names that town, so the row is claimed. " : `${at.compass ? "The label carries a compass word" : `${rivals.map((q) => q.name).join(", ")} name${rivals.length > 1 ? "" : "s"} the same town`}, so which yard the roll means is not on file and nothing is claimed. `)
       : at.placedBy === "zip-table" ? `Placed by the ZIP table: ${at.town} is a USPS place name in ${at.state} and in none of the operator's other states (${operatorStates(site).states.join(", ")}). `
-      : at.placedBy === "directory" ? `Placed by the directory: another row there is at ${at.town}, ${at.state}, the only one of the operator's states with a place of that name. `
+      : at.placedBy === "directory" ? `Placed by a known elevator row: another business's row (Barchart or a licence roll) is at ${at.town}, ${at.state}, the only one of the operator's states with a place of that name. `
       : `NEEDS A TOWN: ${at.why}. Published in ${at.state}, the state the operator has most of its yards in${at.town ? `, at the town the board itself names (${at.town})` : ""}. `)
     + (coord ? `Coordinate: ${coord.precision} precision${at.compass || rivals.length ? ", the town centre, not the yard" : ""}. ` : `NO COORDINATE: ${coordWhy}. lat and lon are null on purpose, so it is read and published and kept off the distance map. `)
     + (kind === "priced"

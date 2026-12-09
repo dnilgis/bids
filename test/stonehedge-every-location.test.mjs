@@ -185,6 +185,6 @@ test("the directory's copy of a manifest does not place that manifest's own labe
   const gpc = manifests.find((x) => x.manifest.id === "cedarcountycoop-gpc")?.manifest;
   assert.ok(gpc, "cedarcountycoop-gpc is not generated");
   if (dir.some((e) => e.id === "cedarcountycoop-gpc"))
-    assert.match(gpc.stateDerivedBy, /no licence row, ZIP table entry or directory row/);
+    assert.match(gpc.stateDerivedBy, /no licence row, ZIP table entry or known elevator row/);
   assert.equal(gpc.placedBy, "board-label");
 });

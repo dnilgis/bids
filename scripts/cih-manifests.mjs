@@ -169,7 +169,7 @@ export function build() {
           : at.placedBy === "licence-roll" || at.placedBy === "zip-table" ? zipCoord(at.zips) : null;
         if (!coord) coordWhy = at.placedBy === "buyer-directory" ? "a delivery point at a buyer's plant; no coordinate is taken for it"
           : at.placedBy === "zip-table" || at.placedBy === "licence-roll" ? `${at.town}, ${at.state} has ${at.zips.length} ZIPs, so no one centre stands for it`
-          : at.placedBy === "directory" ? "the directory names the place but another business's coordinate is not borrowed"
+          : at.placedBy === "directory" ? "a known elevator row names the place but another business's coordinate is not borrowed"
           : "nothing on file places it";
       }
       else if (!coord) coordWhy = "the roster has no coordinate for this town";

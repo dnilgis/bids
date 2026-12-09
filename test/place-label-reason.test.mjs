@@ -13,7 +13,7 @@ import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { join } from "node:path";
-import { placeLabel, unplacedWhy, opKey, townZips } from "../scripts/place-label.mjs";
+import { placeLabel, unplacedWhy, opKey, townZips, knownRows } from "../scripts/place-label.mjs";
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
 
@@ -23,17 +23,18 @@ test("more than one of the operator's states only when the hits are in more than
     /^the town in the label is in more than one of X Coop's states \(IA, IL\)$/);
   assert.equal(unplacedWhy([{ town: "Lacon", state: "IL" }, { town: "Spring Valley", state: "IL" }], "X Coop", states),
     "the label reads as more than one town in IL (Lacon, Spring Valley)");
-  assert.equal(unplacedWhy([], "X Coop", ["IA"]), "no licence row, ZIP table entry or directory row in IA names a town in the label");
+  assert.equal(unplacedWhy([], "X Coop", ["IA"]), "no licence row, ZIP table entry or known elevator row in IA names a town in the label");
 });
 
-test("a directory row named like an unmarked label changes neither its place nor its reason", () => {
-  /* The Reicks case on today's data: a known (not our own) directory row whose
-     location is no USPS place in its state, read with marked: false as
-     own-board-manifests.mjs reads a buyer's plant. */
-  const dir = JSON.parse(readFileSync(join(ROOT, "data/directory.json"), "utf8")).elevators
-    .filter((e) => /^(known|reg):/.test(String(e.id ?? "")) && e.state && e.location && e.operator && opKey(e.operator)
+test("a known row named like an unmarked label changes neither its place nor its reason", () => {
+  /* The Reicks case on today's data: a known elevator row (geocodes/places.json,
+     the rows the generators read since 2026-12-09) whose location is no USPS
+     place in its state, read with marked: false as own-board-manifests.mjs
+     reads a buyer's plant. */
+  const dir = knownRows(JSON.parse(readFileSync(join(ROOT, "geocodes/places.json"), "utf8")))
+    .filter((e) => e.state && e.location && e.operator && opKey(e.operator)
       && !townZips(e.location, e.state).length && /^[A-Za-z][A-Za-z ]+$/.test(e.location));
-  assert.ok(dir.length > 0, "no known directory row to read");
+  assert.ok(dir.length > 0, "no known row to read");
   let tried = 0;
   for (const e of dir.slice(0, 40)) {
     const seen = placeLabel({ label: e.location, operator: e.operator, states: [e.state], home: e.state, marked: true });
@@ -44,7 +45,7 @@ test("a directory row named like an unmarked label changes neither its place nor
     assert.doesNotMatch(at.why, /more than one/, `${e.location}, ${e.state}: ${at.why}`);
     assert.equal(at.why, unplacedWhy([], e.operator, [e.state]), e.location);
   }
-  assert.ok(tried > 0, "no row was placed by the directory when marked, so nothing was tested");
+  assert.ok(tried > 0, "no row was placed by a known row when marked, so nothing was tested");
 });
 
 test("no manifest says a town is in more than one state and names one", () => {
@@ -55,7 +56,7 @@ test("no manifest says a town is in more than one state and names one", () => {
         assert.ok(hit[1].split(",").length > 1, `${m.id}: ${hit[0]}`);
   }
   const rk = JSON.parse(readFileSync(join(ROOT, "sources/fivestar-reicksviewmilling.json"), "utf8"));
-  assert.match(rk.stateDerivedBy, /no licence row, ZIP table entry or directory row in IA names a town in the label/);
+  assert.match(rk.stateDerivedBy, /no licence row, ZIP table entry or known elevator row in IA names a town in the label/);
   const lv = JSON.parse(readFileSync(join(ROOT, "sources/rivervalleycoop-cargilllaconspringvalley.json"), "utf8"));
   assert.match(lv.stateDerivedBy, /more than one town in IL \(Lacon, Spring Valley\)/);
   assert.ok(townZips("Lacon", "IL").length && townZips("Spring Valley", "IL").length);
