@@ -539,8 +539,9 @@ const NDAK = "https-lars-ndda-nd-gov-public-alllicenses-4.html";
  * bids main ("the committed Arkansas page has 0 table row(s)"): the upstream
  * changed, not the reader. BUILD-RULES 50 and 70: a test reads frozen input.
  * The copy is that same capture as committed on Dec 4 (bids 3de9dc36), 32 data
- * rows, unchanged; the assertions below are unchanged. Reading the new PDF/Excel
- * list is a separate job (the host is not reachable from the sandbox). */
+ * rows, unchanged; the assertions below are unchanged. The new list is read
+ * from the portal's .xlsx since Dec 9 (route "xlsx"; test/xlsx-route.test.py
+ * reads the captured workbook, 32 rows, as this table had). */
 const ARK = join(ROOT, "fixtures/registry-ar-grain-warehouses-2026-12-04.html");
 
 const pyOn = (code) => py(`${LOAD}\n${code}`).trim();

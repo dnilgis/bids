@@ -127,7 +127,7 @@ UA = "agsist-bidreader (+https://agsist.com; sig@farmers1st.com)"
 # an equality test, which is why this list exists rather than being scraped out
 # of the code: test/registries.test.mjs tried that on 2026-09-04 and concluded
 # the repository had stopped implementing PDFs.
-ROUTES = ("html", "csv", "xls", "pdf")
+ROUTES = ("html", "csv", "xls", "xlsx", "pdf")
 
 # state, licence kind, url, notes. Adding a state is adding a row.
 # A source with a "post" key pages by POSTing an offset inside a session; one
@@ -226,8 +226,22 @@ SOURCES = [
     {"state": "ND", "kind": "dealer+warehouse", "note": "licence register",
      "url": "https://lars.ndda.nd.gov/public/allLicenses/4/"},
 
-    {"state": "AR", "kind": "warehouse", "note": "warehouse list",
-     "url": "https://agriculture.arkansas.gov/crops-industry/quality-control-and-compliance/grain-warehouses/"},
+    # ARKANSAS MOVED ITS LIST OFF THE PAGE, 2026-12-05.
+    #
+    # The grain warehouse page at agriculture.arkansas.gov held a 32-row table
+    # until Dec 4; from Dec 5 it links a PDF and an Excel workbook on the
+    # Department's MIP portal instead. The workbook is read (route "xlsx", a
+    # stdlib reader: xlrd 2 reads only the legacy .xls). The PDF carries the
+    # same list and is not read twice.
+    #
+    # THE AGENT IS THE HONEST ONE (B16): "AGSIST/1.0 (+https://agsist.com)",
+    # sent as is. If the portal refuses it, the run records the refusal and the
+    # committed list stays; no browser string is put in its place.
+    {"state": "AR", "kind": "warehouse", "note": "licensed public grain warehouses, xlsx",
+     "route": "xlsx", "ua": "AGSIST/1.0 (+https://agsist.com)",
+     "url": "https://mip.agri.arkansas.gov/public/get_file"
+            "?filename=CurrentStateLicensedPublicGrainWarehouseList.xlsx",
+     "page": "https://agriculture.arkansas.gov/crops-industry/quality-control-and-compliance/grain-warehouses/"},
 
     # ── WISCONSIN. Sig's own state, and the best-shaped source of the lot. ──
     #
@@ -969,6 +983,108 @@ def read_xls(raw, diag, columns=None):
     return recs, text
 
 
+def xlsx_grid(raw):
+    """The first worksheet of an .xlsx as a list of rows of strings.
+
+    An .xlsx is a zip of XML parts, so the standard library reads it: the
+    workbook names its sheets in order, the workbook's relationships say which
+    part each one is, and text cells point into one shared-strings table. No
+    third-party reader is added for one state's list. Raises on a file that is
+    not a workbook; the caller turns that into a diagnostic."""
+    import io
+    import posixpath
+    import zipfile
+    import xml.etree.ElementTree as ET
+    ns = {"m": "http://schemas.openxmlformats.org/spreadsheetml/2006/main",
+          "r": "http://schemas.openxmlformats.org/officeDocument/2006/relationships",
+          "p": "http://schemas.openxmlformats.org/package/2006/relationships"}
+    z = zipfile.ZipFile(io.BytesIO(raw))
+    names = set(z.namelist())
+    book = ET.fromstring(z.read("xl/workbook.xml"))
+    first = book.find("m:sheets/m:sheet", ns)
+    if first is None:
+        raise ValueError("the workbook names no sheet")
+    rid = first.get("{%s}id" % ns["r"])
+    target = None
+    if "xl/_rels/workbook.xml.rels" in names:
+        for rel in ET.fromstring(z.read("xl/_rels/workbook.xml.rels")).findall("p:Relationship", ns):
+            if rel.get("Id") == rid:
+                target = rel.get("Target")
+    if not target:
+        raise ValueError("the workbook does not say where its first sheet is")
+    part = target.lstrip("/") if target.startswith("/") else posixpath.normpath(posixpath.join("xl", target))
+    shared = []
+    if "xl/sharedStrings.xml" in names:
+        for si in ET.fromstring(z.read("xl/sharedStrings.xml")).findall("m:si", ns):
+            shared.append("".join(t.text or "" for t in si.iter("{%s}t" % ns["m"])))
+    def col(ref):
+        n = 0
+        for ch in re.match(r"[A-Z]+", ref).group(0):
+            n = n * 26 + (ord(ch) - 64)
+        return n - 1
+    grid = []
+    for row in ET.fromstring(z.read(part)).iter("{%s}row" % ns["m"]):
+        cells = {}
+        for i, c in enumerate(row.findall("m:c", ns)):
+            ref, kind = c.get("r"), c.get("t")
+            v = c.find("m:v", ns)
+            if kind == "inlineStr":
+                val = "".join(t.text or "" for t in c.iter("{%s}t" % ns["m"]))
+            elif v is None or v.text is None:
+                val = ""
+            elif kind == "s":
+                val = shared[int(v.text)]
+            elif kind == "b":
+                val = "TRUE" if v.text == "1" else "FALSE"
+            elif kind in ("str", "e"):
+                val = v.text
+            else:
+                val = v.text
+                # a whole number stored as 72401.0 is still the ZIP 72401
+                if re.fullmatch(r"-?\d+\.0+", val):
+                    val = val.split(".")[0]
+            cells[col(ref) if ref else i] = val.strip()
+        if cells:
+            grid.append([cells.get(k, "") for k in range(max(cells) + 1)])
+    return grid
+
+
+def read_xlsx(raw, diag, columns=None):
+    """An .xlsx, which is what Arkansas publishes since Dec 5, 2026, into the
+    rows the CSV route reads. The sheet is turned into CSV text and handed to
+    read_csv(), so the header-row search (a title row above the header is
+    common in a workbook), the column mapping and every guard after it are the
+    code Ohio and Texas already go through. Returns (records, text)."""
+    import csv as _csv
+    import io
+    try:
+        grid = xlsx_grid(raw)
+    except Exception as ex:
+        diag.setdefault("errors", []).append("xlsx: %s: %s" % (type(ex).__name__, str(ex)[:110]))
+        return [], ""
+    grid = [r for r in grid if any(c for c in r)]
+    diag["sheet"] = {"rows": len(grid), "cols": max((len(r) for r in grid), default=0)}
+    if len(grid) < 2:
+        diag.setdefault("errors", []).append("the sheet has %d row(s)" % len(grid))
+        return [], ""
+    buf = io.StringIO()
+    _csv.writer(buf, lineterminator="\n").writerows(grid)
+    text = buf.getvalue()
+    recs = read_csv(text, diag, columns)
+    # ARKANSAS COUNTS ITS OWN LIST above the header: "Fiscal year 2027 |
+    # Current count: 32 | Generated: 2026-12-04 15:29 UTC". A parse short of
+    # that is said, every run, as the PDF route says it.
+    told = XLSX_COUNT.search("\n".join(" ".join(r) for r in grid[:diag.get("headerRow", 0) + 1]))
+    if told:
+        diag["statedTotal"] = {"total": int(told.group(1))}
+        if len(recs) < int(told.group(1)):
+            diag["INCOMPLETE"] = ("the workbook says %s and this parse found %d" % (told.group(1), len(recs)))
+    return recs, text
+
+
+XLSX_COUNT = re.compile(r"\bcurrent count:\s*(\d{1,5})\b", re.I)
+
+
 def pdf_text(raw, diag):
     """Text out of a PDF, or None with the reason recorded.
 
@@ -1318,7 +1434,9 @@ def fetch_file(src, timeout, diag, dump):
     raw = status = None
     for attempt, mult in ((1, 1), (2, 3)):
         try:
-            req = urllib.request.Request(url, headers={"User-Agent": UA})
+            # A SOURCE MAY NAME ITS OWN AGENT, and only an honest one (B16):
+            # Arkansas's row sends "AGSIST/1.0 (+https://agsist.com)".
+            req = urllib.request.Request(url, headers={"User-Agent": src.get("ua") or UA})
             with urllib.request.urlopen(req, timeout=timeout * mult) as r:
                 raw, status = r.read(), r.status
             if attempt > 1:
@@ -1372,6 +1490,10 @@ def fetch_file(src, timeout, diag, dump):
         recs, text = read_xls(raw, diag, src.get("columns"))
         if not text:
             return []
+    elif src["route"] == "xlsx":
+        recs, text = read_xlsx(raw, diag, src.get("columns"))
+        if not text:
+            return []
     else:
         text = pdf_text(raw, diag)
         if text is None:
@@ -1389,8 +1511,12 @@ def fetch_file(src, timeout, diag, dump):
     if dump is not None:
         try:
             dump.mkdir(parents=True, exist_ok=True)
-            (dump / (slug(url) + (".csv" if src["route"] in ("csv", "xls") else ".txt"))
+            (dump / (slug(url) + (".csv" if src["route"] in ("csv", "xls", "xlsx") else ".txt"))
              ).write_text(text[:DUMP_CAP], "utf-8")
+            # THE WORKBOOK ITSELF IS KEPT TOO, so a test can read the file the
+            # state published and not only the text this reader made of it.
+            if src.get("route") == "xlsx" and status is not None and len(raw) <= 5_000_000:
+                (dump / (slug(url) + ".xlsx")).write_bytes(raw)
         except Exception as ex:
             diag.setdefault("errors", []).append("dump: %s" % type(ex).__name__)
     return recs
@@ -2014,7 +2140,7 @@ def scrape(src, pages, timeout, verbose, dump=None):
     # that CHOOSES the fetcher did not. tables: 0, rowsSeen: 0, and a
     # firstRowRaw that was a wall of U+FFFD. The guard in
     # test/registries.test.mjs now derives this tuple from ROUTES.
-    if src.get("route") in ("csv", "pdf", "xls"):
+    if src.get("route") in ("csv", "pdf", "xls", "xlsx"):
         recs = fetch_file(src, timeout, diag, dump)
         for r in recs:
             # A READER THAT READ THE LICENCE OFF THE ROW KEEPS WHAT IT READ.
