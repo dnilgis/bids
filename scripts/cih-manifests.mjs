@@ -68,6 +68,20 @@ export const SITES = {
      either), Mogler Farms (two cards) and Guardian Lima (no directory row) are
      captured too and do not identify, so they are not listed. */
   nebraskacornprocessing:    { siteId: "15591",  operator: "Nebraska Corn Processing", captured: "2026-10-18", page: "https://nebraskacornprocessing.com/grain-bids/" },
+  /* 2026-12-10. ZFS Riga's merchandiser asked to be listed; Sig approved it the
+     same day. Their grain-bids page embeds the CIH widget for site 205082 with
+     one card, "ZFS Riga", corn only (capture.yml run 48573453410 on bids branch
+     fx/zfs-riga-bids). The reader asks cihedging.com, never their own site.
+     No directory, roster or licence row names them, so two facts from their own
+     site go in: `states`, the state of the address their footer prints
+     (7025 Silberhorn Hwy, Blissfield, MI 49228), and `more`, the town their
+     label names once the ZFS brand is set aside ("ZFS Riga" -> "Riga"; their
+     page says the facility is "located in Riga, MI"). place-label.mjs then
+     places it from the ZIP table: Riga, MI is one ZIP, 49276, whose centroid
+     (41.7953, -83.8011) is also the point agsist data/buyers.json gives
+     "ZFS Riga LLC". */
+  zfsriga:                   { siteId: "205082", operator: "ZFS Riga LLC",                     captured: "2026-12-10", page: "https://zfsriga.com/grain-bids/",
+                               states: ["MI"], more: ["Riga"] },
 };
 
 /* NOTHING ON A BOARD IS DROPPED (2026-12-09, the Nov 10 rule). A card that is
@@ -152,10 +166,10 @@ export function build() {
       let at = null;
       if (firstWhy) {
         /* PUBLISHED, NOT DROPPED (2026-12-09): placed by scripts/place-label.mjs. */
-        const states = evidenceStates(cfg.operator, ev.map((r) => r.state));
+        const states = evidenceStates(cfg.operator, [...ev.map((r) => r.state), ...(cfg.states ?? [])]);
         const d = DELIVERY[tag];
         at = d ? { placedBy: "buyer-directory", town: d.town, state: d.state, zips: townZips(d.town, d.state), buyer: d.buyer, why: d.why }
-          : placeLabel({ label: loc.name, operator: cfg.operator, states, home: homeState(states) });
+          : placeLabel({ label: loc.name, operator: cfg.operator, states, home: homeState(states), more: cfg.more ?? [] });
         at.states = states;
         id = { how: "placed", city: at.town, state: at.state, hits: [] };
       }
