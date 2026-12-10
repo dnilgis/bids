@@ -154,3 +154,40 @@ test("the older CIH widget (St. Ansgar Mills, Whitewater Milling): same columns,
   for (const r of [...rows, ...extract(fx("whitewatermilling"), "u")])
     assert.ok(Math.abs(r.futuresPrice - (r.cash - r.basis) * 100) < 1, r.raw);
 });
+
+/* ZFS Riga (2026-12-10). Their merchandiser asked to be listed. Real bytes: the
+   CIH widget response their grain-bids page received, capture.yml run
+   48573453410 at 14:54 UTC. One card, corn only, seven delivery months. */
+test("ZFS Riga: the real capture reads seven corn rows and publishes every one", () => {
+  const raw = readFileSync(new URL("../fixtures/cih-zfsriga-2026-12-10.json", import.meta.url), "utf8");
+  const rows = extract(raw, widgetUrl(205082));
+  assert.deepEqual([...new Map(rows.map((r) => [r.locationId, r.location])).entries()], [["267309", "ZFS Riga"]]);
+  assert.deepEqual([...new Set(rows.map((r) => r.commodity))], ["Corn"]);
+  assert.deepEqual(rows.map((r) => [r.delivery, r.cash, r.basis, r.futures, r.futuresPrice]), [
+    ["Dec 2026", 4.47, -0.05, "ZCH27", 452],
+    ["Jan 2027", 4.47, -0.05, "ZCH27", 452],
+    ["Feb 2027", 4.52, 0, "ZCH27", 452],
+    ["Mar 2027", 4.52, 0, "ZCH27", 452],
+    ["April 2027", 4.56, -0.05, "ZCK27", 461.25],
+    ["May 2027", 4.61, 0, "ZCK27", 461.25],
+    ["NC 2027", 4.52, -0.3, "ZCZ27", 482.25],
+  ]);
+  const m = JSON.parse(readFileSync(join(ROOT, "sources/zfsriga-zfsriga.json"), "utf8"));
+  /* the reader asks CIH's API, never their own site */
+  assert.equal(new URL(m.url).host, "www.cihedging.com");
+  assert.equal(siteIdOf(m.url), "205082");
+  assert.equal(m.locationId, "267309");
+  assert.equal(m.enabled, true);
+  /* placed at Riga, MI from the ZIP table: one ZIP, its centroid, town precision */
+  assert.deepEqual([m.state, m.town, m.zip, m.lat, m.lon, m.latPrecision, m.placedBy], ["MI", "Riga", "49276", 41.7953, -83.8011, "town", "zip-table"]);
+  assert.equal(m.needsTown, undefined);
+  const b = buildFile(raw, { now: new Date("2026-12-10T15:00:00Z"), sourceUrl: m.url, source: toConfig(m), extract: adapterFor("cih") });
+  assert.equal(b.file.count, 7);
+  assert.equal((b.file.withheld ?? []).length, 0);
+  assert.deepEqual([b.file.bids[0].delivery, b.file.bids[0].cash, b.file.bids[0].basisCents, b.file.bids[0].futuresMonth], ["Dec 2026", 4.47, -5, "ZCH27"]);
+});
+
+test("ZFS Riga: only its own entry carries the state and town readings from an operator page", () => {
+  const withOut = Object.entries(CIH_SITES).filter(([k, c]) => k !== "zfsriga" && (c.states || c.more));
+  assert.deepEqual(withOut, [], "states/more are per-site facts from the operator's own page; no other site carries them");
+});
