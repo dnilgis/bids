@@ -93,10 +93,17 @@ export const HELD = {
 
 /* BUYER PLANTS THE LABEL NAMES BY THE BUYER ALONE. A delivery point at another
    business's plant, placed at that plant's town from the buyer's own directory
-   row. No coordinate is taken: the town is the buyer's, the pin would be a guess. */
+   row. No coordinate is taken: the town is the buyer's, the pin would be a guess.
+   `zip`, when given, is the ZIP of the buyer's own row at that town, for a town
+   with more than one ZIP; build_geocodes.py then places it at that ZIP's
+   centre, town precision. */
 export const DELIVERY = {
   "laddelevator: Marquis": { town: "Hennepin", state: "IL", buyer: "Marquis Energy",
     why: "Marquis Energy's own row in data/directory.json is at Hennepin, IL, and the Marquis delivery rows of four other Illinois buyers there (FS Grain, River Valley Cooperative, Seatonville Elevator, Tettens Grain) sit on the same Hennepin coordinate" },
+  /* 2026-12-11. Was pinned at Bartlett, IL, a Chicago suburb: the geocoder
+     read the town out of the company name. Corrected in both places. */
+  "russellgrain: BARTLETT GRAIN": { town: "Jacksonville", state: "IL", buyer: "Bartlett Grain Company", zip: "62650",
+    why: "Russell Grain's own board says so: the hours box in the same CIH widget response lists \"Bartlett\" with \"Jacksonville: M-F 7a-9p Sat 7a-9p Sun 10a-7p\" (fixtures/cih-russellgrain-2026-10-02.json). Bartlett Grain Company, LLC's own rows agree: the licence roll holds its Illinois warehouses at Jacksonville, Morgan County, and Sheffield, Bureau County (data/registries.json), and its Barchart directory row for the Jacksonville branch gives South Jacksonville, IL 62650, 217-243-0509 (data/known-elevators.json), the ZIP used here. Bartlett, IL is a Chicago suburb with no Bartlett Grain row; the old pin there came from reading the town out of the company name and is corrected 2026-12-11" },
 };
 
 const norm = (s) => String(s ?? "").toLowerCase().replace(/[^a-z0-9]+/g, "");
@@ -168,7 +175,7 @@ export function build() {
         /* PUBLISHED, NOT DROPPED (2026-12-09): placed by scripts/place-label.mjs. */
         const states = evidenceStates(cfg.operator, [...ev.map((r) => r.state), ...(cfg.states ?? [])]);
         const d = DELIVERY[tag];
-        at = d ? { placedBy: "buyer-directory", town: d.town, state: d.state, zips: townZips(d.town, d.state), buyer: d.buyer, why: d.why }
+        at = d ? { placedBy: "buyer-directory", town: d.town, state: d.state, zips: d.zip ? [d.zip] : townZips(d.town, d.state), buyer: d.buyer, why: d.why }
           : placeLabel({ label: loc.name, operator: cfg.operator, states, home: homeState(states), more: cfg.more ?? [] });
         at.states = states;
         id = { how: "placed", city: at.town, state: at.state, hits: [] };
@@ -235,6 +242,7 @@ export function build() {
             ? `the card's label is the branch of a ${id.hits[0].src === "roster" ? "Barchart roster row" : "data/known-elevators.json row"} for ${cfg.operator}`
             : `the board carries one card and ${cfg.operator} has exactly one town in the directory`}: ${id.city}, ${id.state}${zip ? ` ${zip}` : ""}. `)
         + (coord && at ? `Coordinate: ${at.placedBy === "zip-table" || !at.rows?.some((h) => h.v.lat === coord.lat) ? "the ZIP centroid of the town" : "the licence row's own"} (${coord.precision} precision, not the plant). `
+          : at?.placedBy === "buyer-directory" && DELIVERY[tag]?.zip ? `NO COORDINATE HERE: ${coordWhy}. lat and lon are null on purpose; scripts/build_geocodes.py places it at the centre of ZIP ${zip} (${at.town}), town precision, where the town is and not the plant. `
           : coord ? `Coordinate is the roster's own for ${id.city}, ${id.state} (${coord.precision ?? "town"} precision, not the plant). `
                  : `NO COORDINATE: ${coordWhy}. lat and lon are null on purpose, so it is read and published and kept off the distance map. `)
         + `ROUNDING, measured on the capture: futures - (cash - basis) runs ${lo} to ${hi} cents across ${res.length} row(s)`
