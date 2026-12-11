@@ -84,6 +84,23 @@ const ACCOUNTED_FOR = {
     "1GZ9WOI0PNU2IQ1TPAG3, 4 real rows) and the Barchart roster files a Scott " +
     "Equity Exchange row at Decatur, IL 62526. A destination bid, like Emporia above; " +
     "the coordinate is the roster's own.",
+  /* 2026-12-11: Keystone Cooperative is Indiana, and its board also carries a
+     west Michigan group. Filed in IN until a merchandiser reported there is no
+     elevator in Hamilton, IN. Evidence in each manifest's note and in
+     test/keystone-michigan.test.mjs. */
+  "keystonecooperative-hamilton":
+    "Keystone Cooperative is Indiana. Its own board names the sibling \"Fremont MI\"; Indiana's " +
+    "licence list has no Keystone licence at Hamilton; a lookup from Grand Rapids, MI 49503 put " +
+    "Keystone Hamilton 27 mi away (Hamilton, MI is 25, Hamilton, IN 105). Hamilton, MI 49419.",
+  "keystonecooperative-holland":
+    "Keystone Cooperative's Michigan group, with Hamilton: no Indiana licence at Holland, and the " +
+    "Grand Rapids lookup put it 24 mi away (Holland, MI is 27, Holland, IN 334).",
+  "keystonecooperative-fremontmi":
+    "The operator's own label says \"Fremont MI\"; the Grand Rapids lookup put it 38 mi away " +
+    "(Fremont, MI is 39).",
+  "keystonecooperative-whitecloud":
+    "Keystone Cooperative's Michigan group: the Grand Rapids lookup put White Cloud 42 mi away " +
+    "(White Cloud, MI is 40). There is no White Cloud in Indiana.",
 };
 
 test("no source sits far from its operator without somebody having said why", () => {
