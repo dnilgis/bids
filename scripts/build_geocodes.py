@@ -109,6 +109,37 @@ def town_variants(name):
     return uniq
 
 
+# THE LABEL CAN STATE ITS OWN STATE, AND THEN IT OUTRANKS THE FILED ONE.
+#
+# 2026-12-11. Keystone Cooperative's board calls one location "Fremont MI".
+# Its manifest was filed in IN because Indiana is the operator's home state, and
+# Hamilton and Holland, from the same Michigan group, were then matched by name
+# to Hamilton, IN and Holland, IN: pins and town pages in the wrong state, one
+# of them 334 miles from the yard. A town name alone cannot say which state it
+# is in. When the operator writes the state into the label, that is evidence;
+# the state a manifest was filed under because the operator is based there is
+# not. So a label ending in another state's code is never placed in the filed
+# state: there is no centroid for it, and a coordinate on file is refused.
+US_STATES = frozenset((
+    "AL AK AZ AR CA CO CT DE DC FL GA HI ID IL IN IA KS KY LA ME MD MA MI MN MS MO "
+    "MT NE NV NH NJ NM NY NC ND OH OK OR PA RI SC SD TN TX UT VT VA WA WV WI WY").split())
+
+
+def label_state(name):
+    """The two-letter US state a location label ends with ("Fremont MI",
+    "BONAIRE, GA"), or None. Upper case only, so a word is never read as one."""
+    m = re.search(r"(?:,\s*|\s+)([A-Z]{2})\.?$", (name or "").strip())
+    return m.group(1) if m and m.group(1) in US_STATES else None
+
+
+def label_names_other_state(s):
+    """The state the label names when it is not the state the source is filed
+    in, else None."""
+    ls = label_state(s.get("location"))
+    st = (s.get("state") or "").upper()
+    return ls if ls and st and ls != st else None
+
+
 def usable(lat, lon):
     """NULL ISLAND IS NOT A PLACE, AND THIS DATASET IS FULL OF IT.
 
@@ -221,6 +252,10 @@ def near_its_town(lat, lon, s, towns):
     through and it must mean 'no data', not 'no lookup'.
     """
     st = (s.get("state") or "").upper()
+    other = label_names_other_state(s)
+    if other:
+        return False, ("the label \"%s\" names %s and the source is filed in %s"
+                       % (s.get("location"), other, st))
     for v in town_variants(s.get("location")):
         c = towns.get((slug(v), st))
         if not c:
@@ -250,6 +285,10 @@ def derived_centroid(s, towns, zips):
     two answers stop matching.
     """
     st = (s.get("state") or "").upper()
+
+    # A label that names another state has no town in this one (label_state).
+    if label_names_other_state(s):
+        return None
 
     # The town centroid, which always works and always says so.
     for v in town_variants(s.get("location")):
