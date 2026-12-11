@@ -140,6 +140,125 @@ def label_names_other_state(s):
     return ls if ls and st and ls != st else None
 
 
+# A COMPANY'S NAME IS NOT A TOWN.
+#
+# 2026-12-11. Two boards, River Valley Cooperative's "Bartlett Grain" and
+# Russell Grain's "BARTLETT GRAIN", were pinned at Bartlett, IL, a Chicago
+# suburb, because the "Grain" rung of town_variants() turned the label into
+# "Bartlett" and Bartlett is a town in the ZIP table. The label is the name of
+# another business, Bartlett Grain Company, LLC, whose own rows (the Barchart
+# directory and the licence rolls) put its Illinois yards at Jacksonville and
+# Sheffield and none at Bartlett. Russell Grain's own board says the same: its
+# hours box lists "Bartlett" under "Jacksonville".
+#
+# So when the whole label is a business's name on file (operator_key, the
+# key lib/orgkey.mjs uses; scripts/stonehedge-manifests.mjs isCompanyLabel()
+# makes the same refusal for the manifest writers), a rung that cuts words off
+# it gives no town, unless that business has a row of its own at the town it
+# would resolve to in the board's state.
+# "Cadott Grain" in Cadott, WI keeps its town; "Bartlett Grain" filed in IL
+# does not get Bartlett. The names come from the same two inputs this build
+# turns into the known and registry pins: data/known-elevators.json and
+# data/registries.json. Never geocodes/places.json, which is this build's own
+# output.
+_LEGAL = frozenset("INC LLC LC LP LLP LTD LIMITED CO CORP CORPORATION ULC PLC PC PLLC".split())
+_FOLD = {"COMPANY": "CO", "INCORPORATED": "INC", "COOPERATIVE": "COOP",
+         "ASSOCIATION": "ASSN", "ASSOC": "ASSN", "CORPORATION": "CORP"}
+
+
+def operator_key(name):
+    """lib/orgkey.mjs operatorKey(), in Python: a trailing legal form off,
+    spellings of one word folded, a leading THE dropped."""
+    raw = re.sub(r"[^A-Z0-9]+", " ", str(name or "").upper().replace("&", " AND ")).strip()
+    if not raw:
+        return ""
+    w, out, i = raw.split(), [], 0
+    while i < len(w):
+        if w[i] == "CO" and i + 1 < len(w) and w[i + 1] in ("OP", "OPERATIVE"):
+            out.append("COOP")
+            i += 2
+            continue
+        out.append(_FOLD.get(w[i], w[i]))
+        i += 1
+    if len(out) > 1 and out[0] == "THE":
+        out.pop(0)
+    while len(out) > 1 and out[-1] in _LEGAL:
+        out.pop()
+    out = "".join(out)
+    return out[:-len("NONSTOCK")] if out.endswith("NONSTOCK") and len(out) > len("NONSTOCK") else out
+
+
+def load_companies(known_path=None, registries_path=None):
+    """operator_key -> set of (slug(town), STATE) where that business has a
+    row, from the known-elevator directory and the licence rolls."""
+    out = {}
+
+    def add(name, town, st):
+        k = operator_key(name)
+        if not k:
+            return
+        towns_ = out.setdefault(k, set())
+        if town and st:
+            towns_.add((slug(town), st.upper()))
+
+    try:
+        kd = json.loads(Path(known_path or KNOWN).read_text())
+    except Exception:
+        kd = {}
+    for e in (kd.get("elevators") or []):
+        for nm in {e.get("facility"), e.get("company")} - {None, ""}:
+            add(nm, e.get("city"), e.get("state"))
+    try:
+        rd = json.loads(Path(registries_path or REGISTRIES).read_text())
+    except Exception:
+        rd = {}
+    for b in (rd.get("businesses") or []):
+        st = b.get("state") or (None if b.get("outOfState") else b.get("licensedBy"))
+        for town in (b.get("city"), b.get("cityAlt")):
+            add(b.get("name"), town, st)
+    return out
+
+
+_COMPANIES = None
+
+
+def companies():
+    global _COMPANIES
+    if _COMPANIES is None:
+        _COMPANIES = load_companies()
+    return _COMPANIES
+
+
+def company_named(label, firms=None):
+    """The operator_key of the business the whole label names, or None.
+
+    The label as written, never with a word added: a bare town ("Hunter",
+    "Sterling") is not read as Hunter Grain Company or Sterling Grain."""
+    firms = companies() if firms is None else firms
+    base = re.sub(r"\s*\([^)]*\)", "", (label or "")).strip()
+    k = operator_key(base)
+    return k if k and k in firms else None
+
+
+def label_towns(s, towns, firms=None):
+    """(variant, centroid) for each reading of the label as a town in the
+    source's state, most literal first; none from a company's name unless the
+    company has a row at that town (see A COMPANY'S NAME IS NOT A TOWN)."""
+    st = (s.get("state") or "").upper()
+    firms = companies() if firms is None else firms
+    co = company_named(s.get("location"), firms)
+    whole = slug(re.sub(r"\s*\([^)]*\)", "", s.get("location") or ""))
+    for v in town_variants(s.get("location")):
+        hit = towns.get((slug(v), st))
+        if not hit:
+            continue
+        # A rung that cut words off a company's name ("Bartlett Grain" ->
+        # "Bartlett") is refused unless the company has a row at that town.
+        if co and slug(v) != whole and (slug(v), st) not in firms.get(co, set()):
+            continue
+        yield v, hit
+
+
 def usable(lat, lon):
     """NULL ISLAND IS NOT A PLACE, AND THIS DATASET IS FULL OF IT.
 
@@ -238,7 +357,7 @@ def km(a_lat, a_lon, b_lat, b_lon):
 MAX_KM_FROM_TOWN = 50.0
 
 
-def near_its_town(lat, lon, s, towns):
+def near_its_town(lat, lon, s, towns, firms=None):
     """(ok, detail). The state box catches a coordinate in the wrong REGION.
     This catches one in the wrong TOWN, which is the failure this repository
     has actually seen: of the four bad basis1st rows documented in
@@ -256,10 +375,7 @@ def near_its_town(lat, lon, s, towns):
     if other:
         return False, ("the label \"%s\" names %s and the source is filed in %s"
                        % (s.get("location"), other, st))
-    for v in town_variants(s.get("location")):
-        c = towns.get((slug(v), st))
-        if not c:
-            continue
+    for v, c in label_towns(s, towns, firms):
         d = km(lat, lon, c[0], c[1])
         return d <= MAX_KM_FROM_TOWN, "%.0f km from %s" % (d, v)
     return True, "town not in the ZIP table, no distance check possible"
@@ -274,7 +390,7 @@ def near_its_town(lat, lon, s, towns):
 SAME_POINT_KM = 0.05
 
 
-def derived_centroid(s, towns, zips):
+def derived_centroid(s, towns, zips, firms=None):
     """The centroid this build WOULD derive for this source, or None.
 
     (lat, lon, precision, via, note). Pulled out because it now has two
@@ -290,11 +406,10 @@ def derived_centroid(s, towns, zips):
     if label_names_other_state(s):
         return None
 
-    # The town centroid, which always works and always says so.
-    for v in town_variants(s.get("location")):
-        hit = towns.get((slug(v), st))
-        if hit:
-            return hit[0], hit[1], "town", "zip-centroid", v
+    # The town centroid, which always works and always says so. Never from a
+    # company's name (label_towns).
+    for v, hit in label_towns(s, towns, firms):
+        return hit[0], hit[1], "town", "zip-centroid", v
 
     # THE ZIP, WHEN THE TOWN NAME IS NOT A TOWN.
     #
@@ -314,7 +429,7 @@ def derived_centroid(s, towns, zips):
     return None
 
 
-def locate(s, towns, zips, use_census=False, census_fn=None):
+def locate(s, towns, zips, use_census=False, census_fn=None, firms=None):
     """Where this source is, how sure we are, and what said so.
 
     (lat, lon, precision, via, note), or (None, None, None, None, None).
@@ -327,7 +442,7 @@ def locate(s, towns, zips, use_census=False, census_fn=None):
     """
     st = (s.get("state") or "").upper()
     lat = lon = prec = via = note = None
-    derived = derived_centroid(s, towns, zips)
+    derived = derived_centroid(s, towns, zips, firms)
 
     # 1. A coordinate the source file already carries beats anything derived.
     #

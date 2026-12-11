@@ -463,6 +463,20 @@ export const NOT_A_LOCATION = {
   "cendakcooperative: Futures Only": "not a location: the board's futures quote rows, no cash and no basis",
 };
 
+/* BUYER PLANTS A LABEL NAMES BY THE BUYER ALONE (the same table as
+   cih-manifests.mjs DELIVERY). A delivery point at another business's yard,
+   placed at that yard's town from the buyer's own rows. No coordinate is taken
+   here; a town with one ZIP gets that ZIP, and build_geocodes.py places it at
+   the ZIP's centre, town precision. Read only for a label the roster and the
+   licence roll could not identify, and never by placeLabel(), so it cannot
+   make another label on the board a rival for the same town. */
+export const DELIVERY = {
+  /* 2026-12-11. Was pinned at Bartlett, IL, a Chicago suburb: the geocoder
+     read the town out of the company name. Corrected in both places. */
+  "rivervalleycoop: Bartlett Grain": { town: "Sheffield", state: "IL", buyer: "Bartlett Grain Company",
+    why: "the board files it in its own IL position group as a direct-ship point (fcmLocationId \"DS Bartlett Grain\", fixtures/stonehedge-rivervalleycoop-delivery-periods-c0ad25a1.json) and names no town. Bartlett Grain Company, LLC's own licence rows hold two Illinois warehouses, Jacksonville (Morgan County) and Sheffield (Bureau County) (data/registries.json). Sheffield is one of River Valley's own yards on this board, with Manlius and Mineral within 10 km; River Valley's nearest yard to Jacksonville is 106 km away. The bids agree: on 2026-12-09, 12-10 and 12-11, every corn month this board and Ladd Elevator's \"Sheffield Bartlett\" (Bartlett Grain's Sheffield yard) both posted differed by 2 or 3 cents, while Russell Grain's Bartlett, which its own board puts at Jacksonville, differed from it by 3 to 23 cents. Bartlett, IL is a Chicago suburb with no Bartlett Grain row; the old pin there came from reading the town out of the company name and is corrected 2026-12-11" },
+};
+
 /* Labels the owner rules on (internal-only or not a place a farmer delivers).
    Listed in the report and in the PR, never guessed. */
 export const ASK_OWNER = {
@@ -668,8 +682,10 @@ function placedAnyway(site, cfg, p, places, picker, firstWhy) {
     locationId = l[0];
   }
   const T = tables();
-  const at = placeLabel(site, p.name);
-  const k = at.town ? `${norm(at.town)}|${at.state}` : null;
+  const d = DELIVERY[`${site}: ${p.name}`];
+  const at = d ? { placedBy: "buyer-directory", town: d.town, state: d.state, buyer: d.buyer, why: d.why,
+    zips: d.zip ? [d.zip] : (T.zipsOf.get(`${norm(d.town)}|${d.state}`) ?? []) } : placeLabel(site, p.name);
+  const k = at.town && !d ? `${norm(at.town)}|${at.state}` : null;
   const rivals = !k ? [] : places.filter((q) => q !== p && !NOT_A_LOCATION[`${site}: ${q.name}`] && !ASK_OWNER[`${site}: ${q.name}`])
     .filter((q) => { const o = placeLabel(site, q.name); return o.town && `${norm(o.town)}|${o.state}` === k; });
   let coord = null, claim = [], coordWhy = null, zip = null;
@@ -693,6 +709,9 @@ function placedAnyway(site, cfg, p, places, picker, firstWhy) {
     zip = at.zips.length === 1 ? at.zips[0] : null;
     coord = zipCoord(at.zips);
     if (!coord) coordWhy = `${at.town}, ${at.state} has ${at.zips.length} ZIPs, so no one centre stands for it`;
+  } else if (at.placedBy === "buyer-directory") {
+    zip = at.zips.length === 1 ? at.zips[0] : null;
+    coordWhy = "a delivery point at a buyer's yard; no coordinate is taken for it";
   }
   if (!coord && !coordWhy) coordWhy = at.placedBy === "directory"
     ? "a known elevator row names the place but another business's coordinate is not borrowed"
@@ -731,6 +750,7 @@ function placedAnyway(site, cfg, p, places, picker, firstWhy) {
     ...(claim.length ? { registryId: claim.length === 1 ? claim[0] : claim } : {}),
     town: at.town,
     placedBy: at.placedBy,
+    ...(at.buyer ? { deliveryPoint: at.buyer } : {}),
     ...(at.needsTown ? { needsTown: true, stateDerivedBy: `the operator's own state: ${at.why}; it has most of its read yards in ${at.state}` } : {}),
   };
   m.note = fromText(site, p)
@@ -740,8 +760,11 @@ function placedAnyway(site, cfg, p, places, picker, firstWhy) {
         + (claim.length ? "No other label on this board names that town, so the row is claimed. " : `${at.compass ? "The label carries a compass word" : `${rivals.map((q) => q.name).join(", ")} name${rivals.length > 1 ? "" : "s"} the same town`}, so which yard the roll means is not on file and nothing is claimed. `)
       : at.placedBy === "zip-table" ? `Placed by the ZIP table: ${at.town} is a USPS place name in ${at.state} and in none of the operator's other states (${operatorStates(site).states.join(", ")}). `
       : at.placedBy === "directory" ? `Placed by a known elevator row: another business's row (Barchart or a licence roll) is at ${at.town}, ${at.state}, the only one of the operator's states with a place of that name. `
+      : at.placedBy === "buyer-directory" ? `A DELIVERY POINT at ${at.buyer}'s yard, not a ${operatorOf(cfg)} yard: ${at.why}. Placed at ${at.town}, ${at.state}. `
       : `NEEDS A TOWN: ${at.why}. Published in ${at.state}, the state the operator has most of its yards in${at.town ? `, at the town the board itself names (${at.town})` : ""}. `)
-    + (coord ? `Coordinate: ${coord.precision} precision${at.compass || rivals.length ? ", the town centre, not the yard" : ""}. ` : `NO COORDINATE: ${coordWhy}. lat and lon are null on purpose, so it is read and published and kept off the distance map. `)
+    + (coord ? `Coordinate: ${coord.precision} precision${at.compass || rivals.length ? ", the town centre, not the yard" : ""}. `
+      : at.placedBy === "buyer-directory" && zip ? `NO COORDINATE HERE: ${coordWhy}. lat and lon are null on purpose; scripts/build_geocodes.py places it at the centre of ZIP ${zip} (${at.town}), town precision, where the town is and not the yard. `
+      : `NO COORDINATE: ${coordWhy}. lat and lon are null on purpose, so it is read and published and kept off the distance map. `)
     + (kind === "priced"
       ? `The board prints a futures PRICE, so board.mjs's cash - basis = futures runs on every row.`
       : kind ? `The board prints ${kind === "named" ? "the contract MONTH and no price" : "cash and basis and no contract at all"}, so it publishes on identityAlternative "${kind === "named" ? VERIFIED_NAMED : VERIFIED_FIT}", which the adapter stamps only after the shared CBOT quote check passes on the whole board.`

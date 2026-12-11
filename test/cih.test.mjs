@@ -138,8 +138,12 @@ test("Ladd Elevator and Russell Grain: every card is published or held with its 
   /* a buyer's plant named by the buyer alone: its town, no pin */
   const marquis = by("laddelevator-marquis");
   assert.deepEqual([marquis.town, marquis.deliveryPoint, marquis.lat], ["Hennepin", "Marquis Energy", null]);
-  /* a company's name is never a town (Bartlett, IL is a Chicago suburb) */
-  assert.equal(by("russellgrain-bartlettgrain").needsTown, true);
+  /* a company's name is never a town (Bartlett, IL is a Chicago suburb): the
+     board's own hours box puts its "Bartlett" at Jacksonville, Bartlett Grain
+     Company's Jacksonville row gives ZIP 62650 (2026-12-11) */
+  const bart = by("russellgrain-bartlettgrain");
+  assert.deepEqual([bart.town, bart.zip, bart.placedBy, bart.deliveryPoint, bart.lat, bart.needsTown],
+    ["Jacksonville", "62650", "buyer-directory", "Bartlett Grain Company", null, undefined]);
   /* Quincy has three ZIPs: town, no centre */
   assert.deepEqual([by("russellgrain-quincy").town, by("russellgrain-quincy").lat], ["Quincy", null]);
 });
