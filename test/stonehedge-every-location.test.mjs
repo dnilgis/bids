@@ -123,9 +123,11 @@ test("a label nothing places is still published: operator's state, needsTown, no
     assert.match(m.stateDerivedBy, /operator's own state/, m.id);
   }
   /* "Bartlett Grain" is a company (Bartlett Grain Company, licence row at
-     Sheffield IL), never the Chicago suburb of Bartlett */
+     Sheffield IL), never the Chicago suburb of Bartlett: placed at its
+     Sheffield yard by DELIVERY (2026-12-11), not by the label */
   const bartlett = manifests.find((x) => x.manifest.id === "rivervalleycoop-bartlettgrain").manifest;
-  assert.equal(bartlett.town, null);
+  assert.deepEqual([bartlett.town, bartlett.zip, bartlett.placedBy, bartlett.deliveryPoint, bartlett.lat, bartlett.needsTown],
+    ["Sheffield", "61361", "buyer-directory", "Bartlett Grain Company", null, undefined]);
   /* "West Branch" is a town, not "Branch" with a compass word */
   assert.equal(manifests.find((x) => x.manifest.id === "cedarcountycoop-westbranch").manifest.town, "West Branch");
 });
