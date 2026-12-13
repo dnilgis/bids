@@ -850,7 +850,7 @@ function readScraped(index, places, tally, nowMs, withdrawn = [], files = source
       }));
     }
   }
-  return holdNotRealBids(oneBoardPerYard(out, files, tally), files);
+  return oneBoardPerYard(out, files, tally);
 }
 
 /* A BOARD THAT POSTS THE FUTURES PRICE AS ITS CASH PRICE IS NOT BIDDING -- 2026-12-13.
@@ -905,7 +905,7 @@ export function oneBoardPerYard(rows, files, tally) {
   const pricedOf = new Map();
   for (const r of rows) if (!pricedOf.has(r.source)) pricedOf.set(r.source, r.pricedAt ?? null);
   const losers = yardLosers([...pricedOf].map(([id, pricedAt]) =>
-    ({ id, pricedAt, registryId: files.get(id)?.registryId ?? null })));
+    ({ id, pricedAt, registryId: files.get(id)?.registryId ?? null, sameYardAs: files.get(id)?.sameYardAs ?? null })));
   if (!losers.size) return rows;
   return rows.filter((r) => {
     const w = losers.get(r.source);
@@ -1297,6 +1297,8 @@ function main() {
   const withdrawn = [];
   const files = sourceFiles();
   let rows = readScraped(index, places, scrapeTally, nowMs, withdrawn, files);
+  /* Kept, flagged, never dropped: see holdNotRealBids(). */
+  rows = holdNotRealBids(rows, files);
   /* THE PHONE IS A FACT ABOUT THE ELEVATOR, NOT ABOUT A BID, so it rides on
      the shard header, never on 20,000 rows -- and not on the index either:
      merged-index.json is the one file every phone downloads before it can draw

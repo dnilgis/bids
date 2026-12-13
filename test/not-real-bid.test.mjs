@@ -91,11 +91,20 @@ test("Riceville's soybeans are held by hand from the real manifest; nothing else
 test("Reynolds-Buxton speaks for the Buxton yard, by the real manifests; Buxton is kept", () => {
   const read = (id) => JSON.parse(readFileSync(join(ROOT, "sources", `${id}.json`), "utf8"));
   const bux = read("valleyunited-buxton"), rey = read("valleyunited-reynoldsbuxton");
-  const losers = yardLosers([
-    { id: bux.id, registryId: bux.registryId, pricedAt: "2026-12-08T15:10:31.674Z" },
-    { id: rey.id, registryId: rey.registryId, pricedAt: "2026-12-11T19:40:29.746Z" },
-  ]);
+  const entry = (s, pricedAt) => ({ id: s.id, registryId: s.registryId ?? null, sameYardAs: s.sameYardAs ?? null, pricedAt });
+  const losers = yardLosers([entry(bux, "2026-12-08T15:10:31.674Z"), entry(rey, "2026-12-11T19:40:29.746Z")]);
   assert.equal(losers.get("valleyunited-buxton"), "valleyunited-reynoldsbuxton");
   assert.equal(losers.size, 1);
   assert.equal(bux.enabled, true, "the Buxton source is not deleted or disabled");
+  assert.equal(bux.registryId, "reg:ND|valleyunitedcoop|buxton", "it keeps its own licence claim");
+  assert.equal(rey.registryId, undefined, "no licence row is claimed twice");
+  /* Should Buxton ever post newer, it speaks again. */
+  assert.equal(yardLosers([entry(bux, "2026-12-14T15:00:00Z"), entry(rey, "2026-12-11T19:40:29.746Z")])
+    .get("valleyunited-reynoldsbuxton"), "valleyunited-buxton");
+});
+
+test("a declared yard naming a board that is not being read does nothing", () => {
+  assert.equal(yardLosers([{ id: "a", sameYardAs: "gone", pricedAt: "2026-12-01T00:00:00Z" },
+                           { id: "b", pricedAt: "2026-12-02T00:00:00Z" }]).size, 0);
+  assert.equal(yardLosers([{ id: "a", sameYardAs: "a", pricedAt: "2026-12-01T00:00:00Z" }]).size, 0);
 });
