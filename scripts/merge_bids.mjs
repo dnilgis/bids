@@ -850,7 +850,50 @@ function readScraped(index, places, tally, nowMs, withdrawn = [], files = source
       }));
     }
   }
-  return oneBoardPerYard(out, files, tally);
+  return holdNotRealBids(oneBoardPerYard(out, files, tally), files);
+}
+
+/* A BOARD THAT POSTS THE FUTURES PRICE AS ITS CASH PRICE IS NOT BIDDING -- 2026-12-13.
+ *
+ * An AgriCharts board can carry writeBidCell(0, ..., quotes['ZCH27']) on every
+ * cell: basis zero, so the page prints the futures price in the cash column.
+ * WF Ware Company (Trenton KY, wfware-wfwarecompanyinc) posted 7 rows that way
+ * across corn, white corn, soybeans and wheat, cash 4.44 against ZCH27 444, and
+ * the map pinned it as a bid. Valley United's Buxton yard (valleyunited-buxton)
+ * did the same on Dec 8 (corn 4.57 against ZCH27 456.5), 84c over its
+ * neighbours. Every guard passed, because cash - basis = futures holds exactly.
+ *
+ * So a board whose EVERY row has a basis of exactly 0 is held: its rows stay in
+ * the feed and the shard (the elevator stays listed and on its town page), but
+ * sourceStatus is "held" and heldWhy says why, so no consumer takes it for a
+ * cash bid (agsist's merge and nearestOpen() take only sourceStatus "ok"). The
+ * hold lifts by itself on the first read where any row differs from futures.
+ *
+ * A PERSON CAN HOLD ONE CROP OF A BOARD TOO, with the evidence written in the
+ * manifest: `holdCrops: { soybeans: "<why>" }`. Same effect, same lift (delete
+ * the line). Used where a price the board labels plain reads like a premium
+ * program nobody has confirmed, so it is not ranked as the best plain bid. */
+export const FUTURES_ONLY_WHY = "cash equals futures on every row of this board (basis exactly 0 on all crops): "
+  + "that is the futures price, not a bid. Held until the board posts a basis that differs.";
+export function holdNotRealBids(rows, files) {
+  const bySource = new Map();
+  for (const r of rows) {
+    if (!bySource.has(r.source)) bySource.set(r.source, []);
+    bySource.get(r.source).push(r);
+  }
+  for (const [id, rs] of bySource) {
+    const futuresOnly = rs.length > 0 && rs.every((r) => typeof r.basis === "number" && r.basis === 0);
+    const crops = files?.get(id)?.holdCrops;
+    for (const r of rs) {
+      const why = futuresOnly ? FUTURES_ONLY_WHY
+        : (crops && typeof crops === "object" && typeof crops[r.crop] === "string" && crops[r.crop].trim())
+          ? `held by hand: ${crops[r.crop].trim()}` : null;
+      if (!why) continue;
+      if ((r.sourceStatus ?? "ok") === "ok") r.sourceStatus = "held";
+      r.heldWhy = why;
+    }
+  }
+  return rows;
 }
 
 /* ONE YARD, ONE BOARD. Two sources that claim the same licence row
@@ -1279,6 +1322,10 @@ function main() {
   console.log(`  ${rows.length} bids from ${liveBoards} live boards` +
     (held ? ` + ${held} held boards (last good price, inside the ${WITHDRAW_H}h window)` : ""));
   scrapeTally.report("scrape");
+  const heldRows = rows.filter((r) => r.sourceStatus === "held");
+  if (heldRows.length)
+    console.log(`  ${heldRows.length} rows on ${new Set(heldRows.map((r) => r.source)).size} board(s) kept but held `
+      + `(not a real bid, or held by hand): ${[...new Set(heldRows.map((r) => r.source))].slice(0, 6).join(", ")}`);
 
   /* SAID WHERE IT WILL BE SEEN, GROUPED BY OPERATOR.
      One annotation, not thirty-nine: a run summary with thirty-nine warnings on
