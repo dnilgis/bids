@@ -67,6 +67,13 @@ test("the hold lifts by itself on the first read where one row differs", () => {
   assert.ok(nearestOpen(rows, ASOF).soybeans, "its bids are current again");
 });
 
+test("a board with one row at even is not held (Atkinson Grain Hennepin IL, Dec 11)", () => {
+  const rows = holdNotRealBids([mk("atkinsongrain-hennepin",
+    { commodity: "Soybeans", delivery: "12/01/2026", cash: 12.65, basis: 0, futuresMonth: "ZSF27", futuresCents: 1264.25 })], files());
+  assert.equal(rows[0].sourceStatus, "ok");
+  assert.equal(rows[0].heldWhy, undefined);
+});
+
 test("one zero row on a board that bids is not a hold (a real even basis)", () => {
   const rows = holdNotRealBids([mk("b", { commodity: "Corn", delivery: "12/01/2026", cash: 4.44, basis: 0 }),
                                 mk("b", { commodity: "Soybeans", delivery: "12/01/2026", cash: 12.44, basis: -0.2 })], files());

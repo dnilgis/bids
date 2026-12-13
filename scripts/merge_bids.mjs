@@ -863,7 +863,7 @@ function readScraped(index, places, tally, nowMs, withdrawn = [], files = source
  * did the same on Dec 8 (corn 4.57 against ZCH27 456.5), 84c over its
  * neighbours. Every guard passed, because cash - basis = futures holds exactly.
  *
- * So a board whose EVERY row has a basis of exactly 0 is held: its rows stay in
+ * So a board whose EVERY row has a basis of exactly 0, on two or more contracts, is held: its rows stay in
  * the feed and the shard (the elevator stays listed and on its town page), but
  * sourceStatus is "held" and heldWhy says why, so no consumer takes it for a
  * cash bid (agsist's merge and nearestOpen() take only sourceStatus "ok"). The
@@ -882,7 +882,11 @@ export function holdNotRealBids(rows, files) {
     bySource.get(r.source).push(r);
   }
   for (const [id, rs] of bySource) {
-    const futuresOnly = rs.length > 0 && rs.every((r) => typeof r.basis === "number" && r.basis === 0);
+    /* Two or more contracts, every one at exactly 0: a basis does not sit at even on every contract
+       at once, so that is a futures panel. One row at 0 can be a real even bid and is left alone
+       (Atkinson Grain Hennepin IL, Dec 11: soybeans even on ZSF27, its only row). */
+    const futuresOnly = rs.every((r) => typeof r.basis === "number" && r.basis === 0)
+      && new Set(rs.map((r) => r.futuresMonth).filter(Boolean)).size >= 2;
     const crops = files?.get(id)?.holdCrops;
     for (const r of rs) {
       const why = futuresOnly ? FUTURES_ONLY_WHY
