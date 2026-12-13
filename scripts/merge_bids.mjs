@@ -853,6 +853,53 @@ function readScraped(index, places, tally, nowMs, withdrawn = [], files = source
   return oneBoardPerYard(out, files, tally);
 }
 
+/* A BOARD THAT POSTS THE FUTURES PRICE AS ITS CASH PRICE IS NOT BIDDING -- 2026-12-13.
+ *
+ * An AgriCharts board can carry writeBidCell(0, ..., quotes['ZCH27']) on every
+ * cell: basis zero, so the page prints the futures price in the cash column.
+ * WF Ware Company (Trenton KY, wfware-wfwarecompanyinc) posted 7 rows that way
+ * across corn, white corn, soybeans and wheat, cash 4.44 against ZCH27 444, and
+ * the map pinned it as a bid. Valley United's Buxton yard (valleyunited-buxton)
+ * did the same on Dec 8 (corn 4.57 against ZCH27 456.5), 84c over its
+ * neighbours. Every guard passed, because cash - basis = futures holds exactly.
+ *
+ * So a board whose EVERY row has a basis of exactly 0, on two or more contracts, is held: its rows stay in
+ * the feed and the shard (the elevator stays listed and on its town page), but
+ * sourceStatus is "held" and heldWhy says why, so no consumer takes it for a
+ * cash bid (agsist's merge and nearestOpen() take only sourceStatus "ok"). The
+ * hold lifts by itself on the first read where any row differs from futures.
+ *
+ * A PERSON CAN HOLD ONE CROP OF A BOARD TOO, with the evidence written in the
+ * manifest: `holdCrops: { soybeans: "<why>" }`. Same effect, same lift (delete
+ * the line). Used where a price the board labels plain reads like a premium
+ * program nobody has confirmed, so it is not ranked as the best plain bid. */
+export const FUTURES_ONLY_WHY = "cash equals futures on every row of this board (basis exactly 0 on all crops): "
+  + "that is the futures price, not a bid. Held until the board posts a basis that differs.";
+export function holdNotRealBids(rows, files) {
+  const bySource = new Map();
+  for (const r of rows) {
+    if (!bySource.has(r.source)) bySource.set(r.source, []);
+    bySource.get(r.source).push(r);
+  }
+  for (const [id, rs] of bySource) {
+    /* Two or more contracts, every one at exactly 0: a basis does not sit at even on every contract
+       at once, so that is a futures panel. One row at 0 can be a real even bid and is left alone
+       (Atkinson Grain Hennepin IL, Dec 11: soybeans even on ZSF27, its only row). */
+    const futuresOnly = rs.every((r) => typeof r.basis === "number" && r.basis === 0)
+      && new Set(rs.map((r) => r.futuresMonth).filter(Boolean)).size >= 2;
+    const crops = files?.get(id)?.holdCrops;
+    for (const r of rs) {
+      const why = futuresOnly ? FUTURES_ONLY_WHY
+        : (crops && typeof crops === "object" && typeof crops[r.crop] === "string" && crops[r.crop].trim())
+          ? `held by hand: ${crops[r.crop].trim()}` : null;
+      if (!why) continue;
+      if ((r.sourceStatus ?? "ok") === "ok") r.sourceStatus = "held";
+      r.heldWhy = why;
+    }
+  }
+  return rows;
+}
+
 /* ONE YARD, ONE BOARD. Two sources that claim the same licence row
    (registryId) are one elevator reached two ways -- Bunge Ladoga's own portal
    posting and Bunge's morning email. Of the boards still being published, the
@@ -862,7 +909,7 @@ export function oneBoardPerYard(rows, files, tally) {
   const pricedOf = new Map();
   for (const r of rows) if (!pricedOf.has(r.source)) pricedOf.set(r.source, r.pricedAt ?? null);
   const losers = yardLosers([...pricedOf].map(([id, pricedAt]) =>
-    ({ id, pricedAt, registryId: files.get(id)?.registryId ?? null })));
+    ({ id, pricedAt, registryId: files.get(id)?.registryId ?? null, sameYardAs: files.get(id)?.sameYardAs ?? null })));
   if (!losers.size) return rows;
   return rows.filter((r) => {
     const w = losers.get(r.source);
@@ -1254,6 +1301,8 @@ function main() {
   const withdrawn = [];
   const files = sourceFiles();
   let rows = readScraped(index, places, scrapeTally, nowMs, withdrawn, files);
+  /* Kept, flagged, never dropped: see holdNotRealBids(). */
+  rows = holdNotRealBids(rows, files);
   /* THE PHONE IS A FACT ABOUT THE ELEVATOR, NOT ABOUT A BID, so it rides on
      the shard header, never on 20,000 rows -- and not on the index either:
      merged-index.json is the one file every phone downloads before it can draw
@@ -1279,6 +1328,10 @@ function main() {
   console.log(`  ${rows.length} bids from ${liveBoards} live boards` +
     (held ? ` + ${held} held boards (last good price, inside the ${WITHDRAW_H}h window)` : ""));
   scrapeTally.report("scrape");
+  const heldRows = rows.filter((r) => r.sourceStatus === "held");
+  if (heldRows.length)
+    console.log(`  ${heldRows.length} rows on ${new Set(heldRows.map((r) => r.source)).size} board(s) kept but held `
+      + `(not a real bid, or held by hand): ${[...new Set(heldRows.map((r) => r.source))].slice(0, 6).join(", ")}`);
 
   /* SAID WHERE IT WILL BE SEEN, GROUPED BY OPERATOR.
      One annotation, not thirty-nine: a run summary with thirty-nine warnings on

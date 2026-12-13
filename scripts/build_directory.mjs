@@ -164,6 +164,7 @@ const elevators = sources
    lib/same-yard.mjs. */
 const byIdSrc = new Map(sources.map((s) => [s.id, s]));
 const yardGone = yardLosers(elevators.map((e) => ({ id: e.id, registryId: byIdSrc.get(e.id)?.registryId ?? null,
+  sameYardAs: byIdSrc.get(e.id)?.sameYardAs ?? null,
   pricedAt: e.status === "down" ? null : e.pricedAt })));
 for (let i = elevators.length - 1; i >= 0; i--) if (yardGone.has(elevators[i].id)) elevators.splice(i, 1);
 if (yardGone.size)
