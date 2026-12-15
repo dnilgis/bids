@@ -65,6 +65,59 @@ SLACK="${PASS_SLACK:-30}"             # what `timeout` and a clean exit need
 here="$(cd "$(dirname "$0")" && pwd)"
 
 deadline=$(( $(date +%s) + available ))
+
+# A PASS KILLED AFTER IT COMMITTED IS NOT A FAILED READ. 2026-12-15.
+#
+# Every red run that day had one shape, read off the job logs (runs 49444476079,
+# 49485572225, 49496333276, 49570032752, read and backup jobs alike): the read
+# ended at the 360s wall, the rounding worklist took 185-196s, the commit landed
+# at +552s to +564s, the push lost the race to another writer, the rebase took
+# 29-41s, and `timeout` fired at 600s. In seven of those eight passes the push
+# had in fact landed: the rebased commit is on main, stamped seconds before the
+# kill. The run still went red, the backup read 2,000 boards again for nothing,
+# and a person was emailed about a feed that was fine.
+#
+# So after a timeout this asks git, not the exit code: did the pass make a
+# commit, and is that commit on the remote? If it is, the pass published. If it
+# is not, the push it was owed is made now, with what is left of the caller's
+# budget, and only if that also fails does the attempt count as a failed read.
+REMOTE_TIMEOUT="${NET_TIMEOUT:-60}"
+rescue() {
+  # $1: the HEAD the attempt started from. Returns 0 when the pass's commit is
+  # on the remote, whether it got there before the kill or now.
+  local before="$1" after branch left
+  [ -n "$before" ] || return 1
+  # A git command killed mid-write leaves its lock behind, and nothing else is
+  # running in this checkout now that the pass is gone.
+  rm -f "$(git rev-parse --git-path index.lock 2>/dev/null)" 2>/dev/null || true
+  # Killed mid-rebase: put the branch back on the pass's own commit first.
+  if [ -d "$(git rev-parse --git-path rebase-merge 2>/dev/null)" ] ||
+     [ -d "$(git rev-parse --git-path rebase-apply 2>/dev/null)" ]; then
+    git rebase --abort 2>/dev/null || true
+  fi
+  after="$(git rev-parse HEAD 2>/dev/null)" || return 1
+  [ "$after" != "$before" ] || return 1          # nothing was committed: a real failed read
+  branch="$(git rev-parse --abbrev-ref HEAD 2>/dev/null)"
+  if timeout "$REMOTE_TIMEOUT" git fetch --quiet origin "$branch" 2>/dev/null &&
+     git merge-base --is-ancestor HEAD FETCH_HEAD 2>/dev/null; then
+    echo "::notice title=$label published before the kill::the pass was stopped at ${PASS_TIMEOUT}s after its commit reached the remote; nothing was lost"
+    return 0
+  fi
+  left=$(( deadline - $(date +%s) - SLACK ))
+  [ "$left" -gt 180 ] && left=180
+  if [ "$left" -lt 20 ]; then
+    echo "::warning title=$label commit not pushed::the pass committed and was stopped before its push, and ${left}s is too little to push it now"
+    return 1
+  fi
+  echo "the pass committed and was stopped before its push landed; pushing it now (${left}s)"
+  if timeout "${left}s" bash "$here/commit-and-push.sh" --push-only; then
+    echo "::notice title=$label published after the kill::the commit the pass made was pushed after the pass was stopped"
+    return 0
+  fi
+  echo "::warning title=$label commit not pushed::the pass committed, was stopped, and the push after it failed too"
+  return 1
+}
+
 rc=1
 for attempt in 1 2 3; do
   left=$(( deadline - $(date +%s) ))
@@ -77,8 +130,12 @@ for attempt in 1 2 3; do
     break
   fi
 
+  started_at="$(git rev-parse HEAD 2>/dev/null || true)"
   timeout "${PASS_TIMEOUT}s" bash "$here/one-pass.sh"
   rc=$?
+  if [ "$rc" -eq 124 ] && rescue "$started_at"; then
+    rc=0
+  fi
 
   case "$rc" in
     0)

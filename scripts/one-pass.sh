@@ -25,6 +25,37 @@ echo "── pass starting $(date -u +%H:%M:%SZ)"
 # Where a pass spends its 600s, printed as it goes, so a slow pass names its stage.
 stage() { echo "── $1 at +${SECONDS}s"; }
 
+# THE PUSH GETS ITS TIME FIRST. 2026-12-15.
+#
+# scripts/pass-with-retries.sh kills a pass at 600s. On 2026-12-15 every red run
+# (49444476079, 49485572225, 49496333276, 49570032752) reached the commit at
+# +552s to +564s: the read ends at its 360s wall, and the rounding worklist below
+# had grown to 185-196s because its residual store only grows. That left the push
+# under 50s, a lost race and a 30-40s rebase used it up, and the kill landed with
+# the price committed and (once in eight) not pushed.
+#
+# So everything between the read and the commit is optional work that runs only
+# inside COMMIT_BY seconds of the pass's start, and is stopped when that runs out.
+# 480 leaves the push 120s: two network calls at commit-and-push.sh's 60s each.
+# A bake that is stopped is skipped for this pass and its files are put back, so
+# a half-written file is never staged by a later pass. The prices are already in
+# data/ by then; no bake can hold them back.
+COMMIT_BY="${PASS_COMMIT_BY:-480}"
+bake() {
+  # bake <name> <command...>: 0 when it finished, non-zero when it failed or
+  # there was no time for it.
+  local name="$1"; shift
+  local left=$(( COMMIT_BY - SECONDS ))
+  if [ "$left" -le 0 ]; then
+    echo "::warning title=$name skipped::no time left before the commit (+${SECONDS}s, commit by +${COMMIT_BY}s); prices are unaffected"
+    return 125
+  fi
+  timeout "${left}s" "$@"
+  local rc=$?
+  [ "$rc" -eq 124 ] && echo "::warning title=$name stopped::still running at +${SECONDS}s; stopped so the prices can be committed and pushed"
+  return "$rc"
+}
+
 # ---- READ EVERY ENABLED SOURCE -------------------------------------------
 # poll.mjs SUPERSEDES fetch.mjs. Both write data/boyceville.json, so only one
 # may ever be scheduled -- two writers on one artefact has bitten this system
@@ -85,7 +116,7 @@ git diff --cached --quiet && { echo "nothing moved"; exit 0; }
 # the workflow agree with that.
 # status.mjs SUPERSEDES dashboard.mjs -- both write index.html.
 stage "dashboard"
-if node scripts/status.mjs; then
+if bake dashboard node scripts/status.mjs; then
   git add index.html
 else
   echo "::warning::dashboard bake failed; committing the price without it"
@@ -98,7 +129,7 @@ fi
 # nothing to keep exact. Same fail-open rule as the dashboard: a map that
 # cannot be rebuilt must never stop a price reaching the repo.
 stage "directory"
-if node scripts/build_directory.mjs; then
+if bake directory node scripts/build_directory.mjs; then
   git add data/directory.json data/elevator-ids.jsonl
 else
   echo "::warning::directory bake failed; committing the price without it"
@@ -111,40 +142,12 @@ fi
 # a report, and a report that can stop the prices going out has the priority
 # backwards.
 stage "coverage"
-if node scripts/coverage.mjs; then
+if bake coverage node scripts/coverage.mjs; then
   git add data/coverage.json 2>/dev/null || true
 else
   echo "::warning title=coverage::the coverage figure did not compute; prices are unaffected"
 fi
 
-# WHAT EACH BOARD'S OWN ROWS SAY ABOUT HOW IT ROUNDS, EVERY PASS THAT COMMITS.
-#
-# `cashRounding` is a claim about somebody else's spreadsheet, written on the
-# day somebody looked, and until 2026-09-08 nothing ever went back to check it.
-# Nine enabled sources were found declaring a mode their own committed capture
-# refutes -- eight of them `floor-cent`, which is the claim that a residual is
-# never negative, on boards carrying -0.25c rows. Nothing was red: a MINORITY of
-# failing rows is classified `lagging`, the file publishes, and those rows carry
-# a futures quote whose identity was never proven.
-#
-# The hard half of that rule is test/declared-rounding.test.mjs and runs on every
-# push. This is the soft half: siblings of one operator, reading ONE board on ONE
-# platform, that declare DIFFERENT modes. That is a question and not a verdict --
-# a co-op can genuinely run two site configurations -- so it is a worklist row.
-#
-# It runs here because this is the job that rewrites the captures it measures,
-# and it costs 0.13s over 814 of them. Same fail-open rule as the three blocks
-# above: a worklist must never stop a price reaching the repo.
-stage "rounding"
-if node scripts/rounding_audit.mjs --write; then
-  # The residual store too. It is what makes the verdict stable: one capture
-  # measures the day, not the board, and four of the nine manifests corrected
-  # from a single capture on the morning of 2026-09-08 were refuted again by
-  # the evening from captures this same loop had rewritten.
-  git add data/gaps/rounding-disagreement.csv data/rounding-residuals.json 2>/dev/null || true
-else
-  echo "::warning title=rounding::the rounding worklist did not build; prices are unaffected"
-fi
 # THE MERGED FEED, REBUILT EVERY PASS THAT COMMITS — AND HERE IS WHY IT MOVED.
 #
 # It was built four times a weekday in barchart.yml, alongside the Barchart
@@ -177,10 +180,47 @@ fi
 # known-and-sequence.test.mjs reads the 400 characters after the FIRST mention
 # of it looking for the fail-open ::warning:: below.
 stage "merge"
-if node scripts/merge_bids.mjs; then
+if bake merge node scripts/merge_bids.mjs; then
   git add data/merged-index.json data/merged data/merged-all.json
 else
   echo "::warning::merge failed; committing the prices without refreshing the feed"
+  # Stopped part way, it can leave some shards new and some old. Put the
+  # committed feed back so a later pass's `git add data/` never stages a mix.
+  git checkout -- data/merged-index.json data/merged data/merged-all.json 2>/dev/null || true
+  git clean -fq -- data/merged 2>/dev/null || true
+fi
+# AFTER THE MERGE, NOT BEFORE IT, 2026-12-15. It is a worklist and the merge is
+# the feed, and the worklist is the slow one: 185-196s a pass by December, so it
+# runs last, inside whatever the commit deadline above leaves it.
+# WHAT EACH BOARD'S OWN ROWS SAY ABOUT HOW IT ROUNDS, EVERY PASS THAT COMMITS.
+#
+# `cashRounding` is a claim about somebody else's spreadsheet, written on the
+# day somebody looked, and until 2026-09-08 nothing ever went back to check it.
+# Nine enabled sources were found declaring a mode their own committed capture
+# refutes -- eight of them `floor-cent`, which is the claim that a residual is
+# never negative, on boards carrying -0.25c rows. Nothing was red: a MINORITY of
+# failing rows is classified `lagging`, the file publishes, and those rows carry
+# a futures quote whose identity was never proven.
+#
+# The hard half of that rule is test/declared-rounding.test.mjs and runs on every
+# push. This is the soft half: siblings of one operator, reading ONE board on ONE
+# platform, that declare DIFFERENT modes. That is a question and not a verdict --
+# a co-op can genuinely run two site configurations -- so it is a worklist row.
+#
+# It runs here because this is the job that rewrites the captures it measures,
+# and it costs 0.13s over 814 of them. Same fail-open rule as the three blocks
+# above: a worklist must never stop a price reaching the repo.
+stage "rounding"
+if bake rounding node scripts/rounding_audit.mjs --write; then
+  # The residual store too. It is what makes the verdict stable: one capture
+  # measures the day, not the board, and four of the nine manifests corrected
+  # from a single capture on the morning of 2026-09-08 were refuted again by
+  # the evening from captures this same loop had rewritten.
+  git add data/gaps/rounding-disagreement.csv data/rounding-residuals.json 2>/dev/null || true
+else
+  echo "::warning title=rounding::the rounding worklist did not build; prices are unaffected"
+  # Stopped or failed part way: the committed copies stand, never a half-written one.
+  git checkout -- data/gaps/rounding-disagreement.csv data/rounding-residuals.json 2>/dev/null || true
 fi
 # The message carries the front month, so `git log --oneline` reads
 # as a price history rather than a list of identical commits, and a
