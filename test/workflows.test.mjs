@@ -464,7 +464,11 @@ test("the alerter fails OPEN, so a mail problem never hides a feed problem", () 
 test("AND IT ALERTS: a failure opens an issue, and reuses the same one", () => {
   const y = readFileSync(new URL("../.github/workflows/poll.yml", import.meta.url), "utf8");
   assert.match(y, /issues: write/, "the job cannot open an issue");
-  assert.match(y, /if: failure\(\)/, "the alert step is not gated on failure");
+  /* Gated on the feed being stale on main since 2026-12-15, not on a red job:
+     four false alarms that day came from runs whose prices had landed. */
+  assert.match(y, /if: always\(\) && steps\.feed\.outputs\.stale == 'true'/,
+    "the alert step is not gated on the feed being stale");
+  assert.match(y, /bash scripts\/feed-age\.sh/, "nothing measures the feed's age");
   assert.match(y, /gh issue create/, "nothing opens an issue");
   assert.match(y, /gh issue list[\s\S]{0,200}--state all/,
     "it does not look for an existing issue — an afternoon of failures would file one per hour");

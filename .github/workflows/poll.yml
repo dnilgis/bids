@@ -171,6 +171,7 @@ jobs:
     # pass can fix.
     outputs:
       why: ${{ steps.pass.outputs.why }}
+      failed: ${{ steps.pass.outputs.failed }}
     # ══════════════════════════════════════════════════════════════════════
     #  A CEILING, BECAUSE THIS JOB HOLDS THE CONCURRENCY GROUP
     # ══════════════════════════════════════════════════════════════════════
@@ -238,6 +239,14 @@ jobs:
       #  cadence ever has to be raised again without raising the fire count.
       - name: Read, commit and tell — for the rest of the hour
         id: pass
+        # A FAILED PASS IS NOT A RED RUN ON ITS OWN, 2026-12-15. The step still
+        # ends red when a pass failed, so it shows on the run page, but the JOB
+        # stays green and the backup job below decides: it reads once more if
+        # that can help, and turns the run red, mails and comments only when
+        # main has had no completed pass for STALE_AFTER_MIN minutes. Four runs
+        # on 2026-12-15 emailed the owner twice each while main took a bids
+        # commit every ten minutes.
+        continue-on-error: true
         env:
           # NO TOKEN HERE ANY MORE, 2026-09-21. This job used to carry
           # EMMERT_DISPATCH_TOKEN and a ping_sites input, because the pass ended
@@ -298,6 +307,7 @@ jobs:
           done
           [ $failed -eq 0 ] && why=""
           echo "why=$why" >> "$GITHUB_OUTPUT"
+          echo "failed=$failed" >> "$GITHUB_OUTPUT"
           echo "passes: $pass, failed: $failed"
           {
             echo "### read boyceville"
@@ -342,18 +352,28 @@ jobs:
   #  behind it: the recovery would start costing the very runs it exists to
   #  protect.
   #
-  #  IF THE BACKUP ALSO FAILS, THAT IS WHEN A PERSON IS TOLD. The issue used
-  #  to open on the first red. It now opens only after the retry inside the
-  #  pass, and then the backup run, have both been spent — so an issue means
-  #  the feed is actually down, not that one request timed out.
+  #  A PERSON IS TOLD WHEN THE FEED IS OLD, NOT WHEN A RUN IS RED. 2026-12-15.
+  #  Until then the issue comment and the email fired whenever the backup's
+  #  pass failed too. On 2026-12-15 that was four runs, two emails each, while
+  #  main took a bids commit every ten minutes: both jobs were killed at 600s
+  #  in a push that had, seven times in eight, already landed. Now the rule is
+  #  the one the Emmert sites live by: how long since the last completed pass
+  #  on main (scripts/feed-age.sh). Past STALE_AFTER_MIN the run ends red, and
+  #  the first run of that outage mails and comments once; later runs of the
+  #  same outage stay red and stay quiet.
   backup:
     needs: read
-    if: failure()
+    # Whenever a pass failed or the read job itself did not finish. The read
+    # step carries continue-on-error, so `failure()` alone no longer sees it.
+    if: ${{ !cancelled() && (needs.read.result != 'success' || needs.read.outputs.failed != '0') }}
     runs-on: ubuntu-latest
     # 12 -> 14, 2026-09-29, alongside PASS_TIMEOUT 480 -> 600 in
     # scripts/pass-with-retries.sh. Same 3-minutes-for-checkout-and-alerts
     # shape as before, just built on the new, larger pass ceiling.
     timeout-minutes: 14
+    env:
+      STALE_AFTER_MIN: "90"     # see scripts/feed-age.sh for why ninety
+      RECOVER_AFTER_MIN: "20"   # two missed reads
     steps:
       - uses: actions/checkout@v4
       - name: Engine checkout
@@ -366,6 +386,15 @@ jobs:
         with:
           node-version: 22
 
+      # HOW OLD IS MAIN, BEFORE READING ANYTHING. 2026-12-15: every backup that
+      # day re-read 2,000 boards minutes after main had taken a fresh commit,
+      # and raced the next scheduled run to push the same prices. A pass that
+      # landed in the last RECOVER_AFTER_MIN minutes needs no second read.
+      - name: How old is the feed on main
+        id: before
+        run: |
+          bash scripts/feed-age.sh | tee -a "$GITHUB_OUTPUT"
+
       # ONLY WHEN ANOTHER PASS CAN HELP, AND ONLY ONE THAT FITS.
       #
       # Until 2026-09-20 this ran three eight-minute attempts inside a twelve-
@@ -377,20 +406,19 @@ jobs:
       # the same conflict as the first three.
       #
       # Now: the read job says why it failed. A failed READ gets one recovery
-      # pass, in nine minutes of this job's twelve, which leaves the alert steps
-      # their time. A refused PUSH gets no pass at all, straight to the alert,
-      # because a person has to look at the file it names. A pass that
-      # published but could not tell the Emmert sites gets neither: the price
-      # is out, emmertadmin tells the sites itself, and an email every ten
-      # minutes about a courtesy call is how alerts stop being read.
+      # pass, in eleven minutes of this job's fourteen, which leaves the alert
+      # steps their time, and only when main is behind. A refused PUSH gets no
+      # pass at all, because a person has to look at the file it names.
+      # Empty counts as a read failure: a read job killed by its own ceiling,
+      # or one that died before its last line, never wrote why.
       - name: One recovery pass, immediately
         id: recover
-        # Empty counts as a read failure: a read job killed by its own ceiling,
-        # or one that died before its last line, never wrote why.
-        if: needs.read.outputs.why == 'read' || needs.read.outputs.why == ''
+        if: needs.read.outputs.why == 'read' && steps.before.outputs.behind == 'true' || needs.read.outputs.why == '' && steps.before.outputs.behind == 'true'
+        # Its own failure is not the alarm; the feed's age after it is.
+        continue-on-error: true
         run: |
           set -uo pipefail
-          echo "the read job could not read; running one recovery pass now"
+          echo "the read job could not read and main is ${{ steps.before.outputs.age }}m old; running one recovery pass now"
           ok=0
           # 9 -> 11 minutes, 2026-09-29: one attempt at the new 600s
           # PASS_TIMEOUT plus its 30s slack needs 630s; this leaves it 660,
@@ -407,29 +435,52 @@ jobs:
           if [ $ok -eq 1 ]; then
             echo "recovered — the board is current again"
           else
-            echo "::error title=backup pass failed::the read job's attempts and this one all failed to read -- the feed is down, not flaky"
+            echo "::warning title=backup pass failed::the read job's attempts and this one all failed; the feed's age on main decides whether anyone is told"
           fi
           [ $ok -eq 1 ]
+
+      # AND AGAIN AFTER, because the recovery, the watchdog or the next
+      # scheduled run may have pushed in the meantime.
+      - name: Is the feed stale
+        id: feed
+        if: always()
+        run: |
+          bash scripts/feed-age.sh | tee -a "$GITHUB_OUTPUT"
+
+      # ONE ALERT PER OUTAGE. The issue is reused, and a comment is posted
+      # only when none has been posted since main's last completed pass: a feed
+      # that is down all afternoon is one comment and one email, not one per
+      # run. The marker below is how a later run finds that comment.
+      - name: Has this outage already been reported
+        id: told
+        if: always() && steps.feed.outputs.stale == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GEN: ${{ steps.feed.outputs.gen }}
+        run: |
+          set -uo pipefail
+          TITLE="read boyceville is failing"
+          n=$(gh issue list --repo "${{ github.repository }}" --search "$TITLE in:title" \
+                --state all --limit 1 --json number --jq '.[0].number // empty' || true)
+          told=false
+          if [ -n "$n" ] && [ -n "$GEN" ]; then
+            c=$(gh api "repos/${{ github.repository }}/issues/$n/comments?since=$GEN&per_page=100" \
+                  --jq '[.[] | select(.body | contains("<!-- stale-alert -->"))] | length' || echo 0)
+            [ "${c:-0}" -gt 0 ] && told=true
+          fi
+          echo "issue=$n" >> "$GITHUB_OUTPUT"
+          echo "told=$told" >> "$GITHUB_OUTPUT"
+          echo "stale ${{ steps.feed.outputs.age }}m; already reported this outage: $told"
 
       # AN ALERT THAT REACHES A PERSON. GitHub's own failure email depends on a
       # notification setting nobody remembers choosing, and a red tick on a page
       # you are not looking at is not an alert. An issue is durable, it is on
       # the tab Sig already has open, and it says what to do.
-      #
-      # ONE ISSUE, REOPENED -- not one per failure. A feed that is down for an
-      # afternoon would otherwise file twenty-four of them, and twenty-four
-      # notifications is the same as none.
       # ══════════════════════════════════════════════════════════════════
       #  AND AN EMAIL, BECAUSE AN ISSUE IS NOT AN ALERT
       # ══════════════════════════════════════════════════════════════════
       #  Sig, 2026-08-27: "if that doesnt run i want an email sent to me
       #  immediately to address the issue."
-      #
-      #  A GitHub issue is durable and it is the right RECORD, but it reaches a
-      #  person only if they watch the repository, and the notification setting
-      #  nobody remembers choosing is on, and it misses their filters. On
-      #  2026-08-27 this feed was down for six hours and the first anyone knew
-      #  was Sig opening a browser tab.
       #
       #  This step runs BEFORE the issue, so the mail is out of the door at the
       #  earliest possible moment, and it cannot fail the job: alert-email.mjs
@@ -437,7 +488,7 @@ jobs:
       #  annotation, because a mail problem must never be the reason a feed
       #  problem goes unreported.
       - name: Email, immediately
-        if: failure() || needs.read.outputs.why == 'publish'
+        if: always() && steps.feed.outputs.stale == 'true' && steps.told.outputs.told != 'true'
         env:
           SMTP_HOST: ${{ secrets.SMTP_HOST }}
           SMTP_PORT: ${{ secrets.SMTP_PORT }}
@@ -445,52 +496,63 @@ jobs:
           SMTP_PASS: ${{ secrets.SMTP_PASS }}
           ALERT_TO:  ${{ secrets.ALERT_TO }}
           WHY: ${{ needs.read.outputs.why }}
+          AGE: ${{ steps.feed.outputs.age }}
         run: |
           RUN="${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+          SUBJ="bids: no completed read on main for ${AGE} minutes"
           if [ "${WHY:-}" = "publish" ]; then
-            SUBJ="bids: the boards were read but the push was refused"
-            BODY="The reader read the boards and then could not push them: a rebase met a file
-          that .gitattributes does not declare generated, or the remote kept moving. Another
-          read cannot fix that, so none was attempted. The run log's \"conflicting files\"
-          annotation names the file.
-
-          run log: $RUN"
+            CAUSE="This run read the boards and then could not push them: a rebase met a file
+          that .gitattributes does not declare generated, or the remote kept moving. The run
+          log's \"conflicting files\" annotation names the file."
           else
-            SUBJ="bids: the reader failed AND the backup failed"
-            BODY="The read of the elevator boards failed on every attempt that fitted in its job,
-          and the recovery pass in the backup job failed too.
-
-          run log: $RUN"
+            CAUSE="This run's read failed on every attempt that fitted, and so did the backup's
+          recovery pass if there was one."
           fi
-          node scripts/alert-email.mjs "$SUBJ" "$BODY
+          node scripts/alert-email.mjs "$SUBJ" "The last completed pass on main was ${AGE} minutes ago (limit ${STALE_AFTER_MIN}).
+          $CAUSE
+
+          run log: $RUN
 
           The two Emmert sites hold their last good price for 14 hours and then show
-          \"Call for today's price\", so there is time, but this one needs a person."
+          \"Call for today's price\", so there is time, but this one needs a person.
+          This is the only email for this outage; later runs stay red and quiet."
 
-      - name: Say so, out loud, if a pass could not be recovered
-        if: always() && (failure() || needs.read.outputs.why == 'publish')
+      - name: Say so, out loud, once per outage
+        if: always() && steps.feed.outputs.stale == 'true' && steps.told.outputs.told != 'true'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          AGE: ${{ steps.feed.outputs.age }}
+          GEN: ${{ steps.feed.outputs.gen }}
+          N: ${{ steps.told.outputs.issue }}
         run: |
           set -uo pipefail
           TITLE="read boyceville is failing"
           RUN="${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
-          BODY="The reader ended red, and either the backup's recovery pass failed too or the failure was a refused push, which a recovery pass cannot fix.
-          
+          BODY="<!-- stale-alert -->
+          No completed reader pass has landed on main for **${AGE} minutes** (\`data/index.json\` generated ${GEN:-never}; the limit is ${STALE_AFTER_MIN}).
+
           - run log: $RUN
-          
+
           For a refused push, the \"conflicting files\" annotation in the run log names the
-          file. Otherwise every read attempt that fitted has been spent, so this is a feed that
-          is down rather than one request that timed out. The two Emmert sites hold their last good price for 14 hours and then show
+          file. Otherwise every read attempt that fitted has been spent. The two Emmert sites hold their last good price for 14 hours and then show
           \"Call for today's price\", so there is time to fix it before anything goes dark.
-          
-          This issue is reused rather than reopened per failure. Close it when the feed is
-          healthy again."
-          n=$(gh issue list --repo "${{ github.repository }}" --search "$TITLE in:title" \
-                --state all --limit 1 --json number,state --jq '.[0].number // empty' || true)
-          if [ -n "$n" ]; then
-            gh issue reopen "$n" --repo "${{ github.repository }}" 2>/dev/null || true
-            gh issue comment "$n" --repo "${{ github.repository }}" --body "$BODY" || true
+
+          This is the one comment for this outage: runs after it stay red without commenting
+          until a pass lands on main again. Close the issue when the feed is healthy."
+          if [ -n "$N" ]; then
+            gh issue reopen "$N" --repo "${{ github.repository }}" 2>/dev/null || true
+            gh issue comment "$N" --repo "${{ github.repository }}" --body "$BODY" || true
           else
             gh issue create --repo "${{ github.repository }}" --title "$TITLE" --body "$BODY" || true
+          fi
+
+      # RED ONLY WHEN THE FEED IS STALE. A failed pass on a fresh feed is in
+      # the read step's annotations and this job's summary, and nowhere louder.
+      - name: Red only when the feed on main is stale
+        if: always()
+        run: |
+          echo "feed on main: ${{ steps.feed.outputs.age }}m old (limit ${STALE_AFTER_MIN}m)"
+          if [ "${{ steps.feed.outputs.stale }}" = "true" ]; then
+            echo "::error title=the feed is stale::no completed pass on main for ${{ steps.feed.outputs.age }} minutes"
+            exit 1
           fi

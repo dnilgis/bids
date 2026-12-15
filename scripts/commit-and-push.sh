@@ -31,6 +31,15 @@ set -uo pipefail
 msg="${1:?commit message required}"
 tries="${PUSH_TRIES:-4}"
 
+# --push-only: the commit already exists and only the push is owed. 2026-12-15.
+# scripts/pass-with-retries.sh calls this when a pass was killed by its clock
+# after `git commit` and before the push landed (runs 49444476079, 49485572225,
+# 49496333276, 49570032752: commit at about +560s, a lost race, a 30-40s rebase,
+# then the 600s kill). Nothing is staged by then, so the normal path below would
+# say "nothing staged" and exit 0 with the read still sitting on the runner.
+push_only=0
+[ "$msg" = "--push-only" ] && push_only=1
+
 git config user.name  "${GIT_AUTHOR_NAME:-agsist-bot}"
 git config user.email "${GIT_AUTHOR_EMAIL:-bot@agsist.com}"
 
@@ -67,15 +76,17 @@ git config user.email "${GIT_AUTHOR_EMAIL:-bot@agsist.com}"
 git config merge.generated.name "a file the pipeline regenerates; keep the replayed run's build"
 git config merge.generated.driver "cp %B %A"
 
-if git diff --cached --quiet; then
-  echo "nothing staged; no commit"
-  exit 0
-fi
+if [ "$push_only" -eq 0 ]; then
+  if git diff --cached --quiet; then
+    echo "nothing staged; no commit"
+    exit 0
+  fi
 
-if [ -f "$msg" ]; then
-  git commit -F "$msg" || { echo "::error::commit failed"; exit 1; }
-else
-  git commit -m "$msg" || { echo "::error::commit failed"; exit 1; }
+  if [ -f "$msg" ]; then
+    git commit -F "$msg" || { echo "::error::commit failed"; exit 1; }
+  else
+    git commit -m "$msg" || { echo "::error::commit failed"; exit 1; }
+  fi
 fi
 
 # A HUNG NETWORK CALL IS NOT A LOST RACE — 2026-10-07.

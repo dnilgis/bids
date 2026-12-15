@@ -180,12 +180,21 @@ test("the backup reads again only when reading was what failed", () => {
     "the backup's recovery pass is not gated on why the read job failed");
   assert.match(y, /outputs:\s*\n\s*why: \$\{\{ steps\.pass\.outputs\.why \}\}/,
     "the read job no longer says why it failed");
-  /* A refused push must still reach a person, even though no recovery ran and
-     so nothing in the backup job itself failed. */
+  /* A refused push must still reach a person when it leaves the feed stale,
+     even though no recovery ran. Since 2026-12-15 the alert is gated on the
+     feed's age on main, not on which job went red: the backup job runs on any
+     failed pass (a refused push included), and its alert steps fire on
+     staleness alone, once per outage. */
+  const runsOn = backup.split("\n").find((l) => /^    if:/.test(l)) ?? "";
+  assert.match(runsOn, /needs\.read\.outputs\.failed != '0'/,
+    "the backup job no longer runs when a pass failed, so a refused push would reach nobody");
   for (const step of ["- name: Email, immediately", "- name: Say so, out loud"]) {
     const s = backup.slice(backup.indexOf(step)).split("run:")[0];
-    assert.match(s, /needs\.read\.outputs\.why == 'publish'/,
-      `"${step}" does not fire on a refused push`);
+    assert.match(s, /steps\.feed\.outputs\.stale == 'true'/,
+      `"${step}" is not gated on the feed being stale`);
+    assert.match(s, /steps\.told\.outputs\.told != 'true'/,
+      `"${step}" would fire on every run of one outage, not once`);
+    assert.doesNotMatch(s, /\|\|/, `"${step}" has a second way to fire besides a stale feed`);
   }
 });
 
