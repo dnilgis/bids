@@ -6,10 +6,10 @@
   "country": "US",
   "currency": "USD",
   "countryVia": "state",
-  "platform": "agricharts",
-  "url": "https://legacyfarmers.mobile.agricharts.com/cash/prices.php",
+  "platform": "agricharts-cashgrid",
+  "url": "https://legacyfarmers.agricharts.com/markets/cashgrid.php",
   "locationId": "23601",
-  "identityAlternative": "agricharts:board-agrees+quotes-agree",
+  "identityAlternative": "agricharts-cashgrid:contract-named+heading-agrees",
   "bands": {
     "corn": [
       2,
@@ -27,8 +27,9 @@
   "cadence": "grain-day",
   "provenance": "scraped",
   "enabled": true,
-  "note": "BUILT FROM fixtures/agricharts-legacyfarmers.html, captured from the runner 2026-09-02 (run 91330960375) and committed verbatim. locationId 23601 is the l= parameter on this location's own chart links, which every row of every AgriCharts capture carries; it is NOT the section heading, which is a display name and can be re-typed. This location showed 10 row(s) in Corn, Beans, Wheat.\n\nidentityAlternative: this board publishes cash, basis and a futures CHANGE and no futures price, so cash - basis = futures can never run on it. lib/board.mjs refuses such a source unless it names what it publishes on instead AND every row carries that stamp from the adapter. The two checks behind the stamp are in lib/adapters/agricharts.mjs: every location on this board must imply the same futures for one commodity and one delivery code, and every row must sit within 5c of a real quoted CBOT contract. futuresPriceCents publishes as null on every row, because there is no quote to republish.\n\nCompany, branch, town, state, ZIP and phone are copied verbatim from data/known-elevators.json (Barchart's own directory). Website is the \"Visit Our Main Website\" link on their own mobile board. COORDINATE filled 41.2239,-83.8964 from geocodes/places.json on 2026-08-29, keyed on this source's own id and resolved from \"Deshler\" via zip-centroid. It is the CENTROID OF THE TOWN's ZIPs, which can be miles from the yard. EVIDENCE, NOT A FACT: check it against the operator's own published address before anything depends on the distance.",
-  "publicNote": "Their publicly posted cash board, read from the mobile page their own site serves. Cash and basis are their own commercial numbers. This platform publishes no futures price at all, so none is republished; the futures quote is used only to check that the two columns were read correctly.",
+  "cashRounding": "round-cent-either",
+  "note": "BOARD MOVED 2026-12-17. The mobile board this file was written from (https://legacyfarmers.mobile.agricharts.com/cash/prices.php) stopped answering (every *.mobile.agricharts.com host answers HTTP 500 since late November or early December). The same operator's cashgrid board (https://legacyfarmers.agricharts.com/markets/cashgrid.php) answers. agricharts-sweep.yml run 49949445128 (write off) read it with the cashgrid adapter, the same parser the poll uses: 9 locations, 127 rows past the adapter's checks, every location matched to an existing manifest by name, this one among them. locationId 23601 is kept: it is the id the operator's own location list gives this location (geocodes/agricharts-published.json, legacyfarmers.agricharts.com, fetched 2026-10-02), the list whose ids the cashgrid board's l= links carry. id, location, place, bands and history are unchanged. The text below the line is the original note and describes the mobile board, except the identityAlternative paragraph, which now describes the cashgrid board.\n\n---\n\nBUILT FROM fixtures/agricharts-legacyfarmers.html, captured from the runner 2026-09-02 (run 91330960375) and committed verbatim. locationId 23601 is the l= parameter on this location's own chart links, which every row of every AgriCharts capture carries; it is NOT the section heading, which is a display name and can be re-typed. This location showed 10 row(s) in Corn, Beans, Wheat.\n\nidentityAlternative (since 2026-12-17, cashgrid board): this board publishes a BASIS and the NAME of the CBOT contract it is against, writeBidCell(basis, ..., quotes['ZCZ26']), and the browser adds them up. We do the same arithmetic from the same quote pages, so cash - basis = futures is true by construction here and would check our own subtraction against itself. lib/board.mjs refuses such a source unless it names what it publishes on instead AND every row carries that stamp. The checks that CAN fail are the adapter's: the named contract is one our quote pages price, its root agrees with the board's own commodity heading, and every delivery code appears in its own table's column headers.\n\nCompany, branch, town, state, ZIP and phone are copied verbatim from data/known-elevators.json (Barchart's own directory). Website is the \"Visit Our Main Website\" link on their own mobile board. COORDINATE filled 41.2239,-83.8964 from geocodes/places.json on 2026-08-29, keyed on this source's own id and resolved from \"Deshler\" via zip-centroid. It is the CENTROID OF THE TOWN's ZIPs, which can be miles from the yard. EVIDENCE, NOT A FACT: check it against the operator's own published address before anything depends on the distance.",
+  "publicNote": "Their publicly posted cash board, read from the cash bid grid their own site serves. Basis and the futures contract it is against are their own commercial numbers. The cash price is that basis on the CBOT quote for the contract they name, the same sum their own page shows.",
   "address": null,
   "zip": "43516",
   "lat": 41.2239,
@@ -37,6 +38,6 @@
   "email": null,
   "website": "https://www.legacyfarmers.com/",
   "inMerge": true,
-  "_pending": "cashRounding is NOT set and must not be guessed; it is measured from a real board against real futures. lat/lon is null: this ZIP is not in geocodes/zip-candidates.json. `sync known` rebuilds geocodes/places.json from the manifests' ZIPs, and `geocode fill` with the write box on then writes the coordinate back here.",
+  "_pending": "cashRounding is round-cent-either, set 2026-12-17 when this source moved to the cashgrid board, as every cashgrid source carries: measured across 6,228 rows on 45 captured cashgrid boards (-0.5, -0.25, +0.25, +0.5 and nothing else). It was not measured on this operator's board itself. lat/lon is null: this ZIP is not in geocodes/zip-candidates.json. `sync known` rebuilds geocodes/places.json from the manifests' ZIPs, and `geocode fill` with the write box on then writes the coordinate back here.",
   "latPrecision": "town"
 }
