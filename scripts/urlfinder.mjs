@@ -136,13 +136,33 @@ export function parseCsv(text) {
     .map((r) => Object.fromEntries(head.map((h, i) => [h, r[i] ?? ""])));
 }
 
-/* The ledger key. Name alone is not unique — "Farmers Cooperative" is a dozen
-   different businesses in a dozen towns — and the phone alone would merge a
-   co-op's head office with its elevators. */
+/* The ledger key. Name alone is not unique ("Farmers Cooperative" is a dozen
+   different businesses in a dozen towns), so it is state, town and name.
+   NO PHONE (2026-12-21): the key is published in data/urlfinder.json, and the
+   Barchart roster's numbers are not (lib/roster-phones.mjs). */
 export const keyOf = (b) =>
-  [digits10(b.phone), (b.state || "").toUpperCase(),
+  [(b.state || "").toUpperCase(),
    String(b.city || "").toLowerCase().replace(/[^a-z]/g, ""),
    String(b.name || "").toLowerCase().replace(/[^a-z0-9]/g, "")].join("|");
+
+/* A ledger written before 2026-12-21 is keyed with the phone in front. Every
+   row is put back under keyOf() of its own name, town and state, two rows that
+   meet are settled by keep() (a proof is never lost), and a roster row keeps
+   no phone. Run on every load, so a stale key cannot survive a run. */
+export function rekeyLedger(ledger) {
+  const out = {};
+  let moved = 0, met = 0;
+  for (const [k, rec] of Object.entries(ledger.businesses || {})) {
+    if (!rec) continue;
+    if (rec.source === "barchart") rec.phone = null;
+    const nk = keyOf(rec);
+    if (nk !== k) moved++;
+    if (out[nk]) met++;
+    out[nk] = keep(out[nk], rec);
+  }
+  ledger.businesses = out;
+  return { moved, met };
+}
 
 /* ── robots ────────────────────────────────────────────────────────────────
    Only the question this tool asks: may we fetch "/"? A full robots parser is
@@ -392,6 +412,7 @@ export async function main(argv = process.argv.slice(2)) {
   const ledger = existsSync(lpath)
     ? JSON.parse(readFileSync(lpath, "utf8")) : { generated: null, note: "", businesses: {} };
   ledger.businesses ||= {};
+  rekeyLedger(ledger);
 
   const owed = has(argv, "resume")
     ? all.filter((b) => !decided(ledger.businesses[keyOf(b)])) : all;
@@ -419,7 +440,8 @@ export async function main(argv = process.argv.slice(2)) {
       bodies += rec.tried.filter((t) => t.verdict !== "no-answer" && t.verdict !== "unreachable"
                                      && t.verdict !== "robots").length;
       rec.name = b.name; rec.city = b.city; rec.state = b.state;
-      rec.phone = b.phone; rec.address = b.address; rec.source = b.source;
+      /* A roster row's phone is not published (2026-12-21, lib/roster-phones.mjs). */
+      rec.phone = b.source === "barchart" ? null : b.phone; rec.address = b.address; rec.source = b.source;
       const kept = record(ledger, keyOf(b), rec);
       tally[rec.status] = (tally[rec.status] ?? 0) + 1;
       asked++;

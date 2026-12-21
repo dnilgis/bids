@@ -809,7 +809,9 @@ def main():
                           "suspect": suspect,
                           "operator": e.get("operator"), "branch": e.get("branch"),
                           "location": e.get("location"), "state": st,
-                          "phone": e.get("phone"), "source": e.get("source") or default_source}
+                          # No phone: the roster's numbers are not published
+                          # (2026-12-21, lib/roster-phones.mjs).
+                          "source": e.get("source") or default_source}
         print("\nknown-but-not-read: %d at a street point, %d at a ZIP or town centroid, "
               "%d unplaced, %d rejected"
               % (kstats.get("street", 0), kstats.get("town", 0),

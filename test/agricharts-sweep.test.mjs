@@ -179,9 +179,9 @@ test("the join never crosses operators", () => {
 });
 
 test("phone numbers come out in one shape, or not at all", () => {
-  assert.equal(phoneOf("(765) 395-7787"), "17653957787");
-  assert.equal(phoneOf("765-395-7787"), "17653957787");
-  assert.equal(phoneOf("17653957787"), "17653957787");
+  assert.equal(phoneOf("(765) 555-0112"), "17655550112");
+  assert.equal(phoneOf("765-555-0112"), "17655550112");
+  assert.equal(phoneOf("17655550112"), "17655550112");
   assert.equal(phoneOf("N/A"), null);
   assert.equal(phoneOf(null), null);
 });

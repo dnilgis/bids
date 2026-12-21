@@ -1096,7 +1096,10 @@ function withCarried(rows) {
       /* The line comes from the manifest as it stands now, not from the row:
          a maxAgeH added or removed since that pass must take effect. */
       const { maxAgeH: _was, ...rest } = prev;
-      carried.push({ ...rest, ...maxAgeOf(s), ...(s.portal ? { portal: s.portal } : {}), carried: true, carriedAt: now,
+      /* The phone comes from the manifest too, never the old row: a number
+         the manifest no longer carries (lib/roster-phones.mjs) must not ride
+         on a row the pass did not reach. */
+      carried.push({ ...rest, phone: s.phone ?? null, ...maxAgeOf(s), ...(s.portal ? { portal: s.portal } : {}), carried: true, carriedAt: now,
                      /* left out on purpose: its platform is read four times a trading day */
                      ...(notDue.has(s.id) ? { notDue: true } : {}) });
       continue;

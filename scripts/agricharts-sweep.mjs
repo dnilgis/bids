@@ -529,8 +529,8 @@ export function manifestFor({ id, operator, website, url, loc, dir, zipCoord, ru
           + `${dir.coord ? " and coordinate" : ""} are the operator's own, as published for location ${loc.locationId} `
           + `in ${(() => { try { return new URL(url).origin; } catch { return url; } })()}/inc/cashbids/cashbids-js.php`
           + ` (${[dir.published?.street, dir.city, dir.state, dir.zip].filter(Boolean).join(", ")}); the location's name is the board's own heading. Website is `
-        : `\n\nCompany, branch, town, state, ZIP and phone are copied verbatim from `
-          + `data/known-elevators.json. Website is `)
+        : `\n\nCompany, branch, town, state and ZIP are copied verbatim from `
+          + `data/known-elevators.json; its phone is not republished. Website is `)
       + (kind === "cashgrid" ? `the site the sweep was pointed at.` 
                              : `the "Visit Our Main Website" link on their own mobile board.`),
     publicNote: PUBLIC_NOTE,
@@ -556,7 +556,9 @@ export function manifestFor({ id, operator, website, url, loc, dir, zipCoord, ru
     lat: coord ? coord.lat : null,
     lon: coord ? coord.lon : null,
     ...(coord ? { latPrecision: dir.coord ? (dir.coord.precision || "town") : "town" } : {}),
-    phone: phoneOf(dir.phone),
+    /* The roster's phone is not published (2026-12-21, lib/roster-phones.mjs):
+       only the number the operator itself published for this location. */
+    phone: dir.via === "published" ? phoneOf(dir.phone) : null,
     email: null,
     website,
     inMerge: true,

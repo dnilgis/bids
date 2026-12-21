@@ -19,10 +19,10 @@ const title = (s) => String(s ?? "").toLowerCase().replace(/\b[a-z]/g, (c) => c.
 export const SITES = [
   { id: "christiancountygrain-pembroke", loc: "441", knownId: "2681", website: "https://www.christiancountygrain.com/",
     page: "https://www.christiancountygrain.com/cash-bids/",
-    why: "Christian County Grain Co has one row in the Barchart roster, Pembroke, KY (214 Duffy St, 270-475-4215). The board page prints 270-475-4216, the next number on the same exchange, and asks for calls about \"bids into other locations\": it is one yard's board." },
+    why: "Christian County Grain Co has one row in the Barchart roster, Pembroke, KY (214 Duffy St, (phone withheld)). The board page prints 270-475-4216, the next number on the same exchange, and asks for calls about \"bids into other locations\": it is one yard's board." },
   { id: "hudsongrain-franklin", loc: "438", knownId: "3143", website: "https://www.hudsongraincompany.com/",
     page: "https://www.hudsongraincompany.com/cash-bids/",
-    why: "The board page prints Hudson Grain Company, 1865 Springfield Road, Franklin, KY 42134, (270) 586-4412: the Barchart roster row's own street and phone." },
+    phone: "(270) 586-4412", why: "The board page prints Hudson Grain Company, 1865 Springfield Road, Franklin, KY 42134, (270) 586-4412: the Barchart roster row's own street and phone." },
   /* 2026-10-02: the next four QT sites (capture.yml run 37084029562). Each loc is
      named by the heading above its table on the operator's own page; the row is
      the Barchart roster (known) or a state licence roll (registry) entry for that
@@ -40,14 +40,14 @@ export const SITES = [
   { id: "premiergrain-jamestown", operator: "Premier Grain, LLC", loc: "445", registryId: "OH|premiergrainllc|jamestown", website: "https://premiergrainllc.com/",
     page: "https://premiergrainllc.com/cash-bids/", why: "The page heads this table \"Jamestown Elevator\"; Ohio's licence roll lists Premier Grain, LLC at 25 South Church Street, Jamestown (the roster lists Jamestown too)." },
   { id: "premiergrain-lyndon", operator: "Premier Grain, LLC", loc: "446", knownId: "2881", website: "https://premiergrainllc.com/",
-    page: "https://premiergrainllc.com/cash-bids/", why: "The page heads this table \"Lyndon Elevator\"; the Barchart roster lists Premier Grain, LLC at 3540 OH-28, Lyndon, with the page's own 800-521-5600.",
+    page: "https://premiergrainllc.com/cash-bids/", why: "The page heads this table \"Lyndon Elevator\"; the Barchart roster lists Premier Grain, LLC at 3540 OH-28, Lyndon, with the page's own (phone withheld).",
     zip: "45681", zipWhy: "the same Barchart row in data/known-elevators.json (elevatorId 2881) gives 3540 OH-28 the mailing town South Salem, OH 45681." },
   { id: "qualityroasting-valders", operator: "Quality Roasting, Inc.", loc: "454", registryId: "WI|qualityroastinginc|valders", website: "https://qualityroasting.com/",
     page: "https://www.qualityroasting.com/cash-bids/", why: "The page heads this table \"Valders\"; Wisconsin's licence roll lists Quality Roasting, Inc. at 2514 Marken Rd., Valders." },
   { id: "qualityroasting-owen", operator: "Quality Roasting, Inc.", loc: "455", knownId: "Quality Roasting, Inc.|Owen|Owen|WI", website: "https://qualityroasting.com/",
     page: "https://www.qualityroasting.com/cash-bids/", why: "The page heads this table \"Owen\"; the Barchart roster and Wisconsin's licence roll both list Quality Roasting, Inc. at Owen, WI." },
   { id: "qualityroasting-reese", operator: "Quality Roasting, Inc.", loc: "453", knownId: "2719", website: "https://qualityroasting.com/",
-    page: "https://www.qualityroasting.com/cash-bids/", why: "The page heads this table \"Reese\"; the Barchart roster lists Quality Roasting, Inc. at 135 S Bradleyville Road, Reese, MI, with the page's own 920-775-9279." },
+    page: "https://www.qualityroasting.com/cash-bids/", why: "The page heads this table \"Reese\"; the Barchart roster lists Quality Roasting, Inc. at 135 S Bradleyville Road, Reese, MI, with the page's own (phone withheld)." },
   { id: "homecitygrain-home", operator: "Home City Grain, Inc.", loc: "449", registryId: "KS|homecitygraininc|home", website: "https://homecitygrain.com/",
     page: "https://www.homecitygrain.com/cash-bids/", why: "The page heads this table \"Home, KS\"; Kansas's licence roll lists Home City Grain, Inc. at Home." },
   { id: "homecitygrain-wakefield", operator: "Home City Grain, Inc.", loc: "450", knownId: "Home City Grain, Inc.|WAKEFIELD, KS|Wakefield|KS", website: "https://homecitygrain.com/",
@@ -59,11 +59,11 @@ export const SITES = [
      address beside it, and that address is the Barchart row's. */
   { id: "centralgrain-saukcentre", run: "39090126520", operator: "Central Grain Sauk Centre", loc: "437", knownId: "2941", website: "https://www.centralgrainsaukcentre.com/",
     page: "https://www.centralgrainsaukcentre.com/grain/cash-bids/",
-    why: "The board page prints Central Grain Sauk Centre, 15180 Stearns Line Rd, Sauk Centre, MN 56378, phone 320-352-3474: the Barchart roster row's own street and phone.",
+    phone: "320-352-3474", why: "The board page prints Central Grain Sauk Centre, 15180 Stearns Line Rd, Sauk Centre, MN 56378, phone 320-352-3474: the Barchart roster row's own street and phone.",
     zip: "56378", zipWhy: "the operator's own page prints the mailing and physical address 15180 Stearns Line Rd, Sauk Centre, MN 56378." },
   { id: "pridegrain-longpine", run: "39090126520", operator: "Pride Grain", loc: "439", location: "Long Pine", knownId: "2205", website: "https://www.pridegrain.com/",
     page: "https://www.pridegrain.com/grain/cash-bids/",
-    why: "The board page prints its one location, 44075 US Hwy 20, Long Pine, NE 69217, 402-273-4468: the Barchart roster row's own street and phone.",
+    phone: "402-273-4468", why: "The board page prints its one location, 44075 US Hwy 20, Long Pine, NE 69217, 402-273-4468: the Barchart roster row's own street and phone.",
     zip: "69217", zipWhy: "the operator's own page prints 44075 US Hwy 20, Long Pine, NE 69217." },
 ];
 
@@ -91,7 +91,9 @@ export function build() {
       address: k.address ?? null, zip: x.zip ?? null,
       ...(k.lat != null && (k.precision === "street" || k.precision === "town")
         ? { lat: k.lat, lon: k.lon, latPrecision: k.precision } : { lat: null, lon: null }),
-      phone: k.phone ?? null, email: null, website: x.website, inMerge: true,
+      /* The roster's phone is not published (2026-12-21, lib/roster-phones.mjs): a
+         licence row's own number, or the number the board page itself prints. */
+      phone: (x.registryId ? k.phone : x.phone) ?? null, email: null, website: x.website, inMerge: true,
       ...(x.knownId ? { sameAsKnown: [x.knownId] } : {}),
     };
   });
