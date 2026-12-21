@@ -1,0 +1,360 @@
+/* CME DS-45: NO EXCHANGE FUTURES PRICE IN WHAT THIS REPOSITORY COMMITS.
+ *
+ * The rule is lib/ds45.mjs (owner's decision, 2026-12-21: comply without a
+ * licence, live now). The real cases below are main's own files of
+ * 2026-12-21: Big River's Boyceville board (data/boyceville.json, the futures
+ * column 448.75 on every corn row), the refusals data/index.json carried for
+ * Keystone Fremont, CHS Drayton and Frontier Ag Brewster (and the status page
+ * and directory built from them), and the line CHS Ostrander carried, which
+ * is not about futures and must come through untouched.
+ *
+ * What is pinned: the board files and the merged feed keep every row, its
+ * cash and its basis, with the futures key present and null; a sentence keeps
+ * everything but its futures figures; a guard at the end of every pass (and of
+ * barchart.yml and tidy.yml) makes what is committed comply whatever failed
+ * before it, and can never hold the prices back. */
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync, writeFileSync, mkdtempSync, mkdirSync, readdirSync, existsSync, copyFileSync } from "node:fs";
+import { join } from "node:path";
+import { tmpdir } from "node:os";
+import { execFileSync, spawnSync } from "node:child_process";
+import { publicBoardFile, withholdRows, scrubText, scrubDeep, scrubHtml, leaks, settleRelease, settleReleased,
+         snapshotReleased, mayPublish, FUTURES_KEYS } from "../lib/ds45.mjs";
+import { decide } from "../lib/decide.mjs";
+import { auditSources, TODAY_FILE } from "../scripts/rounding_audit.mjs";
+import { rowsFromCapture, residualCents } from "../lib/rounding.mjs";
+
+const ROOT = new URL("..", import.meta.url).pathname;
+const read = (p) => readFileSync(join(ROOT, p), "utf8");
+
+/* data/boyceville.json on main, 2026-12-21 (pricedAt 19:30:37Z), first three rows. */
+const BOYCEVILLE = {
+  schema: "cashbidssingle/1", currency: "USD", currencyVia: "declared",
+  source: { name: "Big River Resources", location: "Boyceville", locationId: "2121",
+            note: "Their posted cash board, read by arrangement. Cash and basis are their own commercial numbers. "
+              + "The futures quote is carried only so a consumer can re-check cash minus basis; it is not "
+              + "redistributed as a price feed." },
+  checkedAt: "2026-12-21T23:11:52.863Z", pricedAt: "2026-12-21T19:30:37.865Z", status: "ok", count: 3,
+  otherLocationsOnPage: [],
+  bids: [
+    { seq: 0, commodity: "Corn", delivery: "December", futuresMonth: "Mar 27", cash: 3.8875, basisDollars: -0.6, basisCents: -60, futuresPriceCents: 448.75 },
+    { seq: 1, commodity: "Corn", delivery: "January", futuresMonth: "Mar 27", cash: 3.9275, basisDollars: -0.56, basisCents: -56, futuresPriceCents: 448.75 },
+    { seq: 2, commodity: "Corn", delivery: "February", futuresMonth: "Mar 27", cash: 3.9475, basisDollars: -0.54, basisCents: -54, futuresPriceCents: 448.75 },
+  ],
+};
+
+/* data/index.json on main, 2026-12-21: `error` as committed (cut at 300 characters by poll.mjs). */
+const REFUSALS = {
+  "keystonecooperative-fremontmi": "2 of 2 testable row(s) fail cash - basis = futures: Corn: October @C7Z cash 4.45 basis -0.4 -> 485c but quoted 484.75c (-0.25c) Corn: November @C7Z cash 4.45 basis -0.4 -> 485c but quoted 484.75c (-0.25c) 2 of 2 is not a minority, so the rows that balanced do not prove the columns are right. Refusin",
+  "chsdrayton-drayton": "1 of 19 testable row(s) fail cash - basis = futures: Soybeans: Feb 2027 ZSH27 cash 12.38 basis -0.55 -> 1293c but quoted 1294.25c (+1.25c) last trade 2026-12-21T19:32:04Z Worst is 1.25c. That is more than the two ticks a board read mid-update can account for, so this is not a torn read -- but the si",
+  "frontierag-brewster": "1 of 4 testable row(s) fail cash - basis = futures: Soybeans: New Crop 26 @S6X cash 11.33 basis -1.1 -> 1243c but quoted 12430c (+11187c) Worst is 11187c. That is more than the two ticks a board read mid-update can account for, so this is not a torn read -- but the size alone does not say what it is",
+};
+const NOT_FUTURES = "parsed 57 bids but none for location ee5bcd18-9b30-4aee-b05b-8e23165003f9. The page contained: Absolute Energy (763c2bfb-10d8-44ca-9f4d-50e3a6647964), Collins, Mississippi (80772e62-3bae-4b9c-af6a-f55bb36e0b7f), Fairmont (a33375fe-cbce-4927-88fe-b5398968b4ed), Mankato (2bfedd6e-f9c5-49fd-9621-5d23a3";
+
+const FIGURE = /(?<![\w.])[+-]?\d+(?:\.\d+)?c\b/;
+
+/* ---------------------------------------------------------------- the rule */
+
+test("a settle shows from 07:00 Central on the next calendar day, in both seasons", () => {
+  assert.equal(settleRelease("2026-12-18").toISOString(), "2026-12-19T13:00:00.000Z", "Friday's settle, Saturday 07:00 CST");
+  assert.equal(settleRelease("2026-12-31").toISOString(), "2027-01-01T13:00:00.000Z", "across the year");
+  assert.equal(settleRelease("2027-03-13").toISOString(), "2027-03-14T12:00:00.000Z", "07:00 CDT on the day the clocks change");
+  assert.equal(settleRelease("2027-11-06").toISOString(), "2027-11-07T13:00:00.000Z", "07:00 CST on the day they change back");
+  assert.equal(settleReleased("2026-12-21", "2026-12-22T12:59:59Z"), false);
+  assert.equal(settleReleased("2026-12-21", "2026-12-22T13:00:00Z"), true);
+  assert.equal(settleRelease("not a date"), null);
+});
+
+test("an hourly snapshot is HH:05 Central and shows 15 minutes later, not before", () => {
+  assert.equal(snapshotReleased("2026-12-21T15:05:00Z", "2026-12-21T15:19:59Z"), false);
+  assert.equal(snapshotReleased("2026-12-21T15:05:00Z", "2026-12-21T15:20:00Z"), true);
+  assert.equal(snapshotReleased("2026-12-21T15:06:00Z", "2026-12-21T18:00:00Z"), false, "not a :05 moment");
+  assert.equal(snapshotReleased("2026-12-21T15:05:30Z", "2026-12-21T18:00:00Z"), false, "not on the minute");
+});
+
+test("a value with no tag never qualifies; a tagged one only once its time has come", () => {
+  const now = "2026-12-22T14:00:00Z";
+  for (const t of [null, undefined, 448.75, {}, { kind: "last", at: "2026-12-21T19:30:00Z" }])
+    assert.equal(mayPublish(t, now), false, JSON.stringify(t));
+  assert.equal(mayPublish({ kind: "settle", date: "2026-12-21" }, now), true);
+  assert.equal(mayPublish({ kind: "settle", date: "2026-12-22" }, now), false);
+  assert.equal(mayPublish({ kind: "snapshot", at: "2026-12-22T13:05:00Z" }, now), true);
+});
+
+/* -------------------------------------------------------------- the files */
+
+test("Boyceville's board as published: every row, its cash and basis, the key, and no futures price", () => {
+  const out = publicBoardFile(BOYCEVILLE);
+  assert.notEqual(out, BOYCEVILLE, "a copy, not an edit of the board the check used");
+  assert.equal(BOYCEVILLE.bids[0].futuresPriceCents, 448.75, "the checked board is left as it was");
+  assert.equal(out.bids.length, 3);
+  assert.equal(out.count, 3);
+  for (const [i, b] of out.bids.entries()) {
+    assert.deepEqual(Object.keys(b), ["seq", "commodity", "delivery", "futuresMonth",
+      "cash", "basisDollars", "basisCents", "futuresPriceCents"], "the published shape is unchanged");
+    assert.equal(b.futuresPriceCents, null);
+    for (const k of ["cash", "basisDollars", "basisCents", "futuresMonth", "delivery"])
+      assert.equal(b[k], BOYCEVILLE.bids[i][k], `${k} is the board's own and stays`);
+  }
+  assert.deepEqual(leaks(out), []);
+  assert.equal(leaks(BOYCEVILLE).length, 3, "the check sees all three on the file as read");
+});
+
+test("the merged feed keeps every row with futuresCents null", () => {
+  const rows = BOYCEVILLE.bids.map((b) => ({ source: "boyceville", commodity: b.commodity, cash: b.cash,
+    basis: b.basisDollars, futuresMonth: b.futuresMonth, futuresCents: b.futuresPriceCents }));
+  assert.equal(withholdRows(rows), 3);
+  assert.equal(rows.length, 3);
+  assert.ok(rows.every((r) => r.futuresCents === null && "futuresCents" in r && r.cash > 0 && r.futuresMonth === "Mar 27"));
+  assert.equal(withholdRows(rows), 0, "twice is the same as once");
+});
+
+test("a futures column that moved under the same cash and basis is not a price change, and the rule is not one either", () => {
+  /* poll.mjs compares the published projection of both sides. The committed
+     file still has 448.75 the first time; the next read quotes 449.25. */
+  const before = BOYCEVILLE;
+  const after = { ...BOYCEVILLE, checkedAt: "2026-12-22T15:40:00.000Z", pricedAt: "2026-12-22T15:40:00.000Z",
+    bids: BOYCEVILLE.bids.map((b) => ({ ...b, futuresPriceCents: 449.25 })) };
+  const v = decide(publicBoardFile(before), publicBoardFile(after), { attemptedAt: "2026-12-22T15:40:00.000Z" });
+  assert.equal(v.changed, false);
+  assert.equal(v.file.pricedAt, BOYCEVILLE.pricedAt, "pricedAt is carried, not restamped");
+  assert.ok(v.file.bids.every((b) => b.futuresPriceCents === null), "and what would be written carries none");
+  const moved = { ...after, bids: [{ ...after.bids[0], cash: 3.8975, basisDollars: -0.59, basisCents: -59 }, ...after.bids.slice(1)] };
+  assert.equal(decide(publicBoardFile(before), publicBoardFile(moved), { attemptedAt: after.checkedAt }).changed, true,
+    "a new cash and basis still is");
+});
+
+/* -------------------------------------------------------------- sentences */
+
+test("main's three refusals keep their words and the board's own numbers, and lose every futures figure", () => {
+  for (const [id, s] of Object.entries(REFUSALS)) {
+    const t = scrubText(s);
+    assert.doesNotMatch(t, FIGURE, `${id}: a cent figure is left: ${t}`);
+    assert.doesNotMatch(t, /quoted \d/, id);
+    assert.match(t, /cash \d+\.\d+ basis -\d/, `${id}: the board's cash and basis stay`);
+    assert.match(t, /fail cash - basis = futures/, `${id}: the reason stays`);
+    assert.equal(scrubText(t), t, `${id}: twice is the same as once`);
+    assert.equal(t.length <= s.length, true);
+  }
+  assert.match(scrubText(REFUSALS["chsdrayton-drayton"]), /ZSH27 .* last trade 2026-12-21T19:32:04Z Worst is xc\./,
+    "the contract and the time stay; the gap that would give the quote back goes");
+  assert.equal(scrubText(NOT_FUTURES), NOT_FUTURES, "a sentence that is not about futures is not touched");
+});
+
+test("every sentence the readers write with a quote in it", () => {
+  /* The templates in lib/board.mjs, lib/quotes.mjs and the adapters, filled
+     with the numbers of the refusals above. */
+  const cases = [
+    "cash 4.45 - basis -0.4 implies 485c and ZCZ27 is quoted at 484.75c, 0.25c away (limit 0.5c)",   // landus, qtmarket
+    "cash minus basis implies 485c and the nearest quoted corn contract, ZCZ27, is 484.75c, 0.25c away", // fivestar
+    "Corn October at Fremont implies 485c from cash 4.45 and basis -40c, and the nearest quoted corn contract is "
+      + "ZCZ27 at 484.75c — 0.25c away. The widest ",                                              // agricharts
+    "cash (4.45) and quoted future (484.75c) say 0.25c. ",                                      // board
+    "futures price 484.75c disagrees with the 3 other row(s) of corn on this board (median 485c)", // stonehedge
+    "Yellow Corn Fall 2026: bid 4.43 is not futures 4.81 + basis -0.38",                        // bunge-email
+    "ZSH27 last trade: agricharts-feed 1294.25c at 2026-12-21T19:32:04Z, agsist 1294c at null (more than one tick, 0.25c)", // quotes
+  ];
+  for (const s of cases) {
+    const t = scrubText(s);
+    assert.doesNotMatch(t, FIGURE, t);
+    assert.doesNotMatch(t, /\b(futures|future|fut|quoted)(?: at)? \(?\d/, t);
+    assert.deepEqual(leaks({ s: t }), [], t);
+  }
+  assert.match(scrubText(cases[5]), /bid 4\.43 is not futures x \+ basis -0\.38/, "the bid and basis are Bunge's own");
+});
+
+test("the status page: titles and text lose the figures, the markup does not change", () => {
+  const html = `<td><span class="fw" title="${REFUSALS["chsdrayton-drayton"].replace("->", "-&gt;")}">rows fail cash - basis = futures</span></div>`
+    + `<span title="this source declares identityAlternative &quot;stonehedge:x&quot; 12c">ok</span>`;
+  const [out, n] = scrubHtml(html);
+  assert.equal(n, 1);
+  assert.doesNotMatch(out, /1294\.25c|1293c|1\.25c/);
+  assert.match(out, /&quot;stonehedge:x&quot; 12c/, "an escaped quote mark is not a futures quote");
+  assert.equal(out.replace(/title="[^"]*"/g, "").length, html.replace(/title="[^"]*"/g, "").length);
+});
+
+test("an index row: every string in it, nested or not", () => {
+  const row = { id: "chsdrayton-drayton", error: REFUSALS["chsdrayton-drayton"], phone: "7014543331",
+    unreconciled: [{ why: "cash 12.38 - basis -0.55 implies 1293c and ZSH27 is quoted at 1294.25c, 1.25c away" }],
+    withheld: [{ commodity: "Soybeans", rows: 2, why: "quoted future (1294.25c)" }] };
+  assert.equal(scrubDeep(row), 3);
+  assert.deepEqual(leaks(row), []);
+  assert.equal(row.phone, "7014543331", "nothing that is not about futures moves");
+});
+
+/* ------------------------------------------------------- the guard, run */
+
+function scratchRepo() {
+  const T = mkdtempSync(join(tmpdir(), "ds45-guard-"));
+  mkdirSync(join(T, "data", "merged"), { recursive: true });
+  writeFileSync(join(T, "data", "boyceville.json"), JSON.stringify(BOYCEVILLE, null, 2) + "\n");
+  writeFileSync(join(T, "data", "index.json"), JSON.stringify({ generated: "2026-12-21T23:11:52Z", counts: {},
+    sources: Object.entries(REFUSALS).map(([id, error]) => ({ id, status: "refused", error }))
+      .concat([{ id: "chsag-ostrander", status: "refused", error: NOT_FUTURES }]) }, null, 1) + "\n");
+  writeFileSync(join(T, "data", "directory.json"), JSON.stringify({ elevators: Object.entries(REFUSALS)
+    .map(([id, why]) => ({ id, status: "refused", why })) }, null, 1) + "\n");
+  const shard = { place: "big river resources|boyceville|wi", bids: BOYCEVILLE.bids.map((b) => ({ commodity: b.commodity,
+    cash: b.cash, basis: b.basisDollars, futuresMonth: b.futuresMonth, futuresCents: b.futuresPriceCents, source: "boyceville" })) };
+  writeFileSync(join(T, "data", "merged", "big-river-boyceville-wi.json"), JSON.stringify(shard, null, 1));
+  writeFileSync(join(T, "data", "merged-all.json"), JSON.stringify({ schema: "agsist-merged-all/1", bids: shard.bids, listed: [] }));
+  writeFileSync(join(T, "data", "registries.json"), JSON.stringify({ note: "a futures 12c sentence in a file that is not a board" }));
+  writeFileSync(join(T, "index.html"), `<html><body><span title="${REFUSALS["frontierag-brewster"].replace("->", "-&gt;")}">x</span></body></html>\n`);
+  const git = (...a) => execFileSync("git", a, { cwd: T, stdio: "ignore" });
+  git("init", "-q"); git("add", "-A");
+  git("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", "as committed before the rule");
+  return T;
+}
+const runGuard = (T, extra = []) => {
+  const r = spawnSync(process.execPath, [join(ROOT, "scripts/futures_column_guard.mjs"), "--root", T, ...extra],
+    { encoding: "utf8" });
+  assert.equal(r.status, 0, r.stderr);
+  return JSON.parse(r.stdout.trim().split("\n").pop());
+};
+const allLeaks = (T) => {
+  const out = [];
+  for (const p of ["data/boyceville.json", "data/index.json", "data/directory.json", "data/merged-all.json",
+                   "data/merged/big-river-boyceville-wi.json"])
+    for (const l of leaks(JSON.parse(readFileSync(join(T, p), "utf8")))) out.push(`${p} ${l.path}`);
+  if (FIGURE.test(readFileSync(join(T, "index.html"), "utf8"))) out.push("index.html");
+  return out;
+};
+
+test("the guard on files committed before the rule: nothing published, nothing dropped, nothing else moved", () => {
+  const T = scratchRepo();
+  assert.ok(allLeaks(T).length > 0, "the scratch tree starts as main's files did");
+  const c = runGuard(T);
+  assert.deepEqual(allLeaks(T), []);
+  assert.equal(c.boards, 1);
+  assert.equal(c.boardRows, 3);
+  assert.equal(c.statusPage, 1);
+  const board = JSON.parse(readFileSync(join(T, "data/boyceville.json"), "utf8"));
+  assert.deepEqual(board, publicBoardFile(BOYCEVILLE), "the board file is exactly the public board");
+  assert.equal(readFileSync(join(T, "data/boyceville.json"), "utf8"), JSON.stringify(board, null, 2) + "\n",
+    "and is laid out as lib/board.mjs writes it");
+  const all = JSON.parse(readFileSync(join(T, "data/merged-all.json"), "utf8"));
+  assert.deepEqual(all.bids.map((b) => [b.cash, b.basis, b.futuresMonth]),
+    BOYCEVILLE.bids.map((b) => [b.cash, b.basisDollars, b.futuresMonth]));
+  assert.ok(!readFileSync(join(T, "data/merged/big-river-boyceville-wi.json"), "utf8").endsWith("\n"), "a shard keeps its layout");
+  const idx = JSON.parse(readFileSync(join(T, "data/index.json"), "utf8"));
+  assert.equal(idx.sources.length, 4);
+  assert.equal(idx.sources.find((s) => s.id === "chsag-ostrander").error, NOT_FUTURES);
+  assert.equal(readFileSync(join(T, "data/registries.json"), "utf8"),
+    JSON.stringify({ note: "a futures 12c sentence in a file that is not a board" }), "a file that is not checked is not touched");
+  const again = runGuard(T);
+  for (const k of ["boards", "boardRows", "aggregates", "merged", "mergedRows", "statusPage"])
+    assert.equal(again[k], 0, `twice is the same as once (${k})`);
+});
+
+test("a file it cannot read goes back to its last commit and is checked, or is left out of the commit", () => {
+  const T = scratchRepo();
+  writeFileSync(join(T, "data", "boyceville.json"), "{ half a fil");                  /* committed, then broken */
+  writeFileSync(join(T, "data", "newboard.json"), "{ never committed");                 /* new and broken */
+  const skip = join(T, "skip.txt");
+  const c = runGuard(T, ["--skip-list", skip]);
+  assert.equal(c.restored, 1);
+  assert.deepEqual(leaks(JSON.parse(readFileSync(join(T, "data/boyceville.json"), "utf8"))), [],
+    "the restored copy is checked like any other");
+  assert.equal(readFileSync(skip, "utf8"), "data/newboard.json\n");
+  assert.deepEqual(allLeaks(T), []);
+});
+
+test("every board and merged file committed on main comes out of the guard's rules with no futures price and the same bids", () => {
+  /* The rules the guard applies, on every real file shape this repository
+     commits; nothing is written. */
+  const files = readdirSync(join(ROOT, "data")).filter((f) => f.endsWith(".json")).map((f) => `data/${f}`)
+    .concat(readdirSync(join(ROOT, "data/merged")).filter((f) => f.endsWith(".json")).map((f) => `data/merged/${f}`));
+  let boards = 0, rows = 0;
+  for (const p of files) {
+    let o;
+    try { o = JSON.parse(read(p)); } catch { continue; }
+    if (!o || typeof o !== "object" || !Array.isArray(o.bids)) continue;
+    const before = o.bids.map((b) => JSON.stringify({ ...b, futuresPriceCents: undefined, futuresCents: undefined }));
+    for (const b of o.bids) for (const k of FUTURES_KEYS) if (k in b) b[k] = null;
+    scrubDeep(o);
+    assert.deepEqual(leaks(o), [], p);
+    assert.deepEqual(o.bids.map((b) => JSON.stringify({ ...b, futuresPriceCents: undefined, futuresCents: undefined })),
+      before, `${p}: a bid other than its futures price changed`);
+    boards++; rows += o.bids.length;
+  }
+  assert.ok(boards > 1000 && rows > 10000, `${boards} files, ${rows} rows`);
+});
+
+/* ------------------------------------------------------- the wiring */
+
+test("every pass runs the guard after the phone column and before it stages, and never on the prices", () => {
+  const sh = read("scripts/one-pass.sh");
+  const phone = sh.indexOf("node scripts/phone_column_guard.mjs");
+  const fut = sh.indexOf("node scripts/futures_column_guard.mjs");
+  const add = sh.indexOf("git add data/ index.html");
+  const commit = sh.indexOf('stage "commit and push"');
+  assert.ok(phone > 0 && fut > phone && add > fut && commit > add, "phone guard, futures guard, stage, commit");
+  const line = sh.slice(fut - 20, sh.indexOf("\n", sh.indexOf("||", fut)));
+  assert.match(line, /timeout 60s node scripts\/futures_column_guard\.mjs/);
+  assert.match(line, /\|\| echo "::warning title=futures column::/, "a guard that dies is a warning, and the prices go out");
+  assert.match(sh.slice(fut, add), /cat "\$skip_list\.futures" >> "\$skip_list"/, "a file it could not read stays out of the commit");
+});
+
+test("barchart.yml and tidy.yml run it before they stage data/", () => {
+  for (const wf of ["barchart.yml", "tidy.yml"]) {
+    const y = read(`.github/workflows/${wf}`);
+    const g = y.indexOf("node scripts/futures_column_guard.mjs");
+    const add = y.indexOf("git add -A data/");
+    assert.ok(g > 0 && add > g, wf);
+    assert.match(y.slice(g, add), /\|\| echo "::warning title=futures column::/, wf);
+    assert.match(y, /futures-skip" \] && xargs -r -d '\\n' git reset -q --/, `${wf}: its skip list is honoured`);
+  }
+});
+
+test("poll.mjs writes the public board, compares like with like, and scrubs the index and its own log", () => {
+  const src = read("scripts/poll.mjs");
+  const proj = src.indexOf("built.file = publicBoardFile(built.file);");
+  const prev = src.indexOf("if (prev) prev = publicBoardFile(prev);");
+  const dec = src.indexOf("const verdict = decide(prev, built.file,");
+  const write = src.indexOf("writeFileSync(out, serialise(verdict.file));");
+  assert.ok(proj > 0 && prev > proj && dec > prev && write > dec, "projected before decide, decide before the write");
+  assert.ok(src.indexOf("rowsFromCapture(built.file).map(residualCents)") < proj, "rounding measured before the column goes");
+  const idx = src.indexOf("scrubDeep(index.sources);");
+  assert.ok(idx > 0 && idx < src.indexOf('writeFileSync(join(DATA, "index.json")'));
+  assert.match(src, /console\[k\] = \(\.\.\.a\) => raw\(\.\.\.a\.map\(\(x\) => \(typeof x === "string" \? scrubText\(x\) : x\)\)\)/);
+});
+
+test("the merge withholds after every check that reads the column", () => {
+  const src = read("scripts/merge_bids.mjs");
+  const dd = src.indexOf("dedupe(rows, nowMs);");
+  const w = src.indexOf("withholdRows(kept)");
+  assert.ok(dd > 0 && w > dd, "after dedupe");
+  for (const out of ["writeFileSync(path, text)", "writeFileSync(allPath", "writeFileSync(outPath"])
+    assert.ok(src.indexOf(out) > w, `before ${out}`);
+});
+
+test("the residuals poll.mjs leaves behind are never committed", () => {
+  assert.match(read(".gitignore"), /^\.rounding-today\.json$/m);
+  assert.equal(TODAY_FILE, ".rounding-today.json");
+  assert.match(read("scripts/poll.mjs"), /join\(ROOT, "\.rounding-today\.json"\)/);
+});
+
+test("the rounding audit judges a board from this pass's residuals as it did from the capture", () => {
+  /* Hillsdale's capture of 2026-09-08 (test/fixtures), a dollars board. */
+  const cap = JSON.parse(read("test/fixtures/hillsdaleelevator-clinton-2026-09-08.json"));
+  const src = JSON.parse(read("sources/hillsdaleelevator-clinton.json"));
+  const tree = (board, today) => {
+    const T = mkdtempSync(join(tmpdir(), "ds45-round-"));
+    mkdirSync(join(T, "sources")); mkdirSync(join(T, "data"));
+    writeFileSync(join(T, "sources", "hillsdaleelevator-clinton.json"), JSON.stringify({ ...src, enabled: true }));
+    writeFileSync(join(T, "data", "hillsdaleelevator-clinton.json"), JSON.stringify(board));
+    if (today) writeFileSync(join(T, TODAY_FILE), JSON.stringify({ sources: today }));
+    return T;
+  };
+  const withColumn = auditSources(tree(cap), {});
+  const residuals = rowsFromCapture(cap).map(residualCents);
+  const withheld = auditSources(tree(publicBoardFile(cap), { "hillsdaleelevator-clinton": residuals }), {});
+  assert.equal(withColumn.length, 1);
+  assert.equal(withheld.length, 1);
+  for (const k of ["declared", "rows", "observations", "unexplained", "todayResiduals"])
+    assert.deepEqual(withheld[0][k], withColumn[0][k], k);
+  assert.deepEqual(withheld[0].ev, withColumn[0].ev);
+  assert.deepEqual(auditSources(tree(publicBoardFile(cap)), {}), [], "nothing to judge without either");
+  assert.equal(auditSources(tree(publicBoardFile(cap)), { "hillsdaleelevator-clinton": { residuals: { "0": 4 } } }).length, 1,
+    "a board not read this pass is still judged on its store");
+});

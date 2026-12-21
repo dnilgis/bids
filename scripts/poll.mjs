@@ -45,6 +45,7 @@ import { createHash } from "node:crypto";
 import { buildFile, Refused, serialise, isRefusal } from "../lib/board.mjs";
 import { decide, movedSources } from "../lib/decide.mjs";
 import { publicBoardFile, scrubDeep, scrubText } from "../lib/ds45.mjs";
+import { rowsFromCapture, residualCents } from "../lib/rounding.mjs";
 import { pasteOf, stoppedOf } from "../lib/sources.mjs";
 import { dueNow, isScheduled, nextSlot } from "../lib/schedule.mjs";
 import { loadSources, toConfig, urlsFor, wireOf, transportOf, captureOf, methodOf, paceOf, pacedIn, acceptOf,
@@ -771,6 +772,8 @@ const nowFlag = fixtures.size ? flag("--now") : null;
 const now = nowFlag && Number.isFinite(Date.parse(nowFlag))
   ? new Date(nowFlag).toISOString() : new Date().toISOString();
 const results = [];
+/* source id -> this pass's rounding residuals (cents), for rounding_audit.mjs. */
+const roundingToday = {};
 
 let skippedForTime = 0;
 /* PACED PLATFORMS: which of their sources this pass asks. See PLATFORM_PACE. */
@@ -896,8 +899,14 @@ async function readOne(s) {
        basis is not a price change, and a file committed before this rule
        (which still carries the column) is not one either: pricedAt is not
        restamped by the rule itself. */
-    const verdict = decide(prev && publicBoardFile(prev), publicBoardFile(built.file),
-                           { postedAt: built.postedAt ?? null, attemptedAt: now });
+    /* What the board's rows say about its rounding, measured before the
+       futures column is withheld; scripts/rounding_audit.mjs reads it from a
+       file that is never committed (TODAY_FILE). */
+    const residuals = rowsFromCapture(built.file).map(residualCents);
+    if (residuals.length) roundingToday[s.id] = residuals;
+    built.file = publicBoardFile(built.file);
+    if (prev) prev = publicBoardFile(prev);
+    const verdict = decide(prev, built.file, { postedAt: built.postedAt ?? null, attemptedAt: now });
     r.health = "live";
     /* A READ THAT WORKED CLEARS THE STREAK -- it counts CONSECUTIVE failures,
        and a source that works once has no case against it any more. */
@@ -1185,6 +1194,10 @@ if (!dryRun) {
    reason nothing else is. */
 const moved = movedSources(results);
 if (!dryRun) writeFileSync(join(ROOT, ".changed-sources"), moved.join("\n") + (moved.length ? "\n" : ""));
+/* Never committed (.gitignore): residuals beside the public cash and basis
+   would give the withheld futures price back. */
+if (!dryRun) writeFileSync(join(ROOT, ".rounding-today.json"),
+  JSON.stringify({ generated: now, sources: roundingToday }) + "\n");
 
 const wrote = results.filter((r) => r.wrote);
 const summary = `${ok.length} ok, ${index.counts.refused - index.counts.emptyBoard} refused, `

@@ -727,7 +727,10 @@ test("poll.mjs end to end: one source, fake operator page plus fake widget, a va
     const board = JSON.parse(readFileSync(file, "utf8"));
     assert.ok(!JSON.stringify(board).includes(KEY), "the key is in the board file");
     assert.ok(board.count > 0 && board.bids.length === board.count);
-    assert.ok(board.bids.every((b) => b.cash > 0 && typeof b.basisDollars === "number" && b.futuresPriceCents > 0));
+    /* The board was checked against its futures column; the written file
+       carries the key with null, never the price (CME DS-45, lib/ds45.mjs). */
+    assert.ok(board.bids.every((b) => b.cash > 0 && typeof b.basisDollars === "number"
+      && "futuresPriceCents" in b && b.futuresPriceCents === null));
     assert.equal(board.status, "ok");;
     for (const fl of readdirSync(join(T, "data"))) assert.ok(!readFileSync(join(T, "data", fl), "utf8").includes(KEY), fl);
   } finally { srv.close(); }

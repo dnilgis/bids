@@ -123,8 +123,22 @@ export function storedRows(entry) {
   return out;
 }
 
-/** Every enabled source that has a committed capture with testable rows. */
-export function auditSources(root = ROOT, store = readResiduals(root)) {
+/* TODAY'S RESIDUALS WITHOUT THE FUTURES PRICE, 2026-12-21 (CME DS-45,
+ * lib/ds45.mjs). A committed capture no longer carries futuresPriceCents, so it
+ * has no testable rows. poll.mjs measures each board it read this pass with
+ * residualCents before the price is withheld, and leaves the residuals in
+ * TODAY_FILE, which is never committed (.gitignore; one-pass.sh adds only
+ * data/, sources/ and index.html). A capture that still carries the column (a
+ * file from before the rule, a test tree) is measured as it always was. */
+export const TODAY_FILE = ".rounding-today.json";
+export function readToday(root = ROOT) {
+  try { return JSON.parse(readFileSync(join(root, TODAY_FILE), "utf8")).sources ?? {}; }
+  catch { return {}; }
+}
+
+/** Every enabled source with a committed board file and something to judge:
+ *  testable rows today (its capture, or this pass's read) or residuals seen before. */
+export function auditSources(root = ROOT, store = readResiduals(root), todayRead = readToday(root)) {
   const out = [];
   for (const f of readdirSync(join(root, "sources")).sort()) {
     if (!f.endsWith(".json")) continue;
@@ -133,7 +147,8 @@ export function auditSources(root = ROOT, store = readResiduals(root)) {
     const cap = join(root, "data", `${s.id}.json`);
     if (!existsSync(cap)) continue;
     const rows = rowsFromCapture(JSON.parse(readFileSync(cap, "utf8")));
-    if (!rows.length) continue;
+    const read = rows.length ? [] : (Array.isArray(todayRead[s.id]) ? todayRead[s.id].filter(Number.isFinite) : []);
+    if (!rows.length && !read.length && !storedRows(store[s.id]).length) continue;
 
     /* Judged against the UNION of everything ever seen from this board, not
        against today's reading — see mergeResiduals above. The synthetic rows
@@ -145,7 +160,7 @@ export function auditSources(root = ROOT, store = readResiduals(root)) {
        that this file computes no residual of its own, and the first draft of
        this line tripped it — correctly. lib/rounding.mjs's own header is about
        exactly this: two copies of one measurement eventually disagree. */
-    const today = rows.map(residualCents);
+    const today = rows.length ? rows.map(residualCents) : read;
     const all = [...seen, ...today];
     const asRows = all.map((res) => ({ cash: 1, basis: 0, futuresPrice: 100 + res }));
 
@@ -155,7 +170,7 @@ export function auditSources(root = ROOT, store = readResiduals(root)) {
     out.push({
       id: s.id, operator: s.operator ?? null, platform: s.platform ?? null,
       declared: declarationOf(s), declares: declaresRounding(s),
-      rows: rows.length, observations: all.length, seenBefore: seen.length,
+      rows: rows.length || read.length, observations: all.length, seenBefore: seen.length,
       distinct: new Set(all).size,
       unexplained: unexplained.length, ev, todayResiduals: today,
     });
@@ -252,6 +267,9 @@ export function main(argv = process.argv.slice(2)) {
     const now = new Date().toISOString();
     let grew = 0;
     for (const a of audit) {
+      /* Nothing measured today (a board not read this pass, judged on its
+         store alone): its entry is left exactly as it was. */
+      if (!a.todayResiduals.length) continue;
       const merged = mergeResiduals(store, a.id, a.todayResiduals, now);
       if (merged.grew) grew++;
       store[a.id] = { residuals: merged.residuals, firstSeen: merged.firstSeen,
