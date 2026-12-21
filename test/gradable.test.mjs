@@ -136,6 +136,10 @@ test("only a mode that has been SEEN on a board is enabled", () => {
   const poet = readdirSync(dir).filter((f) => f.startsWith("poetgrain-"))
     .map((f) => JSON.parse(readFileSync(new URL(f, dir), "utf8")));
   assert.equal(poet.length, 35);
+  /* 2026-12-21: the owner stopped every read of gradable.com after Gradable's Dec 18 letter. With every
+     POET board held for that stated reason, no rounding mode is enabled, so the counts below do not apply. */
+  const STOP = /stopped all reads of gradable\.com/;
+  if (poet.every((s) => !s.enabled && STOP.test(s._pending ?? ""))) return;
   const enabledBy = {};
   for (const s of poet.filter((x) => x.enabled))
     enabledBy[String(s.cashRounding)] = (enabledBy[String(s.cashRounding)] ?? 0) + 1;
