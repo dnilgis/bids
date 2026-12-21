@@ -116,8 +116,10 @@ from html.parser import HTMLParser
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from redact_secrets import redact_emails  # noqa: E402  (a saved page keeps no person's address)
 OUT = ROOT / "data" / "registries.json"
-UA = "agsist-bidreader (+https://agsist.com; sig@farmers1st.com)"
+UA = "agsist-bidreader (+https://agsist.com)"
 
 # THE ROUTES, NAMED. Adding a state is adding a row; adding a SHAPE is adding
 # a branch, and a row that names a shape with no branch has to fail loudly
@@ -1512,7 +1514,7 @@ def fetch_file(src, timeout, diag, dump):
         try:
             dump.mkdir(parents=True, exist_ok=True)
             (dump / (slug(url) + (".csv" if src["route"] in ("csv", "xls", "xlsx") else ".txt"))
-             ).write_text(text[:DUMP_CAP], "utf-8")
+             ).write_text(redact_emails(text[:DUMP_CAP])[0], "utf-8")
             # THE WORKBOOK ITSELF IS KEPT TOO, so a test can read the file the
             # state published and not only the text this reader made of it.
             if src.get("route") == "xlsx" and status is not None and len(raw) <= 5_000_000:
@@ -1682,7 +1684,7 @@ def dump_page(dump, url, body, diag, n):
         return
     try:
         dump.mkdir(parents=True, exist_ok=True)
-        (dump / (slug(url) + ".html")).write_text(body[:DUMP_CAP], "utf-8")
+        (dump / (slug(url) + ".html")).write_text(redact_emails(body[:DUMP_CAP])[0], "utf-8")
     except Exception as ex:
         diag.setdefault("errors", []).append("dump: %s" % type(ex).__name__)
 

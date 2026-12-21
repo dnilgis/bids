@@ -38,9 +38,11 @@ import urllib.request
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from redact_secrets import redact_emails, bytes_hold_person_email  # noqa: E402
 OUT = ROOT / "data" / "registry-survey.json"
 PAGES = ROOT / "debug" / "registries" / "survey"
-UA = "agsist-bidreader (+https://agsist.com; sig@farmers1st.com)"
+UA = "agsist-bidreader (+https://agsist.com)"
 
 # THE DENOMINATOR OF REGISTRIES, 2026-09-04.
 #
@@ -288,12 +290,12 @@ CANDIDATES = [
     # assumed. The AMS pages publish no file either — the dashboard IS the
     # publication, and AMS gives an address for asking:
     #
-    #     AMS.WCMD.Operations@usda.gov
+    #     the AMS warehouse office (address on their page)
     #
     # WHICH IS THE CHEAPEST ROUTE LEFT AND NOBODY HAS TRIED IT. A public
     # licence roster, asked for by email, from the division that publishes it.
     ("US", "AMS warehouse services (the live programme page)", "https://www.ams.usda.gov/services/warehouse", "read 2026-09-05: USWA is AMS, not FSA. No file published; the dashboard is the publication"),
-    ("US", "AMS approved storage warehouses", "https://www.ams.usda.gov/services/warehouse/approved-storage-warehouses", "read 2026-09-05: links the WCMD dashboard and gives AMS.WCMD.Operations@usda.gov"),
+    ("US", "AMS approved storage warehouses", "https://www.ams.usda.gov/services/warehouse/approved-storage-warehouses", "read 2026-09-05: links the WCMD dashboard and gives the AMS warehouse office (address on their page)"),
     # The clickable USWA map data.gov points at. DNS does not resolve from the
     # sandbox; the runner is on a different network and may see it.
     ("US", "USWA licensed warehouses map", "https://saltlake.sc.egov.usda.gov/approved_whses/uswa/approved_whses_USWA.asp", "data.gov's only distribution for the USWA map; DNS fails from the sandbox"),
@@ -462,12 +464,18 @@ KEYISH = re.compile(
 def scrub(raw, ctype):
     """Return the bytes to keep, and how many redactions were made."""
     if "html" not in (ctype or "") and not raw[:200].lstrip().lower().startswith(b"<"):
-        return raw, 0                      # a PDF or a CSV is not a script host
+        # A PDF or a CSV is not a script host, but it can be a mailing list
+        # (Nebraska's was, 2026-12-21). It cannot be rewritten safely, so one
+        # that carries a person's address is not kept at all.
+        if bytes_hold_person_email(raw):
+            raise ValueError("not kept: the file carries a person's email address")
+        return raw, 0
     text = raw.decode("utf-8", "replace")
     text = SCRIPTY.sub("<!-- script removed by survey_registries.py: a licence "
                        "list is markup, and script is where other people's API "
                        "keys live -->", text)
     text, n = KEYISH.subn("REDACTED-BY-SURVEY", text)
+    text, _ = redact_emails(text)      # not counted: `redacted` means a key
     return text.encode("utf-8"), n
 
 

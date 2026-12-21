@@ -139,7 +139,7 @@ test("the page it loads is the partner's own market page", () => {
 test("intentOf and marketCount read the committed POET fixture", () => {
   /* The real bytes, anti-hijack prefix and all. If these two readers ever stop
      agreeing with the adapter, every guard above is checking nothing. */
-  const poet = readFileSync(join(ROOT, "fixtures/gradable-poet-bootstrap.json"), "utf8");
+  const poet = readFileSync(join(ROOT, "test/fixtures/gradable-min/poet-bootstrap.json"), "utf8");
   assert.equal(intentOf(poet), "poet");
   assert.equal(marketCount(poet), 36);
   assert.equal(refusalFor({ rec: { url: "u", body: poet, truncated: false }, partner: "poet" }), null);

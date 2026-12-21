@@ -82,6 +82,57 @@ def redact(text):
     return text, n
 
 
+# PEOPLE'S ADDRESSES ARE NOT KEPT EITHER. 2026-12-21.
+#
+# A saved page is a fixture for a parser, and no parser here reads an email
+# address. Captures of state licence pages and company location pages carried
+# staff addresses, and debug/ and fixtures/ are served publicly, so every saved
+# page drops them. A role address (info@, grain@ and the short list below) is
+# the business, not a person, and is kept so a page still reads as it did.
+# test/no-person-emails.test.mjs holds the same list and refuses a person's
+# address anywhere in fixtures/, debug/, data/ or test/fixtures/.
+EMAIL_MARK = "removed@example.com"
+EMAIL = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}")
+ROLE_LOCALS = frozenset((
+    "info", "grain", "grains", "sales", "office", "admin", "contact", "support",
+    "noreply", "no-reply", "donotreply", "webmaster", "help", "service",
+    "customerservice", "accounting", "marketing", "orders", "bids", "cashbids",
+    "elevator", "agronomy", "feed", "merchandising", "scale", "dispatch",
+    "hello", "inquiries", "team", "bot", "bots", "removed", "feedback", "accounts",
+))
+PLACEHOLDER_DOMAINS = ("example.com", "example.org", "example.net", "users.noreply.github.com", "domain.com")
+NOT_A_TLD = ("png", "jpg", "jpeg", "gif", "svg", "webp", "js", "css")
+
+
+def is_person_email(addr):
+    """True when an address could be a person's: not a role, not a placeholder, not a file name."""
+    local, _, domain = addr.lower().partition("@")
+    if domain.rsplit(".", 1)[-1] in NOT_A_TLD:
+        return False
+    if any(domain == d or domain.endswith("." + d) for d in PLACEHOLDER_DOMAINS):
+        return False
+    return local not in ROLE_LOCALS
+
+
+def redact_emails(text):
+    """Replace every address that could be a person's; return (text, count)."""
+    n = 0
+
+    def rep(m):
+        nonlocal n
+        if not is_person_email(m.group(0)):
+            return m.group(0)
+        n += 1
+        return EMAIL_MARK
+    return EMAIL.sub(rep, text), n
+
+
+def bytes_hold_person_email(raw):
+    """For a file that cannot be rewritten (a PDF): does it carry a person's address?"""
+    text = raw.decode("latin-1")
+    return any(is_person_email(m.group(0)) for m in EMAIL.finditer(text))
+
+
 def is_text(path):
     try:
         with open(path, "rb") as f:
@@ -143,6 +194,10 @@ def selftest():
     out2, _ = redact(blob)
     assert json.loads(out2)["n"] == [1, 2] and google not in out2 and generic not in out2
     assert redact("nothing to see, corn 3.85, wheat 5.10")[1] == 0
+    person = "".join(["pat", ".", "q", "@", "coop", "-x.com"])
+    mailed, k = redact_emails(f"call {person} or info@coop-x.com, logo@2x.png, a@example.com")
+    assert k == 1 and person not in mailed and "info@coop-x.com" in mailed and "logo@2x.png" in mailed, mailed
+    assert bytes_hold_person_email(person.encode()) and not bytes_hold_person_email(b"grain@coop-x.com")
     print("redact selftest ok")
 
 

@@ -63,7 +63,7 @@ const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
    that reaches a filename is an input that can reach `../`. */
 export const PARTNERS = ["poet", "adm"];
 
-export const fixturePathFor = (partner) => `fixtures/gradable-${partner}-bootstrap.json`;
+export const fixturePathFor = (partner) => `test/fixtures/gradable-min/${partner}-bootstrap.json`;
 
 /* WHY data/gradable/ AND NOT data/. scripts/merge_bids.mjs enumerates
    `data/*.json` and treats every one of them as a poller capture. A report
@@ -625,7 +625,7 @@ async function selftest() {
   const t = (name, cond) => (cond ? ok : bad).push(name);
 
   t("the report path is the partner's own", reportPathFor("adm") === "data/gradable/adm-boards.json");
-  t("the fixture path is the partner's own", fixturePathFor("poet") === "fixtures/gradable-poet-bootstrap.json");
+  t("the fixture path is the partner's own", fixturePathFor("poet") === "test/fixtures/gradable-min/poet-bootstrap.json");
   t("every partner on the menu is a bare slug", PARTNERS.every((p) => /^[a-z]+$/.test(p)));
   /* THE REPORT MUST NOT LAND WHERE merge_bids ENUMERATES. It reads
      data/*.json and treats each one as a poller capture. */
@@ -664,8 +664,8 @@ async function selftest() {
      assertion and proved only that the rule equals itself — the same mistake
      test/gradable-markets.test.mjs caught at the gradable-markets call site,
      made again three files later. */
-  const board = existsSync(join(ROOT, "fixtures/gradable-poet-bigstonecity.json"))
-    ? readFileSync(join(ROOT, "fixtures/gradable-poet-bigstonecity.json"), "utf8") : null;
+  const board = existsSync(join(ROOT, "test/fixtures/gradable-min/poet-bigstonecity-board.json"))
+    ? readFileSync(join(ROOT, "test/fixtures/gradable-min/poet-bigstonecity-board.json"), "utf8") : null;
   const stub = (bodies) => {
     let i = 0;
     return async () => {
@@ -691,7 +691,7 @@ async function selftest() {
   }
 
   /* The board reader, driven on the committed POET board rather than described. */
-  const boardFixture = join(ROOT, "fixtures/gradable-poet-bigstonecity.json");
+  const boardFixture = join(ROOT, "test/fixtures/gradable-min/poet-bigstonecity-board.json");
   if (existsSync(boardFixture)) {
     const body = readFileSync(boardFixture, "utf8");
     const r = readingFor({ marketId: 331845223, displayName: "Big Stone City, SD", city: "Big Stone City",

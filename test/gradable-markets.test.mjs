@@ -23,8 +23,8 @@ import { readFileSync, readdirSync } from "node:fs";
 import { skeletonFor, slugOf } from "../scripts/gradable-markets.mjs";
 import { marketsFrom } from "../lib/adapters/gradable.mjs";
 
-const POET = readFileSync(new URL("../fixtures/gradable-poet-bootstrap.json", import.meta.url), "utf8");
-const ADM  = readFileSync(new URL("../fixtures/gradable-adm-bootstrap.json", import.meta.url), "utf8");
+const POET = readFileSync(new URL("../test/fixtures/gradable-min/poet-bootstrap.json", import.meta.url), "utf8");
+const ADM  = readFileSync(new URL("../test/fixtures/gradable-min/adm-bootstrap.json", import.meta.url), "utf8");
 
 const skels = (body, partner, slug) =>
   marketsFrom(body).filter((m) => !m.demo && m.publicSite)
@@ -457,7 +457,7 @@ test("THE COMMITTED ADM REPORT BUILDS 122 MANIFESTS THAT ALL LOAD", () => {
      2026-09-15. No stand-in, no fixture I wrote: the file in this repository.
      Every earlier version of this builder produced manifests lib/sources.mjs
      refused — 152 of 152 on the first, then 2 of 122 on the fifth. */
-  const path = new URL("../data/gradable/adm-boards.json", import.meta.url);
+  const path = new URL("../test/fixtures/gradable-min/adm-boards.json", import.meta.url);
   const report = JSON.parse(readFileSync(path, "utf8"));
   assert.equal(reportRefusal(report, "adm"), null);
   assert.equal(report.transport, "fetch");
@@ -482,7 +482,7 @@ test("THE COMMITTED ADM REPORT BUILDS 122 MANIFESTS THAT ALL LOAD", () => {
 });
 
 test("FOUR OF ADM'S SEVEN CANADIAN BOARDS GO ON, and the other three say why", () => {
-  const report = JSON.parse(readFileSync(new URL("../data/gradable/adm-boards.json", import.meta.url), "utf8"));
+  const report = JSON.parse(readFileSync(new URL("../test/fixtures/gradable-min/adm-boards.json", import.meta.url), "utf8"));
   const readings = readingsByMarket(report);
   const built = marketsFrom(ADM).filter((m) => !m.demo && m.publicSite)
     .map((m) => fillFromReading(skeletonFor(m, "adm", "adm", "t"), readings.get(String(m.marketId)), { enable: true }))
@@ -502,7 +502,7 @@ test("FOUR OF ADM'S SEVEN CANADIAN BOARDS GO ON, and the other three say why", (
 });
 
 test("and no ADM manifest anywhere declares a currency against its own country", () => {
-  const report = JSON.parse(readFileSync(new URL("../data/gradable/adm-boards.json", import.meta.url), "utf8"));
+  const report = JSON.parse(readFileSync(new URL("../test/fixtures/gradable-min/adm-boards.json", import.meta.url), "utf8"));
   const readings = readingsByMarket(report);
   const built = marketsFrom(ADM).filter((m) => !m.demo && m.publicSite)
     .map((m) => fillFromReading(skeletonFor(m, "adm", "adm", "t"), readings.get(String(m.marketId)), { enable: true }))
