@@ -26,6 +26,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { rosterContactLeft, ownPhoneCited, COPIED_FROM_ROSTER, operatorPublishes, digits10, isGroupKey, buildGroups, phoneKeys, stripContact }
   from "../lib/roster-phones.mjs";
+import { cleanLabels } from "../lib/clean-phones.mjs";
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
 const json = (p) => JSON.parse(readFileSync(join(ROOT, p), "utf8"));
@@ -138,11 +139,19 @@ test("the roster's three copies carry no phone, fax, contact or email", () => {
   assert.deepEqual(rosterContactLeft({ fax: "319-555-0101" }), ["fax"]);
 });
 
-test("the directory's grey roster pins carry no phone, and no row carries a group key", () => {
+test("the directory's grey roster pins carry no roster phone, and no row carries a group key", () => {
   const d = jsonOut("baked", "data/directory.json");
   const known = d.elevators.filter((e) => String(e.id).startsWith("known:"));
   assert.ok(known.length > 1000, `only ${known.length} roster pins: the grey pins are meant to stay`);
-  assert.equal(known.filter((e) => e.phone != null).length, 0, "a roster pin has a phone again");
+  /* A roster pin may carry a number only from a clean source that still
+     prints it under the label it names (test/clean-phones.test.mjs). */
+  const clean = cleanLabels(json("data/registries.json"), PUBLISHED, manifests().map(({ m }) => m));
+  assert.deepEqual(known.filter((e) => e.phone != null && !clean.get(digits10(e.phone))?.has(e.phoneSource)).map((e) => e.id), [],
+    "a roster pin has a phone no clean source prints");
+  const grey = d.elevators.filter((e) => e.status === "known" && e.phone != null);
+  assert.deepEqual(grey.filter((e) => !clean.get(digits10(e.phone))?.has(e.phoneSource)).map((e) => e.id), [],
+    "a grey pin has a phone no clean source prints");
+  assert.ok(d.counts.greyPhones.registry.filled > 100, `${d.counts.greyPhones.registry.filled} licence pins carry their roll's number`);
   assert.equal(d.elevators.filter((e) => isGroupKey(digits10(e.phone))).length, 0, "a group key was written as a phone");
   for (const e of d.elevators) for (const m of e.mergedFrom ?? [])
     assert.doesNotMatch(m.why ?? "", /\b0\d{9}\b/, `${e.id}: a group key in a fold's reason`);
@@ -447,6 +456,20 @@ test("the phone column guard puts each manifest's phone back, and only that", as
   ] };
   followDirectory(dir, P);
   assert.equal("phone" in dir.elevators[0], false, "a grey pin keeps no phone, even one a manifest carries");
+  /* A grey pin that names a clean source keeps that source's number, and only that. */
+  const roll = "Iowa grain licence list, read 2026-12-21";
+  const clean = new Map([["3195550120", new Set([roll])]]);
+  const grey = { elevators: [
+    { id: "known:R1", status: "known", phone: "319-555-0120", phoneSource: roll },
+    { id: "known:R2", status: "known", phone: "319-555-0110", phoneSource: roll },
+    { id: "known:R3", status: "known", phone: "319-555-0120", phoneSource: "Missouri grain licence list, read 2026-12-21" },
+    { id: "known:R4", status: "known", phone: "319-555-0120" },
+    { id: "reg:IA|x|y", status: "known", phone: "(319) 555-0120", phoneSource: roll },
+    { id: "a", status: "read", phone: "319-555-0120", phoneSource: roll },
+  ] };
+  followDirectory(grey, P, clean);
+  assert.deepEqual(grey.elevators.map((e) => e.phone ?? null), ["319-555-0120", null, null, null, "(319) 555-0120", null]);
+  assert.deepEqual(grey.elevators.map((e) => e.phoneSource ?? null), [roll, null, null, null, roll, null]);
   assert.equal(dir.elevators[1].phone, "319-555-0110");
   assert.equal("phone" in dir.elevators[2], false);
   assert.doesNotMatch(JSON.stringify(dir), /0111/);
