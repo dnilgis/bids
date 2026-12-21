@@ -24,7 +24,7 @@ import { execFileSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { rosterContactLeft, ownPhoneCited, COPIED_FROM_ROSTER, digits10, isGroupKey, buildGroups, phoneKeys, stripContact }
+import { rosterContactLeft, ownPhoneCited, COPIED_FROM_ROSTER, operatorPublishes, digits10, isGroupKey, buildGroups, phoneKeys, stripContact }
   from "../lib/roster-phones.mjs";
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
@@ -43,10 +43,15 @@ const rosterRowsLeaking = (rows) => rows.filter((r) => rosterContactLeft(r).leng
    roster number when it left; it may stay only where the note names the
    elevator's own page or a licence roll as its source, or a licence row in the
    same group publishes the very same number (the roll is public). A note that
-   says the phone was copied from the roster never keeps one. */
-function manifestPhoneProblem(m, groupOfId = groupOf, registry = places.registry || {}) {
+   says the phone was copied from the roster never keeps one, unless the
+   operator's own AgriCharts page for that host and location prints the very
+   same number (geocodes/agricharts-published.json), which is the operator
+   publishing it, not us copying the roster. */
+const PUBLISHED = json("geocodes/agricharts-published.json");
+function manifestPhoneProblem(m, groupOfId = groupOf, registry = places.registry || {}, published = PUBLISHED) {
   const d = digits10(m.phone);
   if (!d) return null;
+  if (operatorPublishes(m, published)) return null;
   if (COPIED_FROM_ROSTER.test(m.note ?? "") && !ownPhoneCited(m.note)) return "its note says the phone is the roster's";
   const g = groupOfId.get("src:" + m.id);
   if (!g) return null;
@@ -112,12 +117,17 @@ test("a manifest whose number was the roster's publishes no phone", () => {
   assert.equal(manifestPhoneProblem({ id: "t-b", phone: "(319) 555-0102", note: "" }, g, reg), null, "the licence roll's own number");
   assert.equal(manifestPhoneProblem({ id: "t-a", phone: "319-555-0101",
     note: "PLACE: Town, state, ZIP, phone and coordinate are the operator's own, as published for location 7." }, g, reg), null);
+  const pub = { hosts: { "t.example": { locations: { 7: { phone: "319-555-0103" } } } } };
+  const copied = { id: "t-c", url: "https://t.example/bids", locationId: 7, phone: "319-555-0103",
+    note: "Company, branch, town, state, ZIP and phone are copied verbatim from data/known-elevators.json." };
+  assert.equal(manifestPhoneProblem(copied, g, reg, pub), null, "the operator's own page prints the same number");
+  assert.match(manifestPhoneProblem({ ...copied, locationId: 8 }, g, reg, pub), /roster's/, "another location's number");
 });
 
 test("the poll's copies follow a withheld manifest", () => {
   const withheld = manifests().filter(({ file, m }) => file.startsWith("sources/") && m.phone == null && groupOf.has("src:" + m.id))
     .map(({ m }) => m.id);
-  assert.ok(withheld.length > 500, `${withheld.length} withheld manifests: the strip has not run`);
+  assert.ok(withheld.length > 400, `${withheld.length} withheld manifests: the strip has not run`);
   const index = new Map((json("data/index.json").sources || []).map((s) => [s.id, s]));
   const leaks = [];
   for (const id of withheld) {
@@ -245,4 +255,109 @@ test("the groups: one opaque key per number, a public number answers with it, no
   const row = { phone: N.k1, fax: N.k2, operator: "x" };
   assert.equal(stripContact(row), 2);
   assert.deepEqual(row, { operator: "x" });
+});
+
+/* ── every number, wherever it sits: keys, titles, notes ───────────────────
+ * The checks above read `phone` fields. A number can also ride in a ledger
+ * key (urlfinder keyed on it once) or a tooltip (the status page printed one
+ * per board). The roster itself is no longer in the repo to compare against,
+ * so this reads provenance instead: in the files the roster and the poll
+ * write, every phone-shaped number must be one a permitted source publishes:
+ * a manifest's own phone (own site, or a source with permission), a licence
+ * roll, or the operator's own AgriCharts page for that host. Anything else in
+ * those files, a key and a title attribute included, fails. Across every
+ * other tracked JSON file no key may hold a number, and across every tracked
+ * page no title attribute may hold one that is not permitted. Capture
+ * folders (fixtures/, debug/) are the pages as fetched and are not published
+ * by the site. */
+const NUMBER = /(?<![\d.])(?:\+?1[-. ]?)?\(?([2-9]\d{2})\)?[-. ]?([2-9]\d{2})[-. ]?(\d{4})(?![\d.])/g;
+const numbersIn = (s) => [...String(s).matchAll(NUMBER)].map((m) => m[1] + m[2] + m[3]);
+const CAPTURES = /^(fixtures|debug|test\/fixtures)\//;
+const tracked = () => execFileSync("git", ["ls-files", "-z"], { cwd: ROOT, encoding: "utf8" })
+  .split("\0").filter((f) => f && !CAPTURES.test(f) && existsSync(join(ROOT, f)));
+
+function permittedNumbers() {
+  const P = new Set();
+  const add = (p) => { const d = digits10(p); if (d && d.length === 10) P.add(d); };
+  const walk = (o) => {
+    if (Array.isArray(o)) o.forEach(walk);
+    else if (o && typeof o === "object") for (const [k, v] of Object.entries(o)) {
+      if (k === "phone" && typeof v === "string") add(v); else walk(v);
+    }
+  };
+  const manifestDirs = [["sources", readdirSync(join(ROOT, "sources"))], [".", readdirSync(ROOT)]];
+  for (const [dir, names] of manifestDirs) for (const n of names) {
+    if (!n.endsWith(".json")) continue;
+    let m; try { m = json(join(dir, n)); } catch { continue; }
+    if (m && !Array.isArray(m) && typeof m.phone === "string") add(m.phone);
+  }
+  walk(places.registry);
+  for (const p of ["data/registries.json", "geocodes/agricharts-published.json",
+    ...readdirSync(join(ROOT, "data")).filter((n) => /^registry-.*\.json$/.test(n)).map((n) => "data/" + n)])
+    if (existsSync(join(ROOT, p))) walk(json(p));
+  return P;
+}
+
+/* The files the roster and the poll write into. */
+const WRITTEN = [/^index\.html$/, /^data\/urlfinder\.json$/, /^data\/directory\.json$/, /^geocodes\/places\.json$/,
+  /^data\/known-elevators\.json$/, /^data\/index\.json$/, /^data\/merged\//, /^data\/roster\//, /^data\/gaps\/.*\.csv$/];
+
+/* Unpermitted numbers in one written file. urlfinder rows from a licence
+   roll carry that roll's number, which may have changed since. */
+function unpermitted(path, text, P) {
+  let body = text;
+  if (path === "data/urlfinder.json") {
+    const u = JSON.parse(text);
+    const rows = Object.entries(u.businesses || {}).map(([k, r]) =>
+      [k, String(r?.source || "").startsWith("registry-") ? { ...r, phone: null } : r]);
+    body = JSON.stringify(rows) + JSON.stringify({ ...u, businesses: undefined });
+  }
+  return numbersIn(body).filter((d) => !P.has(d)).length;
+}
+const keyNumbers = (o, P) => {
+  let n = 0;
+  const walk = (x) => {
+    if (Array.isArray(x)) x.forEach(walk);
+    else if (x && typeof x === "object") for (const [k, v] of Object.entries(x)) {
+      n += numbersIn(k).filter((d) => !P.has(d)).length; walk(v);
+    }
+  };
+  walk(o); return n;
+};
+const titleNumbers = (html, P) => [...html.matchAll(/\btitle\s*=\s*("[^"]*"|'[^']*')/gi)]
+  .reduce((n, m) => n + numbersIn(m[1]).filter((d) => !P.has(d)).length, 0);
+
+test("every number in a written file, a ledger key or a page title is a permitted one", () => {
+  const P = permittedNumbers();
+  assert.ok(P.size > 100, `the permitted numbers read back (${P.size})`);
+  const files = tracked();
+  const written = files.filter((f) => WRITTEN.some((re) => re.test(f)));
+  for (const must of ["index.html", "data/urlfinder.json", "data/directory.json", "geocodes/places.json", "data/index.json"])
+    assert.ok(written.includes(must), `${must} is scanned`);
+  const bad = [];
+  for (const f of written) { const n = unpermitted(f, readFileSync(join(ROOT, f), "utf8"), P); if (n) bad.push(`${f}: ${n}`); }
+  for (const f of files) {
+    if (f.endsWith(".json")) {
+      let o; try { o = json(f); } catch { continue; }
+      const n = keyNumbers(o, P); if (n) bad.push(`${f}: ${n} in keys`);
+    } else if (f.endsWith(".html")) {
+      const n = titleNumbers(readFileSync(join(ROOT, f), "utf8"), P); if (n) bad.push(`${f}: ${n} in titles`);
+    }
+  }
+  assert.deepEqual(bad, [], "numbers no permitted source publishes (counts only)");
+
+  /* Planted: a number in a urlfinder key, and in a status-page tooltip. */
+  const planted = "5555550142";
+  assert.ok(!P.has(planted));
+  const u = json("data/urlfinder.json");
+  u.businesses[`ia|nowhere|acme ${planted}`] = { source: "barchart", phone: null };
+  assert.equal(unpermitted("data/urlfinder.json", JSON.stringify(u), P), 1);
+  assert.equal(keyNumbers(u, P), 1);
+  const html = readFileSync(join(ROOT, "index.html"), "utf8")
+    .replace(/<\/body>/i, `<td class="ct" title="Acme, (555) 555-0142">c</td></body>`);
+  assert.equal(unpermitted("index.html", html, P), 1);
+  assert.equal(titleNumbers(html, P), 1);
+  /* A licence-roll row's own number is not a leak; its key still is. */
+  const r = { businesses: { [`mo|x|y ${planted}`]: { source: "registry-mo", phone: "555-555-0142" } } };
+  assert.equal(unpermitted("data/urlfinder.json", JSON.stringify(r), P), 1);
 });

@@ -20,7 +20,7 @@ import {
   addressParts, addressOnPage, isPlaceholderPhone, usablePhone,
 } from "../lib/urlfinder.mjs";
 import {
-  askBusiness, rootDisallowed, parseCsv, keyOf, decided, getText,
+  askBusiness, rootDisallowed, parseCsv, keyOf, rekeyLedger, decided, getText,
   PROBE_VERSION, foundList, worklist,
   NEVER_CRAWL, isDenied, hostOf, keep, record,
 } from "../scripts/urlfinder.mjs";
@@ -155,8 +155,28 @@ test("a quoted comma in a business name survives the CSV reader", () => {
 
 test("two businesses of the same name in different towns are different ledger rows", () => {
   const a = { name: "Farmers Cooperative", city: "Dorchester", state: "NE", phone: "402-555-0110" };
-  const b = { name: "Farmers Cooperative", city: "Hallam", state: "NE", phone: "402-787-2255" };
+  const b = { name: "Farmers Cooperative", city: "Hallam", state: "NE", phone: "402-555-0111" };
   assert.notEqual(keyOf(a), keyOf(b));
+});
+
+test("a ledger key holds no phone, and an old phone-keyed ledger is rekeyed without one", () => {
+  const a = { name: "Farmers Cooperative", city: "Dorchester", state: "NE", phone: "402-555-0110", source: "barchart", status: "exhausted" };
+  assert.doesNotMatch(keyOf(a), /555|0110/);
+  assert.equal(keyOf(a), keyOf({ ...a, phone: "402-555-0199" }), "the phone does not change the key");
+  const ledger = { businesses: {
+    [keyOf(a) + "|4025550110"]: { ...a },
+    [keyOf(a) + "|4025550199"]: { ...a, phone: "402-555-0199", status: "found", url: "https://example.com/" },
+    "IA|AMES|REGROW": { name: "Regrow", city: "Ames", state: "IA", phone: "515-555-0120", source: "registry-ia", status: "exhausted" },
+  } };
+  rekeyLedger(ledger);
+  const keys = Object.keys(ledger.businesses);
+  assert.equal(keys.length, 2, "the two phone keys of one business fold into one row");
+  assert.ok(keys.every((k) => !/\d{4}/.test(k)), "no key carries a number");
+  assert.equal(ledger.businesses[keyOf(a)].status, "found", "the fold keeps the decided row");
+  assert.equal(ledger.businesses[keyOf(a)].phone, null, "a roster row's phone is not kept");
+  assert.equal(ledger.businesses[keyOf({ name: "Regrow", city: "Ames", state: "IA" })].phone, "515-555-0120", "a licence roll's is");
+  const again = JSON.stringify(ledger); rekeyLedger(ledger);
+  assert.equal(JSON.stringify(ledger), again, "rekeying twice changes nothing");
 });
 
 test("a found website is decided forever; a write-off only until the probe improves", () => {
