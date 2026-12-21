@@ -462,7 +462,9 @@ test("the poll pass, barchart and tidy run the guard before they commit, and sto
   assert.ok(g > 0 && c > g, "the guard runs after every bake and before the commit");
   for (const bake of ["scripts/status.mjs", "scripts/build_directory.mjs", "scripts/merge_bids.mjs"])
     assert.ok(pass.indexOf(bake) < g, `${bake} runs before the guard`);
-  assert.match(pass.slice(g, c), /else[\s\S]*exit 1/, "a guard that fails stops the commit");
+  assert.match(pass.slice(pass.lastIndexOf("\n", g) + 1, c), /^timeout \d+s node scripts\/phone_column_guard\.mjs \|\| \{[^}]*exit 1\n\}/,
+    "a guard that fails stops the commit");
+  assert.doesNotMatch(pass.slice(pass.lastIndexOf("\n", g), g), /bake/, "the guard is not a bake a deadline can skip");
   for (const wf of ["barchart.yml", "tidy.yml"]) {
     const y = readFileSync(join(ROOT, ".github/workflows", wf), "utf8");
     const gi = y.indexOf("node scripts/phone_column_guard.mjs"), ci = y.indexOf("commit-and-push.sh");

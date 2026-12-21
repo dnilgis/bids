@@ -249,13 +249,15 @@ fi
 # is about to be committed its manifest's, or null, whatever failed above. If
 # it cannot check, the pass stops before the commit: a price an hour late is
 # better than a number that must not be there.
+# NOT A BAKE: it runs whatever time is left, because a skipped guard would be
+# a fail-open guard. It reads local files only and takes a second or two; a
+# minute's cap keeps a hang from eating the push.
 stage "phone column"
-if node scripts/phone_column_guard.mjs; then
-  git add data/ index.html
-else
+timeout 60s node scripts/phone_column_guard.mjs || {
   echo "::error title=phone column::the guard could not check the files; nothing is committed this pass"
   exit 1
-fi
+}
+git add data/ index.html
 
 stage "commit and push"
 bash "$(dirname "$0")/commit-and-push.sh" .commit-message || exit 3
