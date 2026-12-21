@@ -419,7 +419,8 @@ export async function main(argv = process.argv.slice(2)) {
       bodies += rec.tried.filter((t) => t.verdict !== "no-answer" && t.verdict !== "unreachable"
                                      && t.verdict !== "robots").length;
       rec.name = b.name; rec.city = b.city; rec.state = b.state;
-      rec.phone = b.phone; rec.address = b.address; rec.source = b.source;
+      /* A roster row's phone is not published (2026-12-21, lib/roster-phones.mjs). */
+      rec.phone = b.source === "barchart" ? null : b.phone; rec.address = b.address; rec.source = b.source;
       const kept = record(ledger, keyOf(b), rec);
       tally[rec.status] = (tally[rec.status] ?? 0) + 1;
       asked++;

@@ -97,7 +97,15 @@ for (const m of manifests) {
   if (!isManifest(m.j)) { m.skip = true; continue; }
   const d = digits10(m.j.phone);
   if (m.where === "sources" && d) sourcePhone.set(m.j.id, d);
-  m.withhold = Boolean(d && rosterDigits.has(d) && !ownPhoneCited(m.j.note));
+  /* A licence roll is public and is its own source: a manifest that names its
+     licence row (registryId) and carries that row's number keeps it. */
+  const rollNumber = [].concat(m.j.registryId ?? [],
+    [...String(m.j.note ?? "").matchAll(/registry\["([^"]+)"\]/g)].map((x) => x[1])).some((r) =>
+    digits10(places.registry?.[String(r).replace(/^reg:/, "")]?.phone) === d);
+  m.withhold = Boolean(d && rosterDigits.has(d) && !ownPhoneCited(m.j.note) && !rollNumber);
+  /* "N/A" is what the roster printed where it had no number, copied by the
+     generators that took the first roster hit. Not a phone either way. */
+  if (typeof m.j.phone === "string" && !/\d/.test(m.j.phone)) { m.withhold = true; bump("manifestPlaceholderPhonesCleared"); }
   m.keptOwn = Boolean(d && rosterDigits.has(d) && !m.withhold);
   if (m.withhold && m.where === "sources") leaving.add("src:" + m.j.id);
 }

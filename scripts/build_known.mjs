@@ -114,7 +114,8 @@ function main() {
     if (!norm(r.facility) || seen.has(k)) continue;
     seen.set(k, { facility: norm(r.facility), branch: norm(r.branch) || null,
                   city: norm(r.city) || null, state: norm(r.state).toUpperCase() || null,
-                  zip: norm(r.zip) || null, phone: norm(r.phone) || null,
+                  /* No phone: the roster's numbers are not published (2026-12-21). */
+                  zip: norm(r.zip) || null,
                   source: "barchart", lastSeen: now });
   }
 

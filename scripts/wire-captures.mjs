@@ -176,7 +176,8 @@ export function placeFor(loc, { known, operator, family, zipTowns }) {
       return { why: `Barchart lists ${d.branch} in ${d.city}, ${d.state} with ZIP ${d.zip}, which is ${z[1]}` };
     if (loc.state && loc.state !== d.state)
       return { why: `Barchart puts ${d.branch} in ${d.state} and the board publishes ${loc.state}` };
-    return { branch: d.branch, city: d.city, state: d.state, zip: d.zip ?? null, phone: d.phone ?? null,
+    /* The roster's phone is not published (2026-12-21, lib/roster-phones.mjs). */
+    return { branch: d.branch, city: d.city, state: d.state, zip: d.zip ?? null, phone: null,
              via: "barchart", knownRow: d,
              coord: plausible(loc) && loc.state === d.state && slug(loc.city) === slug(d.city)
                ? { lat: loc.lat, lon: loc.lon, precision: loc.street ? "street" : "town" } : null };

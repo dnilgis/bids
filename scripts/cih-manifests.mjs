@@ -103,7 +103,7 @@ export const DELIVERY = {
   /* 2026-12-11. Was pinned at Bartlett, IL, a Chicago suburb: the geocoder
      read the town out of the company name. Corrected in both places. */
   "russellgrain: BARTLETT GRAIN": { town: "Jacksonville", state: "IL", buyer: "Bartlett Grain Company", zip: "62650",
-    why: "Russell Grain's own board says so: the hours box in the same CIH widget response lists \"Bartlett\" with \"Jacksonville: M-F 7a-9p Sat 7a-9p Sun 10a-7p\" (fixtures/cih-russellgrain-2026-10-02.json). Bartlett Grain Company, LLC's own rows agree: the licence roll holds its Illinois warehouses at Jacksonville, Morgan County, and Sheffield, Bureau County (data/registries.json), and its Barchart directory row for the Jacksonville branch gives South Jacksonville, IL 62650, 217-243-0509 (data/known-elevators.json), the ZIP used here. Bartlett, IL is a Chicago suburb with no Bartlett Grain row; the old pin there came from reading the town out of the company name and is corrected 2026-12-11" },
+    why: "Russell Grain's own board says so: the hours box in the same CIH widget response lists \"Bartlett\" with \"Jacksonville: M-F 7a-9p Sat 7a-9p Sun 10a-7p\" (fixtures/cih-russellgrain-2026-10-02.json). Bartlett Grain Company, LLC's own rows agree: the licence roll holds its Illinois warehouses at Jacksonville, Morgan County, and Sheffield, Bureau County (data/registries.json), and its Barchart directory row for the Jacksonville branch gives South Jacksonville, IL 62650, (phone withheld) (data/known-elevators.json), the ZIP used here. Bartlett, IL is a Chicago suburb with no Bartlett Grain row; the old pin there came from reading the town out of the company name and is corrected 2026-12-11" },
 };
 
 const norm = (s) => String(s ?? "").toLowerCase().replace(/[^a-z0-9]+/g, "");
@@ -115,11 +115,11 @@ export function evidence(operator) {
   if (!operator) return [];
   const known = JSON.parse(rd("data/known-elevators.json")).elevators
     .filter((e) => (e.facility === operator || e.company === operator) && e.state)
-    .map((e) => ({ src: "known", branch: tidy(e.branch), city: tidy(e.city), state: e.state, zip: e.zip || null, phone: e.phone || null }));
+    .map((e) => ({ src: "known", branch: tidy(e.branch), city: tidy(e.city), state: e.state, zip: e.zip || null, phone: null }));
   const roster = JSON.parse(rd("data/roster/barchart-roster-2026-09-24.json")).facilities
     .filter((f) => f.operator === operator)
     .map((f) => ({ src: "roster", branch: tidy(f.branch), city: tidy(f.city), state: f.state, zip: f.zip || null,
-                   phone: f.phone || null, lat: f.lat ?? null, lon: f.lon ?? null, precision: f.coord_precision ?? null }));
+                   phone: null, lat: f.lat ?? null, lon: f.lon ?? null, precision: f.coord_precision ?? null }));
   return [...roster, ...known];
 }
 
