@@ -1,7 +1,7 @@
 /* PLATFORM_PACE and captureFetched, both added 2026-10-02 for Landus. */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { pacedIn, paceOf, PLATFORM_PACE, captureOf } from "../lib/sources.mjs";
+import { pacedIn, paceOf, PLATFORM_PACE, captureOf, transportOf } from "../lib/sources.mjs";
 import { captureFetched } from "../lib/cdp.mjs";
 
 const src = (id, platform = "landus") => ({ id, platform });
@@ -26,10 +26,11 @@ test("over a full rotation every location is asked once before any is asked twic
   assert.equal(new Set(asked).size, 12);
 });
 
-test("Landus is paced at five a pass and read with the in-page fetch", () => {
+test("Landus is paced at five a pass and read with a plain request (no in-page fetch since 2026-12-21)", () => {
   assert.deepEqual(PLATFORM_PACE.landus, { perPass: 5 });
   assert.equal(paceOf("dtn-cs"), null);
-  assert.equal(captureOf("landus"), "fetched");
+  assert.equal(captureOf("landus"), "response");
+  assert.equal(transportOf("landus"), "fetch");
 });
 
 test("captureFetched will not fetch across origins: their page makes same-origin requests only", async () => {

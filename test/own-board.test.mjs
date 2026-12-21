@@ -155,10 +155,12 @@ test("Landus without quotes, or with stale ones, is refused rather than proved b
 test("Landus's manifest for Adair publishes through the guards on tonight's quotes", () => {
   const m = build().manifests.find((x) => x.manifest.id === "landus-adair").manifest;
   assert.equal(m.identityAlternative, LANDUS_VERIFIED);
-  /* Read through their own page: a plain request gets 429. */
+  /* A plain request since 2026-12-21: a 429 is a no for that run, and no
+     browser page load is used to get past it. */
   assert.equal(m.enabled, true);
-  assert.equal(m.browserPage, "https://www.landus.ag/businesses/grain/grain-bids");
+  assert.equal(m.browserPage, undefined);
   assert.match(m.note, /429/);
+  assert.match(m.note, /a 429 is taken as a no for that run/);
   assert.deepEqual(validateSource(m), []);
   const b = buildFile(LANDUS_109, { now: new Date("2026-10-02T02:30:00Z"), sourceUrl: m.url, source: toConfig(m),
     extract: (h, u) => landus(h, u, { contracts: TONIGHT }) });

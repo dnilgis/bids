@@ -260,14 +260,13 @@ export function buildLandus() {
       identityAlternative: LANDUS_VERIFIED,
       bands: { corn: [2, 12], soybean: [6, 32], wheat: [3, 20] },
       cadence: "grain-day", provenance: "scraped",
-      /* READ THROUGH THEIR OWN PAGE, FIVE A PASS. The first live poll (run
-         36964162657) asked all 50 with a plain request and www.landus.ag
-         answered all 100 attempts HTTP 429, the first included: it refuses
-         non-browser clients. Their page loads in a real browser, but asks for
-         location 109 whatever its URL says, so lib/cdp.mjs captureFetched loads
-         the page and fetches this location from inside it (PLATFORM_CAPTURE).
+      /* A PLAIN REQUEST, FIVE A PASS. The first live poll (run 36964162657)
+         asked all 50 with a plain request and www.landus.ag answered all 100
+         attempts HTTP 429. From 2026-10-02 to 2026-12-21 the reader loaded
+         their page in a browser and fetched from inside it to get past that.
+         A 429 is the site saying no, so since 2026-12-21 it is a plain request
+         again and a 429 ends that run (lib/breaker.mjs refusal hold).
          PLATFORM_PACE limits a pass to five Landus locations. */
-      browserPage: LANDUS_PAGE,
       enabled: true,
       note: null,
       publicNote: "Their publicly posted cash board, read from the feed their own website reads. Cash and basis are their own commercial numbers. "
@@ -282,8 +281,9 @@ export function buildLandus() {
       + (coord ? coordText(coord, p) : `NO COORDINATE: ${coordWhy}. Read and published, kept off the distance map. `)
       + `IDENTITY: the board names its basis month and prints no futures price, so it publishes on identityAlternative "${LANDUS_VERIFIED}": `
       + `each row's cash - basis must land within 5c of the CBOT quote for the contract it names, from the shared quote pages. `
-      + `TRANSPORT: read by loading ${LANDUS_PAGE} in a browser and fetching this location's /api/cash-bids from inside the page, the request their own location picker makes; `
-      + `a plain server request is refused (HTTP 429 to all 100 attempts of the first poll, 2026-10-02). Five Landus locations are asked a pass, least recently asked first.`;
+      + `TRANSPORT: a plain request for this location's /api/cash-bids, the request their own page at ${LANDUS_PAGE} makes. `
+      + `Their server answered plain requests HTTP 429 (all 100 attempts of the first poll, 2026-10-02); a 429 is taken as a no for that run, `
+      + `and nothing is done to get past it. Five Landus locations are asked a pass, least recently asked first.`;
     manifests.push({ site: "landus", manifest: m, coordWhy });
   }
   return { manifests, skipped };
