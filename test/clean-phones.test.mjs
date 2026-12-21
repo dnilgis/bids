@@ -124,3 +124,33 @@ test("planted: who gets a number, under which label, and who stays blank", () =>
   const clean = cleanLabels(ROLL, PUBLISHED, MANIFESTS);
   assert.deepEqual([...clean.keys()].sort(), ["3195550101", "3195550102", "3195550103", "3195550105", "6205550106"]);
 });
+
+/* The guard, run for real on a scratch tree: a grey pin keeps its licence
+   number while the roll prints it, and loses it when the roll cannot be read
+   or a roster-only number is planted under the roll's label. */
+test("the guard keeps a grey pin's clean number, and drops it when its source cannot vouch for it", async () => {
+  const { mkdtempSync, mkdirSync, writeFileSync, rmSync } = await import("node:fs");
+  const { execFileSync } = await import("node:child_process");
+  const { tmpdir } = await import("node:os");
+  const t = mkdtempSync(join(tmpdir(), "clean-guard-"));
+  try {
+    const w = (p, s) => { mkdirSync(join(t, p, ".."), { recursive: true }); writeFileSync(join(t, p), typeof s === "string" ? s : JSON.stringify(s, null, 1) + "\n"); };
+    for (const f of ["scripts/phone_column_guard.mjs", "lib/phone-column.mjs", "lib/roster-phones.mjs", "lib/clean-phones.mjs",
+      "lib/orgkey.mjs", "lib/agricharts-published.mjs"]) w(f, readFileSync(join(ROOT, f), "utf8"));
+    w("sources/a.json", { id: "a", phone: null });
+    const label = "Iowa grain licence list, read 2026-12-21";
+    const dir = () => ({ elevators: [
+      { id: "reg:IA|acme|town", status: "known", phone: "319-555-0101", phoneSource: label },
+      { id: "known:K1", status: "known", phone: "319-555-0101", phoneSource: label },
+      { id: "known:K2", status: "known", phone: "319-555-0177", phoneSource: label },
+    ] });
+    const run = () => { execFileSync(process.execPath, [join(t, "scripts/phone_column_guard.mjs")], { cwd: t, stdio: "pipe" });
+      return JSON.parse(readFileSync(join(t, "data/directory.json"), "utf8")).elevators.map((e) => e.phoneSource ? e.phone : null); };
+    w("data/registries.json", ROLL);
+    w("data/directory.json", dir());
+    assert.deepEqual(run(), ["319-555-0101", "319-555-0101", null], "the roll's number stays; a planted roster-only number goes");
+    w("data/registries.json", "{ not json");
+    w("data/directory.json", dir());
+    assert.deepEqual(run(), [null, null, null], "an unreadable roll vouches for nothing");
+  } finally { rmSync(t, { recursive: true, force: true }); }
+});

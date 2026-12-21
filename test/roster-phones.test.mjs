@@ -512,7 +512,8 @@ test("a corrupt manifest or merged place never stops the prices, and no phone ge
   const t = mkdtempSync(join(tmpdir(), "phone-pass-"));
   try {
     const w = (p, s) => { mkdirSync(join(t, p, ".."), { recursive: true }); writeFileSync(join(t, p), typeof s === "string" ? s : JSON.stringify(s, null, 1) + "\n"); };
-    for (const f of ["scripts/phone_column_guard.mjs", "lib/phone-column.mjs", "lib/roster-phones.mjs"]) w(f, readFileSync(join(ROOT, f), "utf8"));
+    for (const f of ["scripts/phone_column_guard.mjs", "lib/phone-column.mjs", "lib/roster-phones.mjs", "lib/clean-phones.mjs",
+      "lib/orgkey.mjs", "lib/agricharts-published.mjs"]) w(f, readFileSync(join(ROOT, f), "utf8"));
     w("sources/a.json", { id: "a", phone: null });
     w("sources/b.json", { id: "b", phone: "319-555-0131" });
     w("sources/c.json", { id: "c", phone: "319-555-0130" });
