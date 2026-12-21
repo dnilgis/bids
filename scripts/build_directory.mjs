@@ -192,6 +192,8 @@ if (yardGone.size)
 const PHONE_KEYS = phoneKeys(loadGroups(join(ROOT, "geocodes", "roster-phone-groups.json")),
                              { sources: sourcesAll, registry: geoFile.registry || {} });
 const digits = (p) => PHONE_KEYS.digits(p);
+/* The phones as published, before the group keys replace them: lib/clean-phones.mjs asks whose number a widget row prints. */
+const PUBLISHED_PHONES = new Map(sourcesAll.map((s) => [s.id, s.phone]));
 for (const s of sourcesAll) { const k = PHONE_KEYS.keyOf("src:" + s.id); if (k) s.phone = k; }
 const townKey = (st, town) => (st || "").toUpperCase() + "|" +
   String(town || "").toLowerCase().replace(/[^a-z]/g, "");
@@ -537,8 +539,10 @@ for (const e of elevators) if (isGroupKey(e.phone) || String(e.id).startsWith("k
    operator's own bid page publishes for the same business in the same town.
    Each says where it came from in phoneSource; lib/phone-column.mjs keeps it
    only while that source still prints it. */
-const LICENCE = licenceNumbers(read(join(ROOT, "data", "registries.json"), {}));
-const PUBLISHED_OWN = publishedNumbers(read(join(ROOT, "geocodes", "agricharts-published.json"), {}), sourcesAll).rows;
+const REGISTRIES = read(join(ROOT, "data", "registries.json"), {});
+const LICENCE = licenceNumbers(REGISTRIES);
+const PUBLISHED_OWN = publishedNumbers(read(join(ROOT, "geocodes", "agricharts-published.json"), {}),
+  sourcesAll.map((s) => ({ ...s, phone: PUBLISHED_PHONES.get(s.id) })), REGISTRIES).rows;
 const knownOnMap = elevators.filter((e) => String(e.id).startsWith("known:"));
 const greyFill = rosterPinPhones({
   known: knownOnMap.map((e) => [e.id.slice(6), knownRaw[e.id.slice(6)] ?? {}]),

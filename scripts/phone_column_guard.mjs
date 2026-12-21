@@ -97,7 +97,11 @@ export function guard() {
      Missing or unreadable, they permit nothing: every grey number goes, and
      the prices still go out. */
   const opt = (p) => { try { return JSON.parse(readFileSync(p, "utf8")); } catch { return {}; } };
-  const clean = cleanLabels(opt(join(DATA, "registries.json")), opt(join(ROOT, "geocodes", "agricharts-published.json")), manifests);
+  /* Valid JSON of the wrong shape must not stop the rest of the guard: no
+     clean source, so every grey number comes off. */
+  let clean;
+  try { clean = cleanLabels(opt(join(DATA, "registries.json")), opt(join(ROOT, "geocodes", "agricharts-published.json")), manifests); }
+  catch { clean = new Map(); counts.cleanUnreadable = 1; }
   if (existsSync(dirp)) counts.directory = onFile(dirp, (o) => followDirectory(o, P, clean));
   const html = join(ROOT, "index.html");
   if (existsSync(html)) counts.statusPage = onFile(html, (t) => followStatusPage(t, P));
