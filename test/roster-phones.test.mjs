@@ -17,9 +17,9 @@
  *
  * Numbers in this file are 555 numbers, never real ones.
  */
-import { test } from "node:test";
+import { test, after } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync, readdirSync, existsSync, mkdtempSync, mkdirSync, writeFileSync, cpSync, rmSync } from "node:fs";
+import { readFileSync, readdirSync, existsSync, mkdtempSync, mkdirSync, writeFileSync, cpSync, rmSync, symlinkSync } from "node:fs";
 import { execFileSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -74,6 +74,57 @@ const manifests = () => {
   return out;
 };
 
+
+/* ── what the first poll pass will publish ─────────────────────────────────
+ * data/index.json, index.html, data/directory.json, the board files and
+ * data/merged/ are rewritten by every poll pass (scripts/one-pass.sh), so this
+ * branch leaves them exactly as main has them and the first pass after merge
+ * cleans them. These tests read what that pass produces, built here in a
+ * scratch tree over the committed sources, two ways:
+ *
+ *   baked   every writer ran: the guard (standing in for poll.mjs, which puts
+ *           each manifest's phone on its index row and board file), then
+ *           status.mjs, build_directory.mjs, merge_bids.mjs, then the guard
+ *   failed  every bake failed or ran out of time and left main's files; only
+ *           scripts/phone_column_guard.mjs ran, as the pass's last step does
+ *
+ * Inputs are linked, outputs copied, so nothing here writes to the checkout. */
+const isPollOutput = (f) =>
+  /^(index\.html|data\/(index|directory|merged-index|merged-all|coverage|rounding-residuals)\.json|data\/elevator-ids\.jsonl|data\/merged\/.*)$/.test(f)
+  || (/^data\/[^/]+\.json$/.test(f) && existsSync(join(ROOT, "sources", f.slice(5))));
+const trees = new Map();
+function pollTree(kind) {
+  if (trees.has(kind)) return trees.get(kind);
+  const t = mkdtempSync(join(tmpdir(), `poll-${kind}-`));
+  for (const name of readdirSync(ROOT)) {
+    if ([".git", "data", "scripts", "lib", "index.html", "node_modules"].includes(name)) continue;
+    symlinkSync(join(ROOT, name), join(t, name));
+  }
+  cpSync(join(ROOT, "scripts"), join(t, "scripts"), { recursive: true });
+  cpSync(join(ROOT, "lib"), join(t, "lib"), { recursive: true });
+  cpSync(join(ROOT, "index.html"), join(t, "index.html"));
+  mkdirSync(join(t, "data"));
+  for (const name of readdirSync(join(ROOT, "data"))) {
+    const from = join(ROOT, "data", name), to = join(t, "data", name);
+    if (name === "merged") { if (kind === "failed") cpSync(from, to, { recursive: true }); }
+    else if (isPollOutput("data/" + name)) cpSync(from, to);
+    else symlinkSync(from, to);
+  }
+  const node = (...a) => execFileSync(process.execPath, a, { cwd: t, stdio: ["ignore", "pipe", "pipe"], maxBuffer: 1 << 26 });
+  node("scripts/phone_column_guard.mjs");
+  if (kind === "baked") {
+    node("scripts/status.mjs");
+    node("scripts/build_directory.mjs");
+    node("scripts/merge_bids.mjs");
+    node("scripts/phone_column_guard.mjs");
+  }
+  trees.set(kind, t);
+  return t;
+}
+after(() => { for (const t of trees.values()) rmSync(t, { recursive: true, force: true }); });
+const readOut = (kind, f) => readFileSync(join(isPollOutput(f) ? pollTree(kind) : ROOT, f), "utf8");
+const jsonOut = (kind, f) => JSON.parse(readOut(kind, f));
+
 /* ── the guard, on the committed files ─────────────────────────────────── */
 
 test("the roster's three copies carry no phone, fax, contact or email", () => {
@@ -88,7 +139,7 @@ test("the roster's three copies carry no phone, fax, contact or email", () => {
 });
 
 test("the directory's grey roster pins carry no phone, and no row carries a group key", () => {
-  const d = json("data/directory.json");
+  const d = jsonOut("baked", "data/directory.json");
   const known = d.elevators.filter((e) => String(e.id).startsWith("known:"));
   assert.ok(known.length > 1000, `only ${known.length} roster pins: the grey pins are meant to stay`);
   assert.equal(known.filter((e) => e.phone != null).length, 0, "a roster pin has a phone again");
@@ -128,25 +179,28 @@ test("the poll's copies follow a withheld manifest", () => {
   const withheld = manifests().filter(({ file, m }) => file.startsWith("sources/") && m.phone == null && groupOf.has("src:" + m.id))
     .map(({ m }) => m.id);
   assert.ok(withheld.length > 400, `${withheld.length} withheld manifests: the strip has not run`);
-  const index = new Map((json("data/index.json").sources || []).map((s) => [s.id, s]));
+  for (const kind of ["baked", "failed"]) {
+  const T = pollTree(kind);
+  const index = new Map((jsonOut(kind, "data/index.json").sources || []).map((s) => [s.id, s]));
   const leaks = [];
   for (const id of withheld) {
     if (index.get(id)?.phone != null) leaks.push(`data/index.json ${id}`);
-    const p = join(ROOT, "data", id + ".json");
+    const p = join(T, "data", id + ".json");
     if (existsSync(p) && JSON.parse(readFileSync(p, "utf8"))?.source?.contact?.phone != null) leaks.push(`data/${id}.json`);
   }
-  assert.deepEqual(leaks, []);
+  assert.deepEqual(leaks, [], kind);
   /* A merged place's phone is one of its own sources' (scripts/merge_bids.mjs). */
   const phoneOf = new Map();
   for (const { file, m } of manifests()) if (file.startsWith("sources/") && digits10(m.phone)) phoneOf.set(m.id, digits10(m.phone));
   for (const [id, s] of index) if (digits10(s.phone)) phoneOf.set(id, digits10(s.phone));
   const stray = [];
-  for (const f of readdirSync(join(ROOT, "data/merged")).filter((f) => f.endsWith(".json"))) {
-    const j = JSON.parse(readFileSync(join(ROOT, "data/merged", f), "utf8"));
+  for (const f of readdirSync(join(T, "data/merged")).filter((f) => f.endsWith(".json"))) {
+    const j = JSON.parse(readFileSync(join(T, "data/merged", f), "utf8"));
     const d = digits10(j.phone);
     if (d && !(j.bids || []).some((b) => phoneOf.get(b.source) === d)) stray.push(f);
   }
-  assert.deepEqual(stray, [], "a merged place carries a phone none of its sources publishes");
+  assert.deepEqual(stray, [], `${kind}: a merged place carries a phone none of its sources publishes`);
+  }
 });
 
 test("urlfinder's ledger and the gap lists carry no roster phone", () => {
@@ -334,17 +388,25 @@ test("every number in a written file, a ledger key or a page title is a permitte
   const written = files.filter((f) => WRITTEN.some((re) => re.test(f)));
   for (const must of ["index.html", "data/urlfinder.json", "data/directory.json", "geocodes/places.json", "data/index.json"])
     assert.ok(written.includes(must), `${must} is scanned`);
-  const bad = [];
-  for (const f of written) { const n = unpermitted(f, readFileSync(join(ROOT, f), "utf8"), P); if (n) bad.push(`${f}: ${n}`); }
-  for (const f of files) {
-    if (f.endsWith(".json")) {
-      let o; try { o = json(f); } catch { continue; }
-      const n = keyNumbers(o, P); if (n) bad.push(`${f}: ${n} in keys`);
-    } else if (f.endsWith(".html")) {
-      const n = titleNumbers(readFileSync(join(ROOT, f), "utf8"), P); if (n) bad.push(`${f}: ${n} in titles`);
+  /* The poll's outputs are read as the first pass will write them, both when
+     every writer ran and when every bake failed; the rest as committed. The
+     merged shards are scanned whole, as the merge writes them. */
+  for (const kind of ["baked", "failed"]) {
+    const T = pollTree(kind);
+    const scan = [...new Set([...written.filter((f) => !f.startsWith("data/merged/")),
+      ...readdirSync(join(T, "data/merged")).map((n) => "data/merged/" + n)])];
+    const bad = [];
+    for (const f of scan) { const n = unpermitted(f, readOut(kind, f), P); if (n) bad.push(`${f}: ${n}`); }
+    for (const f of files) {
+      if (f.endsWith(".json")) {
+        let o; try { o = JSON.parse(readOut(kind, f)); } catch { continue; }
+        const n = keyNumbers(o, P); if (n) bad.push(`${f}: ${n} in keys`);
+      } else if (f.endsWith(".html")) {
+        const n = titleNumbers(readOut(kind, f), P); if (n) bad.push(`${f}: ${n} in titles`);
+      }
     }
+    assert.deepEqual(bad, [], `${kind}: numbers no permitted source publishes (counts only)`);
   }
-  assert.deepEqual(bad, [], "numbers no permitted source publishes (counts only)");
 
   /* Planted: a number in a urlfinder key, and in a status-page tooltip. */
   const planted = "5555550142";
@@ -353,11 +415,60 @@ test("every number in a written file, a ledger key or a page title is a permitte
   u.businesses[`ia|nowhere|acme ${planted}`] = { source: "barchart", phone: null };
   assert.equal(unpermitted("data/urlfinder.json", JSON.stringify(u), P), 1);
   assert.equal(keyNumbers(u, P), 1);
-  const html = readFileSync(join(ROOT, "index.html"), "utf8")
+  const html = readOut("baked", "index.html")
     .replace(/<\/body>/i, `<td class="ct" title="Acme, (555) 555-0142">c</td></body>`);
   assert.equal(unpermitted("index.html", html, P), 1);
   assert.equal(titleNumbers(html, P), 1);
   /* A licence-roll row's own number is not a leak; its key still is. */
   const r = { businesses: { [`mo|x|y ${planted}`]: { source: "registry-mo", phone: "555-555-0142" } } };
   assert.equal(unpermitted("data/urlfinder.json", JSON.stringify(r), P), 1);
+});
+
+/* ── the pass's last step, on planted files ─────────────────────────────── */
+test("the phone column guard puts each manifest's phone back, and only that", async () => {
+  const { manifestPhones, permittedDigits, followIndex, followBoard, followMerged, followDirectory, followStatusPage } =
+    await import("../lib/phone-column.mjs");
+  const byId = manifestPhones([{ id: "a", phone: "319-555-0110" }, { id: "b", phone: null }]);
+  const P = permittedDigits(byId);
+  const index = { sources: [{ id: "a", phone: "(319) 555-0110" }, { id: "b", phone: "319-555-0111" }, { id: "gone", phone: "319-555-0112" }, { id: "c", phone: null }] };
+  assert.equal(followIndex(index, byId), 2);
+  assert.deepEqual(index.sources.map((r) => r.phone), ["(319) 555-0110", null, null, null]);
+  const board = { source: { contact: { phone: "319-555-0111", email: null } } };
+  assert.equal(followBoard(board, byId.get("b")), 1);
+  assert.equal(board.source.contact.phone, null);
+  assert.equal(followBoard({ source: { contact: { phone: "319 555 0110" } } }, byId.get("a")), 0);
+  const place = { phone: "319-555-0111", bids: [{ source: "a" }, { source: "b" }] };
+  assert.equal(followMerged(place, byId), 1);
+  assert.equal(followMerged({ phone: "319-555-0110", bids: [{ source: "a" }] }, byId), 0);
+  const dir = { elevators: [
+    { id: "known:X|Y|Z|IA", phone: "319-555-0110" },
+    { id: "a", phone: "319-555-0110" },
+    { id: "b", phone: "319-555-0111", mergedFrom: [{ id: "known:Q", why: "dup-merge: phone 3195550111 (4 m)" }] },
+  ] };
+  followDirectory(dir, P);
+  assert.equal("phone" in dir.elevators[0], false, "a grey pin keeps no phone, even one a manifest carries");
+  assert.equal(dir.elevators[1].phone, "319-555-0110");
+  assert.equal("phone" in dir.elevators[2], false);
+  assert.doesNotMatch(JSON.stringify(dir), /0111/);
+  const [html, n] = followStatusPage(`<tr><td class="ct" title="319-555-0111">319-555-0111</td><td class="ct" title="319-555-0110">319-555-0110</td><td>call 319.555.0112</td></tr>`, P);
+  assert.equal(n, 2);
+  assert.doesNotMatch(html, /0111|0112/);
+  assert.match(html, /title="319-555-0110">319-555-0110</);
+});
+
+test("the poll pass, barchart and tidy run the guard before they commit, and stop if it cannot check", () => {
+  const pass = readFileSync(join(ROOT, "scripts/one-pass.sh"), "utf8");
+  const g = pass.indexOf("node scripts/phone_column_guard.mjs"), c = pass.indexOf('commit-and-push.sh" .commit-message');
+  assert.ok(g > 0 && c > g, "the guard runs after every bake and before the commit");
+  for (const bake of ["scripts/status.mjs", "scripts/build_directory.mjs", "scripts/merge_bids.mjs"])
+    assert.ok(pass.indexOf(bake) < g, `${bake} runs before the guard`);
+  assert.match(pass.slice(g, c), /else[\s\S]*exit 1/, "a guard that fails stops the commit");
+  for (const wf of ["barchart.yml", "tidy.yml"]) {
+    const y = readFileSync(join(ROOT, ".github/workflows", wf), "utf8");
+    const gi = y.indexOf("node scripts/phone_column_guard.mjs"), ci = y.indexOf("commit-and-push.sh");
+    assert.ok(gi > 0 && ci > gi, `${wf} runs the guard before it commits`);
+  }
+  /* poll.mjs: a row the pass did not reach takes its manifest's phone. */
+  const poll = readFileSync(join(ROOT, "scripts/poll.mjs"), "utf8");
+  assert.match(poll, /carried\.push\(\{ \.\.\.rest, phone: s\.phone \?\? null,/);
 });
