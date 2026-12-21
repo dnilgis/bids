@@ -103,7 +103,8 @@ const stateOf = (s, l, nowMs) => {
   /* The manifest's maxAgeH (Flash Grain: 2h) and the feed's own observedAt,
      so the map says "down" at the same moment the merge withdraws the price. */
   return MAP_STATUS[uiState({ health: h, checkedAt: l.checkedAt, observedAt: l.observedAt,
-                              maxAgeH: s.maxAgeH ?? l.maxAgeH }, nowMs)];
+                              maxAgeH: s.maxAgeH ?? l.maxAgeH, platform: s.platform ?? l.platform,
+                              pasted: l.pasted === true }, nowMs)];
 };
 const KNOWN_HEALTH = new Set(["live", "refused", "broken", "skipped"]);
 const unknownHealth = new Map();
