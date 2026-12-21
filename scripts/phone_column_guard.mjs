@@ -23,6 +23,7 @@ import { fileURLToPath } from "node:url";
 import { execFileSync } from "node:child_process";
 import { manifestPhones, permittedDigits, followIndex, followBoard, followMerged, followDirectory, followStatusPage }
   from "../lib/phone-column.mjs";
+import { cleanLabels } from "../lib/clean-phones.mjs";
 
 const argv = process.argv.slice(2);
 const flag = (name) => { const i = argv.indexOf(name); return i >= 0 ? argv[i + 1] : null; };
@@ -92,7 +93,16 @@ export function guard() {
   if (existsSync(mdir)) for (const f of readdirSync(mdir).filter((f) => f.endsWith(".json")))
     counts.merged += onFile(join(mdir, f), (o) => followMerged(o, byId));
   const dirp = join(DATA, "directory.json");
-  if (existsSync(dirp)) counts.directory = onFile(dirp, (o) => followDirectory(o, P));
+  /* The clean sources a grey pin's number may come from (lib/clean-phones.mjs).
+     Missing or unreadable, they permit nothing: every grey number goes, and
+     the prices still go out. */
+  const opt = (p) => { try { return JSON.parse(readFileSync(p, "utf8")); } catch { return {}; } };
+  /* Valid JSON of the wrong shape must not stop the rest of the guard: no
+     clean source, so every grey number comes off. */
+  let clean;
+  try { clean = cleanLabels(opt(join(DATA, "registries.json")), opt(join(ROOT, "geocodes", "agricharts-published.json")), manifests); }
+  catch { clean = new Map(); counts.cleanUnreadable = 1; }
+  if (existsSync(dirp)) counts.directory = onFile(dirp, (o) => followDirectory(o, P, clean));
   const html = join(ROOT, "index.html");
   if (existsSync(html)) counts.statusPage = onFile(html, (t) => followStatusPage(t, P));
 
