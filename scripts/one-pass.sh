@@ -241,6 +241,22 @@ fi
 # everything and then could not push, because reading 1,094 boards again cannot
 # fix a refusal in this repository. Before this line said which was which, every
 # rebase conflict cost three full re-reads and a 33-minute red run.
+# THE PHONE COLUMN FAILS CLOSED, 2026-12-21.
+# Every bake above is fail-open: a writer that fails leaves the file it wrote
+# last, and a board not read this pass keeps its last file. A kept file can
+# carry a number its manifest no longer does (lib/roster-phones.mjs: no
+# Barchart roster number is published). This step makes every phone in what
+# is about to be committed its manifest's, or null, whatever failed above. If
+# it cannot check, the pass stops before the commit: a price an hour late is
+# better than a number that must not be there.
+stage "phone column"
+if node scripts/phone_column_guard.mjs; then
+  git add data/ index.html
+else
+  echo "::error title=phone column::the guard could not check the files; nothing is committed this pass"
+  exit 1
+fi
+
 stage "commit and push"
 bash "$(dirname "$0")/commit-and-push.sh" .commit-message || exit 3
 
