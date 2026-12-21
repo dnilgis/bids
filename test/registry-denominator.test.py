@@ -429,6 +429,10 @@ def measured():
     requests at state agriculture departments to test a regex."""
     tmp = pathlib.Path(tempfile.mkdtemp(prefix="survey-guard-"))
     (tmp / "scripts").mkdir()
+    # The survey imports its scrubber from the module beside it (2026-12-21:
+    # a kept page drops people's email addresses), so the sibling comes too.
+    (tmp / "scripts" / "redact_secrets.py").write_text(
+        (ROOT / "scripts" / "redact_secrets.py").read_text())
     (tmp / "data").mkdir()
     local = ('CANDIDATES = [\n'
              '    ("ZZ", "open page", "http://127.0.0.1:%d/open", "probe, never opened"),\n'

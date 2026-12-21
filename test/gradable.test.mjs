@@ -9,8 +9,8 @@
  * addresses in its announcement text blanked (see redactContacts in
  * scripts/gradable_bootstrap.mjs); nothing here reads them.
  *
- * 2026-12-21: READS OF gradable.com STOPPED (owner, after Gradable's Dec 18
- * letter) and those captures left the repository. The tests now read reduced
+ * 2026-12-21: READS OF gradable.com STOPPED and those captures left the
+ * repository. The tests now read reduced
  * copies in test/fixtures/gradable-min/: the same markets, ids, codes,
  * addresses, coordinates and rounding settings the code reads, and nothing
  * else. Every contact, phone, email, announcement and office-hours field is
