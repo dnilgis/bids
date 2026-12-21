@@ -711,7 +711,10 @@ test("poll.mjs end to end: one source, fake operator page plus fake widget, a va
     /* ASYNC ON PURPOSE: the fake server lives in this process, and a synchronous
        spawn would stop it answering the poller. */
     const p = await new Promise((res) => {
-      const c = spawn(process.execPath, ["scripts/poll.mjs"], { cwd: T, env: { ...process.env, BIDS_BROWSER: browser } });
+      /* READ_ALL: StoneHedge is on the four-read schedule (lib/schedule.mjs), and
+         this is about the read, not the clock: without it the pass only reads
+         inside a slot's window, and the test passes or fails by the hour. */
+      const c = spawn(process.execPath, ["scripts/poll.mjs"], { cwd: T, env: { ...process.env, BIDS_BROWSER: browser, READ_ALL: "1" } });
       let stdout = "", stderr = "";
       c.stdout.on("data", (d) => { stdout += d; }); c.stderr.on("data", (d) => { stderr += d; });
       const t = setTimeout(() => c.kill("SIGKILL"), 110000);
