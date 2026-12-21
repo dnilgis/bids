@@ -721,9 +721,26 @@ ${faultBand}
 `;
 }
 
+/* NO ROSTER PHONE ON THE BOARD (2026-12-21, lib/roster-phones.mjs). The index
+   is the poller's copy and can lag its manifest by a pass, so a phone is shown
+   only when the source's own manifest carries that same number now: a number
+   withheld from the manifest is never printed from a stale copy. */
+export function manifestPhonesOnly(index, root) {
+  const d = (p) => String(p ?? "").replace(/\D/g, "").slice(-10);
+  let hidden = 0;
+  for (const s of index.sources ?? []) {
+    if (s.phone == null || s.phone === "") continue;
+    let m = null;
+    try { m = JSON.parse(readFileSync(join(root, "sources", `${s.id}.json`), "utf8")); } catch { /* no manifest */ }
+    if (!m || !d(m.phone) || d(m.phone) !== d(s.phone)) { s.phone = null; hidden++; }
+  }
+  return hidden;
+}
+
 if (import.meta.url === `file://${process.argv[1]}`) {
   if (!existsSync(INDEX)) { console.error(`FAILED: ${INDEX} not found. Run poll.mjs first.`); process.exit(1); }
   const index = JSON.parse(readFileSync(INDEX, "utf8"));
+  manifestPhonesOnly(index, ROOT);
   /* The schedule comes from the workflow, so the board cannot claim a cadence
      the repository is not asking for. A missing file is not fatal: the page
      then says how long ago it was read and nothing about what is next. */

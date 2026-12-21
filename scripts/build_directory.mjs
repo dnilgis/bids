@@ -217,8 +217,8 @@ const ourTowns = new Set(active.map((s) => townKey(s.state, s.location)));
 /* A MAP, NOT A SET, AND THE VALUE IS THE PHONES.
    The key merges on state, town and operator, and an operator can hold two
    things in one town: The Andersons' head office at 1947 Briarfield Blvd,
-   Maumee, Ohio (419-482-5009) and The Andersons' elevator in Maumee
-   (419-893-5050). Same state, same town, same name — and two different phone
+   Maumee, Ohio and The Andersons' elevator in Maumee,
+   each on its own number. Same state, same town, same name — and two different phone
    numbers, which is this project's strongest evidence that two rows are two
    things. Sixteen rows on the 2026-09-09 data say that, and the first version
    of this merge dropped every one of them.
