@@ -45,6 +45,7 @@ import { decideMerges, loadAliases, fillEmpty } from "../lib/dup-merge.mjs";
 import { loadCounties, fipsFor } from "../lib/county.mjs";
 import { directoryPoint, manifestCoordWhy } from "../lib/directory-point.mjs";
 import { loadGroups, phoneKeys, isGroupKey } from "../lib/roster-phones.mjs";
+import { licenceNumbers, publishedNumbers, rollPhone, rosterPinPhones } from "../lib/clean-phones.mjs";
 import { readFileSync, writeFileSync, readdirSync, existsSync } from "node:fs";
 import { join, dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -530,6 +531,33 @@ const foldedInto = new Map();            // suspect key -> { board, state, opera
 /* A group key is never a phone: off every row (a roster row's own, or one a
    fold handed to its board) before anything is written. */
 for (const e of elevators) if (isGroupKey(e.phone) || String(e.id).startsWith("known:")) delete e.phone;
+/* ── A GREY PIN'S NUMBER, FROM A CLEAN SOURCE ONLY (2026-12-21, lib/clean-phones.mjs) ──
+   After every fold and drop above, so no pin moves: a licence row's pin takes
+   its own roll's number, a roster pin takes the number a licence roll or the
+   operator's own bid page publishes for the same business in the same town.
+   Each says where it came from in phoneSource; lib/phone-column.mjs keeps it
+   only while that source still prints it. */
+const LICENCE = licenceNumbers(read(join(ROOT, "data", "registries.json"), {}));
+const PUBLISHED_OWN = publishedNumbers(read(join(ROOT, "geocodes", "agricharts-published.json"), {}), sourcesAll).rows;
+const knownOnMap = elevators.filter((e) => String(e.id).startsWith("known:"));
+const greyFill = rosterPinPhones({
+  known: knownOnMap.map((e) => [e.id.slice(6), knownRaw[e.id.slice(6)] ?? {}]),
+  registry: Object.entries(regRaw), licence: LICENCE, published: PUBLISHED_OWN,
+  keyOf: (kid) => PHONE_KEYS.keyOf("known:" + kid), phoneKey: digits,
+});
+const greyPhones = { known: greyFill.counts, registry: { pins: 0, filled: 0, notClean: 0 } };
+for (const e of knownOnMap) {
+  const f = greyFill.fill.get(e.id.slice(6));
+  if (f) { e.phone = f.phone; e.phoneSource = f.phoneSource; }
+}
+for (const e of elevators) {
+  if (!String(e.id).startsWith("reg:")) continue;
+  delete e.phone; delete e.phoneSource;
+  greyPhones.registry.pins++;
+  const p = rollPhone(regRaw[e.id.slice(4)], LICENCE);
+  if (p.phone) { e.phone = p.phone; e.phoneSource = p.phoneSource; greyPhones.registry.filled++; }
+  else if (p.why === "notClean") greyPhones.registry.notClean++;
+}
 const knownLeft = known.filter((e) => !foldedInto.has(e.id)).length;
 const registryLeft = registry.filter((e) => !foldedInto.has(e.id)).length;
 
@@ -629,6 +657,8 @@ const counts = {
      read, and the ones kept because their phone says otherwise. */
   knownMergedByName,
   knownKeptOnADifferentPhone,
+  /* Grey pins given a number from a clean source (lib/clean-phones.mjs). */
+  greyPhones,
   operators: new Set(elevators.map((e) => e.operator)).size,
   /* elevId: every row has one. kept = key already in the ledger. */
   elevIds: idsOut.counts,
@@ -667,6 +697,10 @@ console.log("  known-only: %d (%d in a town we already read — flagged, not hid
 console.log("  dup-merge:  %d of %d flagged rows folded into their board (%s); %d ambiguous; %d still flagged",
   counts.dupMerge.merged, counts.dupMerge.suspects, JSON.stringify(counts.dupMerge.byRule),
   counts.dupMerge.ambiguous, counts.dupMerge.stillFlagged);
+console.log("  grey phones: %d licence pins from their own roll; %d roster pins (%d licence, %d own page), " +
+  "%d ambiguous, %d vetoed by a different number, %d with no clean source",
+  greyPhones.registry.filled, greyPhones.known.filled, greyPhones.known.licence, greyPhones.known.ownPage,
+  greyPhones.known.ambiguous, greyPhones.known.vetoed, greyPhones.known.none);
 console.log("  barchart:   %d dropped as the same operator in the same town as a board we read, " +
   "%d kept because their phone differs", counts.knownMergedByName, counts.knownKeptOnADifferentPhone);
 console.log("  registries: %d added, %d dropped as the same elevator by phone, " +

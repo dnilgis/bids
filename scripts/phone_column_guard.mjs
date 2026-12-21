@@ -15,6 +15,7 @@ import { join, resolve, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { manifestPhones, permittedDigits, followIndex, followBoard, followMerged, followDirectory, followStatusPage }
   from "../lib/phone-column.mjs";
+import { cleanLabels } from "../lib/clean-phones.mjs";
 
 const argv = process.argv.slice(2);
 const at = argv.indexOf("--root");
@@ -61,7 +62,11 @@ export function guard() {
   const dirp = join(DATA, "directory.json");
   if (existsSync(dirp)) {
     const text = readFileSync(dirp, "utf8"); const o = JSON.parse(text);
-    counts.directory = followDirectory(o, P);
+    /* The clean sources a grey pin's number may come from. Missing, they
+       permit nothing (every grey number goes); unreadable, the guard fails. */
+    const opt = (p) => (existsSync(p) ? readJson(p) : {});
+    const clean = cleanLabels(opt(join(DATA, "registries.json")), opt(join(ROOT, "geocodes", "agricharts-published.json")), manifests);
+    counts.directory = followDirectory(o, P, clean);
     if (counts.directory) write(dirp, o, text);
   }
   const html = join(ROOT, "index.html");
