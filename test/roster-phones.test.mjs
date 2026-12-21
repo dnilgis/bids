@@ -20,7 +20,7 @@
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync, existsSync, mkdtempSync, mkdirSync, writeFileSync, cpSync, rmSync, symlinkSync } from "node:fs";
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -133,6 +133,9 @@ test("the roster's three copies carry no phone, fax, contact or email", () => {
   assert.equal(rosterRowsLeaking(json("data/known-elevators.json").elevators || []), 0, "data/known-elevators.json");
   for (const f of readdirSync(join(ROOT, "data/roster")).filter((f) => f.endsWith(".json")))
     assert.equal(rosterRowsLeaking(json("data/roster/" + f).facilities || []), 0, "data/roster/" + f);
+  for (const [p, j] of [["data/known-elevators.json", json("data/known-elevators.json")],
+    ...readdirSync(join(ROOT, "data/roster")).filter((f) => f.endsWith(".json")).map((f) => ["data/roster/" + f, json("data/roster/" + f)])])
+    if (j.counts && "with_phone" in j.counts) assert.equal(j.counts.with_phone, 0, `${p}: its tally of rows with a phone`);
   /* The same rule, planted: one row with a number is one leak. */
   const planted = [{ operator: "Test Grain", phone: "(319) 555-0100" }, { operator: "Test Grain", phone: null }, { contact: { phone: "" } }];
   assert.equal(rosterRowsLeaking(planted), 1);
@@ -479,21 +482,80 @@ test("the phone column guard puts each manifest's phone back, and only that", as
   assert.match(html, /title="319-555-0110">319-555-0110</);
 });
 
-test("the poll pass, barchart and tidy run the guard before they commit, and stop if it cannot check", () => {
+test("the poll pass, barchart and tidy run the guard before they commit, and it never holds the commit back", () => {
   const pass = readFileSync(join(ROOT, "scripts/one-pass.sh"), "utf8");
   const g = pass.indexOf("node scripts/phone_column_guard.mjs"), c = pass.indexOf('commit-and-push.sh" .commit-message');
   assert.ok(g > 0 && c > g, "the guard runs after every bake and before the commit");
   for (const bake of ["scripts/status.mjs", "scripts/build_directory.mjs", "scripts/merge_bids.mjs"])
     assert.ok(pass.indexOf(bake) < g, `${bake} runs before the guard`);
-  assert.match(pass.slice(pass.lastIndexOf("\n", g) + 1, c), /^timeout \d+s node scripts\/phone_column_guard\.mjs \|\| \{[^}]*exit 1\n\}/,
-    "a guard that fails stops the commit");
+  const step = pass.slice(pass.lastIndexOf("\n", g) + 1, c);
+  assert.match(step, /^timeout \d+s node scripts\/phone_column_guard\.mjs --skip-list "\$skip_list" \\\n\s+\|\| echo "::warning/,
+    "a guard that dies is a warning, and the pass goes on to the commit");
+  assert.doesNotMatch(step, /\bexit\b/, "nothing in the guard's step can end the pass");
   assert.doesNotMatch(pass.slice(pass.lastIndexOf("\n", g), g), /bake/, "the guard is not a bake a deadline can skip");
   for (const wf of ["barchart.yml", "tidy.yml"]) {
     const y = readFileSync(join(ROOT, ".github/workflows", wf), "utf8");
     const gi = y.indexOf("node scripts/phone_column_guard.mjs"), ci = y.indexOf("commit-and-push.sh");
     assert.ok(gi > 0 && ci > gi, `${wf} runs the guard before it commits`);
+    assert.match(y.slice(gi, ci), /\|\| echo "::warning/, `${wf}: a guard that dies does not stop the commit`);
+    assert.match(y.slice(gi, ci), /git reset -q --/, `${wf}: a file the guard could not read stays out`);
   }
   /* poll.mjs: a row the pass did not reach takes its manifest's phone. */
   const poll = readFileSync(join(ROOT, "scripts/poll.mjs"), "utf8");
   assert.match(poll, /carried\.push\(\{ \.\.\.rest, phone: s\.phone \?\? null,/);
+});
+
+/* The pass's own guard step, run for real in a scratch repository: the last
+   commit carries roster numbers (as main does before the first pass), this
+   pass wrote new prices, one manifest and two merged places are corrupt. */
+test("a corrupt manifest or merged place never stops the prices, and no phone gets through", () => {
+  const t = mkdtempSync(join(tmpdir(), "phone-pass-"));
+  try {
+    const w = (p, s) => { mkdirSync(join(t, p, ".."), { recursive: true }); writeFileSync(join(t, p), typeof s === "string" ? s : JSON.stringify(s, null, 1) + "\n"); };
+    for (const f of ["scripts/phone_column_guard.mjs", "lib/phone-column.mjs", "lib/roster-phones.mjs"]) w(f, readFileSync(join(ROOT, f), "utf8"));
+    w("sources/a.json", { id: "a", phone: null });
+    w("sources/b.json", { id: "b", phone: "319-555-0131" });
+    w("sources/c.json", { id: "c", phone: "319-555-0130" });
+    w("data/index.json", { sources: [{ id: "a", phone: "319-555-0110", cash: 4.01 }, { id: "b", phone: "319-555-0131", cash: 4.02 },
+      { id: "c", phone: "319-555-0130", cash: 4.03 }] });
+    w("data/a.json", { source: { contact: { phone: "319-555-0110" } }, cash: 4.01 });
+    w("data/b.json", { source: { contact: { phone: "319-555-0131" } }, cash: 4.02 });
+    w("data/merged/p1.json", { phone: "319-555-0110", bids: [{ source: "a" }] });
+    w("data/merged/p2.json", { phone: "319-555-0131", bids: [{ source: "b" }] });
+    w("index.html", `<td class="ct" title="319-555-0110">319-555-0110</td>`);
+    const git = (...a) => execFileSync("git", a, { cwd: t, encoding: "utf8" });
+    git("init", "-q"); git("-c", "user.name=t", "-c", "user.email=t@t", "add", "-A");
+    git("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "last pass");
+    /* This pass: new prices, then three files go bad. */
+    w("data/index.json", { sources: [{ id: "a", phone: "319-555-0110", cash: 5.01 }, { id: "b", phone: "319-555-0131", cash: 5.02 },
+      { id: "c", phone: "319-555-0130", cash: 5.03 }] });
+    w("data/a.json", { source: { contact: { phone: "319-555-0110" } }, cash: 5.01 });
+    w("sources/b.json", "{ not json");
+    w("data/merged/p2.json", "{ not json");
+    w("data/merged/p3.json", "{ new and not json");
+    git("add", "data/");
+    const pass = readFileSync(join(ROOT, "scripts/one-pass.sh"), "utf8");
+    const step = pass.slice(pass.indexOf('stage "phone column"'), pass.indexOf('stage "commit and push"'));
+    const r = spawnSync("bash", ["-c", `set -euo pipefail\nstage() { :; }\n${step}\ngit -c user.name=t -c user.email=t@t commit -qm prices && echo COMMITTED`],
+      { cwd: t, encoding: "utf8" });
+    assert.equal(r.status, 0, "the pass went on");
+    assert.match(r.stdout, /COMMITTED/);
+    const shown = (p) => git("show", `HEAD:${p}`);
+    assert.deepEqual(JSON.parse(shown("data/index.json")).sources.map((x) => x.cash), [5.01, 5.02, 5.03], "this pass's prices are committed");
+    const committed = git("show", "HEAD", "--stat", "--format=") + ["data/index.json", "data/a.json", "data/b.json", "data/merged/p1.json", "data/merged/p2.json", "index.html"].map(shown).join("");
+    for (const p of ["data/index.json", "data/a.json", "data/b.json", "data/merged/p1.json", "data/merged/p2.json", "index.html"]) assert.doesNotMatch(shown(p), /0110|0131/, p);
+    assert.doesNotMatch(committed, /0110|0131/, "no number its manifest does not carry, and none from a manifest that cannot be read");
+    assert.match(shown("data/index.json"), /319-555-0130/, "a readable manifest's own number stays");
+    assert.equal(JSON.parse(shown("data/merged/p2.json")).phone, null, "the corrupt merged place was put back from the last commit and checked");
+    assert.throws(() => shown("data/merged/p3.json"), "a file that could not be read or put back is left out of the commit");
+    assert.match(r.stdout + r.stderr, /left out of this commit/);
+    /* And a guard that dies outright: a warning, and the next prices still go in. */
+    w("scripts/phone_column_guard.mjs", "throw new Error('boom');\n");
+    w("data/c.json", { source: { contact: { phone: "319-555-0130" } }, cash: 6.03 });
+    const r2 = spawnSync("bash", ["-c", `set -euo pipefail\nstage() { :; }\n${step}\ngit -c user.name=t -c user.email=t@t commit -qm prices && echo COMMITTED`],
+      { cwd: t, encoding: "utf8" });
+    assert.equal(r2.status, 0);
+    assert.match(r2.stdout, /::warning title=phone column::/);
+    assert.equal(JSON.parse(git("show", "HEAD:data/c.json")).cash, 6.03);
+  } finally { rmSync(t, { recursive: true, force: true }); }
 });

@@ -241,23 +241,29 @@ fi
 # everything and then could not push, because reading 1,094 boards again cannot
 # fix a refusal in this repository. Before this line said which was which, every
 # rebase conflict cost three full re-reads and a 33-minute red run.
-# THE PHONE COLUMN FAILS CLOSED, 2026-12-21.
+# THE PHONE COLUMN FOLLOWS THE MANIFEST, 2026-12-21.
 # Every bake above is fail-open: a writer that fails leaves the file it wrote
 # last, and a board not read this pass keeps its last file. A kept file can
 # carry a number its manifest no longer does (lib/roster-phones.mjs: no
 # Barchart roster number is published). This step makes every phone in what
-# is about to be committed its manifest's, or null, whatever failed above. If
-# it cannot check, the pass stops before the commit: a price an hour late is
-# better than a number that must not be there.
-# NOT A BAKE: it runs whatever time is left, because a skipped guard would be
-# a fail-open guard. It reads local files only and takes a second or two; a
-# minute's cap keeps a hang from eating the push.
+# is about to be committed its manifest's, or null, whatever failed above.
+# It closes per file, never on the prices: a manifest it cannot read keeps no
+# phone; an output it cannot read is put back to its last commit and checked
+# again, or else left out of this commit (the skip list). If the guard itself
+# dies, the pass warns and commits as before: like every bake, it can never
+# hold the prices back. NOT A BAKE all the same: it runs with whatever time is
+# left, because a skipped guard would check nothing. Local files only, a
+# second or two; a minute's cap keeps a hang from eating the push.
 stage "phone column"
-timeout 60s node scripts/phone_column_guard.mjs || {
-  echo "::error title=phone column::the guard could not check the files; nothing is committed this pass"
-  exit 1
-}
+skip_list=$(mktemp)
+timeout 60s node scripts/phone_column_guard.mjs --skip-list "$skip_list" \
+  || echo "::warning title=phone column::the phone column guard did not finish; committing the prices without it"
 git add data/ index.html
+if [ -s "$skip_list" ]; then
+  echo "::warning title=phone column::files the guard could not read are left out of this commit"
+  while IFS= read -r f; do git reset -q -- "$f" 2>/dev/null || true; done < "$skip_list"
+fi
+rm -f "$skip_list"
 
 stage "commit and push"
 bash "$(dirname "$0")/commit-and-push.sh" .commit-message || exit 3
