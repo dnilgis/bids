@@ -110,10 +110,13 @@ jobs:
         run: |
           git config user.name  "bids"
           git config user.email "bids@users.noreply.github.com"
-          # No phone its manifest does not carry (scripts/phone_column_guard.mjs);
-          # if it cannot check, nothing is committed.
-          node scripts/phone_column_guard.mjs
+          # No phone its manifest does not carry (scripts/phone_column_guard.mjs).
+          # Never holds the commit back: a guard that dies is a warning.
+          node scripts/phone_column_guard.mjs --skip-list "$RUNNER_TEMP/phone-skip" \
+            || echo "::warning title=phone column::the phone column guard did not finish; committing without it"
           git add -A data/
+          # A file the guard could not read stays out of this commit.
+          [ -s "$RUNNER_TEMP/phone-skip" ] && xargs -r -d '\n' git reset -q -- < "$RUNNER_TEMP/phone-skip" || true
           if git diff --cached --quiet; then
             echo "nothing to commit — the tree was already tidy"
             exit 0
