@@ -806,7 +806,10 @@ function readScraped(index, places, tally, nowMs, withdrawn = [], files = source
        paste and held for PASTED_WITHDRAW_H (lib/freshness.mjs), not 14 h. */
     const pasted = s.pasted === true;
     const fv = feedVerdict(s.status, agingStamp(j.checkedAt ?? j.pricedAt, s.observedAt), nowMs,
-                           withdrawHFor(files.get(id) ?? s), { pasted });
+                           withdrawHFor(files.get(id) ?? s),
+                           /* A source on a four-read platform is held to the scheduled line
+                              (lib/schedule.mjs, lib/freshness.mjs scheduledPublishes). */
+                           { pasted, platform: (files.get(id) ?? s).platform ?? s.platform ?? null });
     if (!fv.publish) {
       tally.drop(`${s.status}: ${fv.why ?? "withdrawn"}`, id);
       /* A WITHDRAWAL IS THE LOUDEST THING THIS SCRIPT DOES, AND IT USED TO BE
