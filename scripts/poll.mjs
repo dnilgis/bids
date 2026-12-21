@@ -44,6 +44,7 @@ import { fileURLToPath } from "node:url";
 import { createHash } from "node:crypto";
 import { buildFile, Refused, serialise, isRefusal } from "../lib/board.mjs";
 import { decide, movedSources } from "../lib/decide.mjs";
+import { publicBoardFile, scrubDeep, scrubText } from "../lib/ds45.mjs";
 import { pasteOf, stoppedOf } from "../lib/sources.mjs";
 import { dueNow, isScheduled, nextSlot } from "../lib/schedule.mjs";
 import { loadSources, toConfig, urlsFor, wireOf, transportOf, captureOf, methodOf, paceOf, pacedIn, acceptOf,
@@ -58,6 +59,16 @@ import { adapterFor, optionsFor, withPageContext, SHARED_PAGES } from "../lib/ad
 import { readShared, describeQuotes, sharedWarnings } from "../lib/quotes.mjs";
 import { WITHDRAW_H, withdrawHFor } from "../lib/freshness.mjs";
 import { planLanes, drain } from "../lib/lanes.mjs";
+
+/* THE RUN LOG IS PUBLIC TOO. This repository's Actions logs can be read by
+   anyone, so a refusal, an unreconciled row or a quote disagreement printed
+   here goes out without its futures figures, like the same sentence in
+   data/index.json (CME DS-45, lib/ds45.mjs). Only a line about futures with a
+   figure in it changes. */
+for (const k of ["log", "error", "warn"]) {
+  const raw = console[k].bind(console);
+  console[k] = (...a) => raw(...a.map((x) => (typeof x === "string" ? scrubText(x) : x)));
+}
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const DATA = join(ROOT, "data");
@@ -877,7 +888,16 @@ async function readOne(s) {
        pricedAt from that, not from when a number last moved. lib/decide.mjs. */
     /* attemptedAt: this pass's attempt, which a price is aged against (a
        pasted board's checkedAt is the paste and never moves). lib/decide.mjs. */
-    const verdict = decide(prev, built.file, { postedAt: built.postedAt ?? null, attemptedAt: now });
+    /* WHAT IS WRITTEN IS THE PUBLIC FILE, AND WHAT IS COMPARED IS TOO (CME DS-45,
+       2026-12-21; lib/ds45.mjs). The board was checked against its futures
+       column above; the file keeps every row and its cash and basis, with
+       futuresPriceCents null. Both sides of the comparison are projected the
+       same way, so a futures column that moved under an unchanged cash and
+       basis is not a price change, and a file committed before this rule
+       (which still carries the column) is not one either: pricedAt is not
+       restamped by the rule itself. */
+    const verdict = decide(prev && publicBoardFile(prev), publicBoardFile(built.file),
+                           { postedAt: built.postedAt ?? null, attemptedAt: now });
     r.health = "live";
     /* A READ THAT WORKED CLEARS THE STREAK -- it counts CONSECUTIVE failures,
        and a source that works once has no case against it any more. */
@@ -1150,6 +1170,10 @@ const index = {
   lanes: laneStats,
   sources: withCarried(results.map(({ wrote, ...keep }) => keep)),
 };
+/* No futures figure in what the index says about a source (a refusal quoting
+   the contract, an unreconciled row, a withheld crop): CME DS-45, lib/ds45.mjs.
+   The status page and the directory are built from these sentences. */
+scrubDeep(index.sources);
 if (!dryRun) {
   mkdirSync(DATA, { recursive: true });
   writeFileSync(join(DATA, "index.json"), JSON.stringify(index, null, 1) + "\n");

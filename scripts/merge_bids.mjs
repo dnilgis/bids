@@ -49,6 +49,7 @@ import { centralMonth } from "../lib/central.mjs";
 import { feedVerdict, WITHDRAW_H, withdrawHFor, agingStamp } from "../lib/freshness.mjs";
 import { resolveCurrency, countryOfCurrency } from "../lib/currency.mjs";
 import { yardLosers } from "../lib/same-yard.mjs";
+import { withholdRows } from "../lib/ds45.mjs";
 
 /* --root, SO THE MERGE CAN BE RUN END TO END AGAINST A SCRATCH TREE.
  *
@@ -1394,6 +1395,11 @@ function main() {
 
   const { rows: kept, collisions, sameFeed, endedWindows } = dedupe(rows, nowMs);
   console.log(`\ndedupe: ${rows.length} -> ${kept.length}`);
+  /* NO FUTURES PRICE IN THE FEED (CME DS-45, 2026-12-21; lib/ds45.mjs). Every
+     row keeps its cash, basis and futuresMonth; futuresCents is written null,
+     whatever the board file still carries. After every check above that reads it. */
+  const withheldFutures = withholdRows(kept);
+  if (withheldFutures) console.log(`  futures price withheld on ${withheldFutures} row(s) (exchange display rule)`);
   if (endedWindows.length) {
     console.log(`  ${endedWindows.length} week or half-month row(s) of this month dropped as ended, e.g.`);
     for (const e of endedWindows.slice(0, 5)) console.log(`     ${e.place} ${e.crop} "${e.delivery}" ${e.cash}`);
