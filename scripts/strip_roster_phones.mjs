@@ -217,6 +217,20 @@ for (const m of manifests) {
 }
 
 /* ── 5. the poll's copies ───────────────────────────────────────────── */
+/* Every manifest a group names whose phone is now null, not only the ones
+   this run withheld: after a merge of main the poll's copies may hold the old
+   number again until its next pass, and this puts them back in step. */
+if (existsSync(groupsPath)) {
+  const inGroup = new Set(readJ(groupsPath).groups.flat());
+  for (const m of manifests)
+    if (!m.skip && m.where === "sources" && m.j.phone == null && inGroup.has("src:" + m.j.id)) withheldIds.add(m.j.id);
+}
+for (const p of pending) if (p[0] === groupsPath) {
+  for (const id of JSON.parse(p[1]).groups.flat()) {
+    const m = manifests.find((x) => !x.skip && x.where === "sources" && "src:" + x.j.id === id);
+    if (m && m.j.phone == null) withheldIds.add(m.j.id);
+  }
+}
 const manifestPhone = new Map();
 for (const m of manifests) if (!m.skip && m.where === "sources") manifestPhone.set(m.j.id, m.j.phone ?? null);
 const indexPath = P("data/index.json");
