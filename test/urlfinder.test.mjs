@@ -154,7 +154,7 @@ test("a quoted comma in a business name survives the CSV reader", () => {
 });
 
 test("two businesses of the same name in different towns are different ledger rows", () => {
-  const a = { name: "Farmers Cooperative", city: "Dorchester", state: "NE", phone: "402-946-2211" };
+  const a = { name: "Farmers Cooperative", city: "Dorchester", state: "NE", phone: "402-555-0110" };
   const b = { name: "Farmers Cooperative", city: "Hallam", state: "NE", phone: "402-787-2255" };
   assert.notEqual(keyOf(a), keyOf(b));
 });
@@ -380,7 +380,7 @@ test("branches of one operator do not re-fetch the same host", async () => {
     return { status: 200, body: "<p>nothing identifying</p>", url };
   };
   const robotsCache = new Map(), pageCache = new Map();
-  const a = { name: "Riceland Co-op", city: "Des Arc", state: "AR", phone: "870-256-4125" };
+  const a = { name: "Riceland Co-op", city: "Des Arc", state: "AR", phone: "870-555-0111" };
   const b = { name: "Riceland Co-op", city: "Weiner", state: "AR", phone: "870-684-1234" };
   await askBusiness(a, { get, robotsCache, pageCache });
   const after = asked.length;

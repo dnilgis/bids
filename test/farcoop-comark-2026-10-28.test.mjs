@@ -27,7 +27,6 @@ import { assignIds, readLedger } from "../lib/elevid.mjs";
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
 const rd = (p) => readFileSync(join(ROOT, p), "utf8");
 const json = (p) => JSON.parse(rd(p));
-const digits = (p) => String(p || "").replace(/\D/g, "").slice(-10);
 
 /* farcoop key -> [survivor, the Barchart row folded into the survivor] */
 const TOWNS = {
@@ -67,11 +66,17 @@ for (const [fc, [cea]] of Object.entries(TOWNS)) {
     assert.doesNotMatch(m.retired, /—/);
     assert.notEqual(s.enabled, false, `${cea}, the survivor, is read`);
     /* The fold the retire leans on: Barchart's Farmers Cooperative row in
-       this town carries the survivor's own phone. */
+       this town carries the survivor's own phone. The number itself left the
+       public files on 2026-12-21 (lib/roster-phones.mjs); that the two shared
+       it is kept in geocodes/roster-phone-groups.json, and that is what the
+       fold compares. */
     const known = json("geocodes/places.json").known[TOWNS[fc][1].slice("known:".length)];
     assert.ok(known, `${TOWNS[fc][1]} is still in the Barchart list`);
     assert.equal(known.operator, "Farmers Cooperative Elevator Company");
-    assert.equal(digits(known.phone), digits(s.phone), `${TOWNS[fc][1]} phone against ${cea}`);
+    assert.equal(known.phone, undefined, `${TOWNS[fc][1]} carries a roster phone again`);
+    const group = json("geocodes/roster-phone-groups.json").groups.find((g) => g.includes(TOWNS[fc][1]));
+    assert.ok(group, `${TOWNS[fc][1]} is in no phone group, so nothing can fold it`);
+    assert.ok(group.includes(`src:${cea}`), `${TOWNS[fc][1]} phone against ${cea}`);
   });
 }
 

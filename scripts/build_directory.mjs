@@ -245,7 +245,7 @@ for (const [kid, k] of Object.entries(knownRaw)) { const g = PHONE_KEYS.keyOf("k
    Grain Supply at Wheeler and Midwest Commodity Service at Baldwin publish
    their own feed, read here since 2026-09-21, and Barchart lists both under
    telephone numbers that are not the one office number their sites print
-   (715.632.2319 x3 and 715-246-5573, against 715-704-0548). No phone will
+   (two numbers, not republished here, against 715-704-0548). No phone will
    ever match, so each elevator drew one live pin and one grey
    "may be the same yard" pin beside it, for good.
 

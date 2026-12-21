@@ -35,7 +35,7 @@
 import { readFileSync, writeFileSync, readdirSync, existsSync } from "node:fs";
 import { join, dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { buildGroups, digits10, ownPhoneCited, stripContact } from "../lib/roster-phones.mjs";
+import { buildGroups, digits10, ownPhoneCited, rosterPhoneCited, stripContact } from "../lib/roster-phones.mjs";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const DRY = process.argv.includes("--dry");
@@ -103,6 +103,9 @@ for (const m of manifests) {
     [...String(m.j.note ?? "").matchAll(/registry\["([^"]+)"\]/g)].map((x) => x[1])).some((r) =>
     digits10(places.registry?.[String(r).replace(/^reg:/, "")]?.phone) === d);
   m.withhold = Boolean(d && rosterDigits.has(d) && !ownPhoneCited(m.j.note) && !rollNumber);
+  /* The note says the phone is the roster's: withheld even where the roster
+     has since dropped or changed that row. */
+  if (d && !m.withhold && rosterPhoneCited(m.j.note)) { m.withhold = true; bump("manifestPhonesTheNoteSaysAreTheRosters"); }
   /* "N/A" is what the roster printed where it had no number, copied by the
      generators that took the first roster hit. Not a phone either way. */
   if (typeof m.j.phone === "string" && !/\d/.test(m.j.phone)) { m.withhold = true; bump("manifestPlaceholderPhonesCleared"); }
@@ -244,7 +247,8 @@ const mergedDir = P("data/merged");
 if (existsSync(mergedDir)) for (const f of readdirSync(mergedDir).filter((f) => f.endsWith(".json"))) {
   const p = join(mergedDir, f), t = readFileSync(p, "utf8");
   let j; try { j = JSON.parse(t); } catch { continue; }
-  if (!j || j.phone == null || !rosterDigits.has(digits10(j.phone))) continue;
+  if (!j || j.phone == null) continue;
+  if (!rosterDigits.has(digits10(j.phone)) && !(j.bids || []).some((b) => withheldIds.has(b.source))) continue;
   const now = (j.bids || []).map((b) => phoneOf.get(b.source)).find(Boolean) || null;
   if (now === j.phone) continue;
   j.phone = now; bump("mergedShardPhonesChanged");
