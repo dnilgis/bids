@@ -180,6 +180,17 @@ test("robots.txt first; a site that disallows us is not read at all", async () =
   const r = await readSite(site("elev.example"), { fetchImpl: web, gate });
   assert.equal(r.status, "robots");
   assert.deepEqual(web.asked.map((a) => a.url), ["https://elev.example/robots.txt"]);
+  /* A group that names our label as the site saw it in its log is ours too. */
+  const web2 = fakeWeb({ "https://elev.example/robots.txt": { body: "User-agent: agsist-bidreader\nDisallow: /\n" },
+    "https://elev.example/": { body: HOME } });
+  assert.equal((await readSite(site("elev.example"), { fetchImpl: web2, gate: clockGate().gate })).status, "robots");
+  assert.equal(web2.asked.length, 1);
+  /* A path the site closes is skipped; the rest of the site is read. */
+  const web3 = fakeWeb({ "https://elev.example/robots.txt": { body: "User-agent: *\nDisallow: /contact\n" },
+    "https://elev.example/": { body: HOME }, "https://elev.example/about": { body: "<p>About</p>" } });
+  const r3 = await readSite(site("elev.example"), { fetchImpl: web3, gate: clockGate().gate });
+  assert.equal(r3.status, "read");
+  assert.ok(!web3.asked.some((a) => a.url.endsWith("/contact")), "the closed page is never asked");
 });
 
 test("a 403, a 429 or a bot check is a no, written down, and the site is never asked again", async () => {
