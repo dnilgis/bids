@@ -254,10 +254,20 @@ test("captureRendered keeps the delivery periods the widget itself fetched, and 
   { skip: browser ? false : "no browser on this machine", timeout: 60000 }, async () => {
   const seen = [];
   const body = JSON.stringify({ deliveryPeriods: PERIODS.slice(0, 3) });
-  const srv = http.createServer((req, res) => {
+  /* ONE LOAD AT A TIME. captureRendered leaves the page for the widget's own address
+     as soon as it sees the iframe, so the framed widget's request raced that
+     navigation; with every request now passing the stopped-host rule it lost about
+     one run in four (2026-12-22). The old page keeps running until the new document
+     commits, and it commits on this answer, so each later widget load is answered
+     once the earlier loads have asked (at most 3 s: a load that never asks still
+     fails the count below). */
+  const asked = () => seen.filter((u) => u.startsWith("/settings/")).length;
+  const srv = http.createServer(async (req, res) => {
     seen.push(req.url);
     if (req.url.startsWith("/settings/v2/delivery-periods")) { res.writeHead(200, { "content-type": "application/json" }); return res.end(body); }
     if (req.url.startsWith("/component/bids")) {
+      const earlier = seen.filter((u) => u.startsWith("/component/bids")).length - 1;
+      for (const t = Date.now(); asked() < earlier && Date.now() - t < 3000; ) await new Promise((r) => setTimeout(r, 20));
       res.writeHead(200, { "content-type": "text/html", "cache-control": "no-store" });
       return res.end(`<!doctype html><html><body><div id="root"></div><script>
         fetch("/settings/v2/delivery-periods?locationIds=A").then(() => {
