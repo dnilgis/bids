@@ -43,9 +43,9 @@ const body = (over = {}) => `while(1);${JSON.stringify({
 test("THE CEILING REACHES THE CAPTURE, not just the printer", () => {
   /* (Its workflow, which took the number from a form, was deleted on Dec 22 when the owner
      stopped reading gradable.com; test/gradable-boards.test.mjs checks that nothing runs this.)
-     The script hands THAT to captureAll's own parameter, which is the one
-     that did the cutting. A script that parsed --max-body and never passed it
-     on would satisfy every line above. */
+     The script must hand --max-body to captureAll's own parameter, which is the one
+     that did the cutting: parsing the flag and never passing it on would leave the
+     400,000-byte default in charge. */
   assert.match(script, /maxBodyBytes,/,
     "the script never passes maxBodyBytes to captureAll -- the 400,000 default would still cut");
   assert.match(script, /maxBodyFrom\(flag\("max-body"\)\)/,

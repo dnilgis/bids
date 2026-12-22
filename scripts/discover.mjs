@@ -30,6 +30,7 @@
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { captureAll, looksLikeData } from "../lib/cdp.mjs";
 import { mayRead } from "../lib/robots.mjs";
+import { stoppedHostOf } from "../lib/stopped-hosts.mjs";
 
 /* HOW A PLATFORM IS RECOGNISED, and what it needs before it can be a source.
  *
@@ -1060,6 +1061,14 @@ if (import.meta.url === `file://${process.argv[1]}`) {
     }
     asked++;
     console.log(`── [${i + 1}/${urls.length}] ${pageUrl}`);
+    /* A HOST WE STOPPED READING IS NOT ASKED AT ALL -- 2026-12-22. Before robots.txt,
+       because that is a request too; nothing is recorded, so a list that still
+       names one is not rewritten (lib/stopped-hosts.mjs). */
+    const stoppedHost = stoppedHostOf(pageUrl);
+    if (stoppedHost) {
+      console.log(`   NOT READ: ${stoppedHost} is a host we stopped reading`);
+      continue;
+    }
     /* ROBOTS.TXT FIRST -- 2026-12-22. A page its site's robots.txt keeps us out
        of is not loaded, and is recorded as that, not as a finding about the
        operator (lib/robots.mjs). */
@@ -1118,6 +1127,7 @@ if (import.meta.url === `file://${process.argv[1]}`) {
         console.log(`   ${skipped} more conventional path(s) not asked — raise --follow to try them`);
       for (const next of tries) {
         if (Date.now() - began > budgetMs) break;
+        if (stoppedHostOf(next)) { console.log(`   not following ${next}: a host we stopped reading`); continue; }
         const mayNext = await mayRead(next, robotsCache);
         if (!mayNext.ok) { console.log(`   not following ${next}: ${mayNext.why}`); continue; }
         triedPages.push(next);

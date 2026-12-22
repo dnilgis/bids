@@ -199,6 +199,7 @@ export function readingFor(market, body, url) {
  * nothing today", which is the failure mode this repository exists to prevent.
  * ------------------------------------------------------------------------- */
 import { UA } from "../lib/ua.mjs";   /* AGSIST/1.0, one label for every reader (B16) */
+import { stoppedOf } from "../lib/sources.mjs";
 export { UA };
 
 export async function fetchBoard(url, fetchImpl = fetch) {
@@ -449,7 +450,20 @@ const flag = (n, d = null) => { const i = args.indexOf(`--${n}`); return i === -
 const has = (n) => args.includes(`--${n}`);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
+/* THE OWNER STOPPED READING gradable.com -- 2026-12-21. A hand run refuses here,
+   first thing, before any file is read or any page is asked: lib/sources.mjs keeps
+   the platform in PLATFORM_STOPPED, and this is that rule applied to the board reader. --selftest
+   stays (offline; test/script-selftests.test.mjs runs it). Exit 3, nothing written. */
+export function refuseIfStopped(log = console.error, exit = process.exit) {
+  const why = stoppedOf("gradable");
+  if (!why) return false;
+  log(`::error title=gradable is stopped::gradable_boards.mjs does not run: ${why}`);
+  exit(3);
+  return true;
+}
+
 async function main() {
+  if (refuseIfStopped()) return;
   const partner = String(flag("partner", "adm"));
   if (!PARTNERS.includes(partner))
     throw new Error(`unknown partner ${JSON.stringify(partner)}. Known: ${PARTNERS.join(", ")}`);
