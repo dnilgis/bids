@@ -521,6 +521,10 @@ test("every planted line that is not the elevator's own business number gives no
   assert.equal(one(`<ul><li>Dike</li><li>Parkersburg</li><li>Aplington</li></ul><p>Corporate Office: 319-555-0101</p>`, dike), null, "a list of towns");
   /* A heading without a state is fine when it is this town. */
   assert.equal(one(`<h3>Dike</h3><p>Phone: 319-555-0101</p>`, dike), "319-555-0101");
+  /* A two-word town heading is the town, not a person, when it is this board's town. */
+  assert.equal(one(`<h3>Mount Pleasant</h3><p>Phone: 319-555-0101</p>`, { location: "Mount Pleasant" }), "319-555-0101");
+  assert.equal(one(`<h3>Lake Mills</h3><p>Lake Mills, IA 50450</p><p>Phone: 319-555-0101</p>`, { location: "Lake Mills" }), "319-555-0101");
+  assert.equal(one(`<h3>Duane Ostrander</h3><p>Phone: 319-555-0101</p>`, { location: "Lake Mills" }), null);
   /* The same shapes that ARE the business still give the number. */
   assert.equal(one(`<p>Town, IA 50000</p><p>Phone: 319-555-0101</p><p>Fax: 319-555-0102</p>`), "319-555-0101");
   assert.equal(one(`<h3>Grain</h3><p>Phone: 319-555-0101</p>`), "319-555-0101");
