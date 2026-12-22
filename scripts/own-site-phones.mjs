@@ -55,7 +55,7 @@ import { digits10 } from "../lib/roster-phones.mjs";
 import { orgKey } from "../lib/orgkey.mjs";
 import { stoppedOf } from "../lib/sources.mjs";
 import { targets, restrictedHosts, decide, nextPages, notOwnSite, siteHost, inScope, townWords, refusedStatus, botSign,
-  isLoginPage, numberHash, MAX_PAGES, KIND } from "../lib/own-site-phones.mjs";
+  isLoginPage, numberHash, safeUrl, MAX_PAGES, KIND } from "../lib/own-site-phones.mjs";
 
 export const LEDGER = "data/own-site-phones.json";
 /* The review is never in the repository: --review-out names a file outside it. */
@@ -245,6 +245,8 @@ export async function run({ root, fetchImpl = fetch, today, read = false, gapMs 
     if (!townsOnHost.has(h)) townsOnHost.set(h, new Set());
     for (const t of townWords(m)) townsOnHost.get(h).add(t.toLowerCase());
   }
+  const skipOf = (site) => new Set(site.ids.flatMap((id) => [...townWords(byId.get(id) ?? {}), byId.get(id)?.operator ?? ""])
+    .flatMap((t) => String(t).toLowerCase().split(/[^a-z]+/)).filter(Boolean));
   const gate = new HostGate({ gapMs, ...(sleep ? { sleep } : {}), spaced: () => true });
   const start = now();
   const queue = [...sites];
@@ -265,12 +267,13 @@ export async function run({ root, fetchImpl = fetch, today, read = false, gapMs 
       catch (e) { r = { status: "unreachable", why: String(e?.message ?? e).slice(0, 120), pages: [] }; }
       summary[r.status] = (summary[r.status] ?? 0) + 1;
       const entry = { host: site.host, ...(site.scope ? { scope: site.scope } : {}), status: r.status, on: today, lastAsked: today, ids: site.ids };
-      if (r.why) entry.why = r.why;
+      /* An error's text can carry a page's full address: only the publishable part goes in the record. */
+      if (r.why) entry.why = String(r.why).replace(/https?:\/\/[^\s"'<>]+/g, (u) => safeUrl(u, skipOf(site))).replace(/\p{Cc}/gu, " ").slice(0, 160);
       if (r.status === "read") {
         /* Not read for good until its numbers are committed: --settle clears this
            after the roster guard passes, in the same commit as the numbers. */
         entry.committed = false;
-        entry.pages = r.pages.map((p) => p.url);
+        entry.pages = r.pages.map((p) => safeUrl(p.url, skipOf(site)));
         const tg = site.ids.map((id) => byId.get(id));
         const towns = site.scope ? tg.flatMap((m) => townWords(m)) : [...(townsOnHost.get(site.host) ?? [])];
         const d = decide({ pages: r.pages, targets: tg, siteTowns: towns, readOn: today });

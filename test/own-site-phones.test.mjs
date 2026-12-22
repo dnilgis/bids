@@ -14,7 +14,7 @@ import { execFileSync, spawnSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { masked, notOwnSite, targets, findNumbers, decide, nextPages, ownSiteSourced, isBotPage, botSign, NOT_OWN_HOSTS, KIND,
+import { masked, safeUrl, notOwnSite, targets, findNumbers, decide, nextPages, ownSiteSourced, isBotPage, botSign, NOT_OWN_HOSTS, KIND,
   restrictedHosts, townWords, namesAnotherCompany, numberHash, askAgain, REASK_DAYS } from "../lib/own-site-phones.mjs";
 import { stoppedOf } from "../lib/sources.mjs";
 import { areaCodeFits, STATE_AREA_CODES } from "../lib/area-codes.mjs";
@@ -1027,8 +1027,11 @@ test("every captured page in fixtures/: decide() fills exactly the business line
   assert.ok(sites.size >= 80, `${sites.size} sites`);
   const got = {};
   for (const [p, files] of sites) {
-    const d = decide({ pages: files.map((f) => ({ url: `https://${p}.example/${f}`, html: readFileSync(join(ROOT, "fixtures", f), "utf8") })), targets: by.get(p), readOn: "2026-12-22" });
-    for (const [id, x] of d.fill) got[id] = [numberHash(x.phone), x.phoneSource.label, x.phoneSource.url.split("/").pop()];
+    const d = decide({ pages: files.map((f) => ({ url: `https://${f.replace(/\.html$/, "").toLowerCase()}.${p}.example/x/${f}`, html: readFileSync(join(ROOT, "fixtures", f), "utf8") })), targets: by.get(p), readOn: "2026-12-22" });
+    for (const [id, x] of d.fill) {
+      got[id] = [numberHash(x.phone), x.phoneSource.label, new URL(x.phoneSource.url).hostname.split(".")[0] + ".html"];
+      assert.equal(new URL(x.phoneSource.url).pathname, "/", "the published page address is cut back to a generic path");
+    }
   }
   assert.deepEqual(got, PINS);
 });
@@ -1116,15 +1119,60 @@ test("each fill comes with only its line and the headings over it, masked: no ad
   assert.equal(r.line, "Phone: 319-555-0101");
   assert.deepEqual(r.headings, ["Acme Grain", "Contact"]);
   const M = (x) => masked(x, { keep: "3195550101", skip: new Set(["acme", "dike"]) });
-  for (const e of ["jo@acme.example", "josé@acme.example", "o'brien@x.com", "j.o+grain@x.co.uk", "Mary.Jo [at] acme [dot] com",
-    "jo (at) acme.com", "jo {at} acme.com", "jo at acme dot com", "jo at acme.com", "jo＠acme.com", "mailto:jo@acme.com"])
-    assert.equal(M(`Write ${e} today`), "Write [email] today", e);
-  assert.equal(M("Open at 7 am"), "Open at 7 am");
-  assert.equal(M("Phone: 319-555-0101 Cell 319-555-0199"), "Phone: 319-555-0101 Cell [number]");
-  for (const n of ["Duane Quick", "Merle Jansen", "José Peña", "Pat O'Brien", "Duane"]) assert.doesNotMatch(M(`${n}, Manager`), new RegExp(n.split(" ").pop()), n);
-  for (const k of ["Acme Grain", "Contact Us", "Our Team", "Dike Office", "Grain Office"]) assert.equal(M(k), k, k);
+  /* The checker's cases: no token of a name, an address or another number survives. */
+  const cases = { "Jose de la Cruz": ["Jose", "de", "la", "Cruz"], "Kyle's Desk": ["Kyle"], "Questions? Ask for Pfeiffer": ["Pfeiffer", "Ask"],
+    "Pfeiffer, J.": ["Pfeiffer", "J"], "xavier quist": ["xavier", "quist"], "duane pfeiffer": ["duane", "pfeiffer"],
+    "Contact Tanner Hill": ["Tanner", "Hill"], "O'BRIEN": ["BRIEN", "O'"], "SEAN": ["SEAN"], "jdoe(a)a-coop.com": ["jdoe", "coop", "com"],
+    "jdoe at a-coop": ["jdoe", "coop"], "jdoe -at- a-coop.com": ["jdoe", "coop", "com"], "jdoe_at_a-coop.com": ["jdoe", "coop"],
+    "Email jdoe": ["jdoe", "Email"], "Text 555-0177": ["555", "0177"], "Cell: 555-0177": ["555", "0177", "Cell"], "ext. 4411": ["4411", "ext"],
+    "319-555-CORN": ["319", "555", "CORN"], "josé@acme.example": ["josé", "example"], "o'brien@x.com": ["brien"],
+    "Mary.Jo [at] acme [dot] com": ["Mary", "Jo"], "jo＠acme.com": ["jo"] };
+  for (const [c, bad] of Object.entries(cases)) {
+    const out = M(c);
+    for (const w of bad) assert.doesNotMatch(out, new RegExp(`(^|[^\\p{L}])${w.replace(/[.()]/g, "\\$&")}($|[^\\p{L}])`, "iu"), `${c} -> ${out}`);
+    assert.doesNotMatch(out, /\d/, c);
+  }
+  assert.equal(M("Contact Tanner Hill"), "Contact \u2026");
+  assert.equal(M("Jose de la Cruz \u2026 SEAN"), "\u2026", "repeats collapse");
+  /* The filled number itself stays on its own line; every other number goes. */
+  assert.equal(M("Phone: 319-555-0101 Cell 319-555-0199"), "Phone: 319-555-0101 \u2026");
+  assert.equal(masked("Phone: 319-555-0101", { skip: new Set() }), "Phone:", "a heading keeps no digits at all");
+  for (const k of ["Acme Grain", "Contact Us", "Grain Office", "Dike Office", "Main Office Hours", "Dike IA", "Iowa"]) assert.equal(M(k), k, k);
+  /* Control characters, and a cap. */
+  assert.equal(M("Grain\u0000Office\u0007"), "Grain Office");
+  assert.doesNotMatch(M("Grain\u0000"), /\p{Cc}/u);
+  assert.ok(M("grain ".repeat(200)).length <= 200);
   /* The review a person reads, as the commit message carries it. */
   const txt = reviewText({ on: "2026-12-22", boards: { t: { host: "x.example", url: "https://x.example/", label: "Phone", ...r } } }, "own-site-phones/2026-12-22");
   assert.match(txt, /line:  Phone: 319-555-0101/);
   assert.doesNotMatch(txt, /Duane|jo@/);
+  /* Published page addresses: scheme, host and a generic path only. */
+  const U = (u) => safeUrl(u, new Set(["acme", "dike"]));
+  assert.equal(U("https://x.example/contact-us?ref=jdoe#map"), "https://x.example/contact-us");
+  assert.equal(U("https://x.example/about/staff/jo-smith"), "https://x.example/about");
+  assert.equal(U("https://x.example/locations/dike.html"), "https://x.example/locations/dike.html");
+  assert.equal(U("https://x.example/p/12345/contact"), "https://x.example/");
+  assert.equal(U("https://x.example/acme-grain/contact/"), "https://x.example/acme-grain/contact/");
+  assert.equal(U("https://X.example/Kyle-Pfeiffer"), "https://x.example/");
+  /* A person's page is never one of the pages read. */
+  const next = nextPages(`<a href="/staff/kyle-pfeiffer">Contact Kyle</a><a href="/team/jo">About Jo</a><a href="/contact-us">Contact</a>`, "https://x.example/");
+  assert.ok(!next.some((u) => /staff|team/.test(u)), next.join(" "));
+  assert.ok(next.includes("https://x.example/contact-us"));
+});
+
+test("the record and the manifest carry only a page's scheme, host and generic path; a person's page is never read", async () => {
+  const t = scratch();
+  try {
+    const home = HOME.replace(/<body([^>]*)>/i, `<body$1><a href="/staff/kyle-pfeiffer">Kyle</a><a href="/contact-us?who=jdoe#map">Contact</a>`);
+    const web = fakeWeb({ "https://elev.example/robots.txt": { status: 404 }, "https://elev.example/": { body: home },
+      "https://elev.example/contact-us?who=jdoe": { body: home } });
+    await run({ root: t, fetchImpl: web, today: "2026-12-22", read: true, gapMs: 0, log: () => {} });
+    assert.ok(!web.asked.some((a) => /staff/.test(a.url)), "a person's page is not read");
+    const rec = readFileSync(join(t, LEDGER), "utf8");
+    assert.doesNotMatch(rec, /jdoe|\?who|#map|kyle/i);
+    assert.match(rec, /https:\/\/elev\.example\/contact-us"/);
+    const m = JSON.parse(readFileSync(join(t, "sources/elev-williamston.json"), "utf8"));
+    assert.equal(m.phoneSource.url, safeUrl(m.phoneSource.url));
+    assert.doesNotMatch(m.phoneSource.url, /[?#]/);
+  } finally { rmSync(t, { recursive: true, force: true }); }
 });

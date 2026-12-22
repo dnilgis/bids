@@ -23,6 +23,9 @@
 # public, so nothing around the line is pushed anywhere, and no review file is
 # ever committed (a merge cannot bring one to main). The person merges the
 # branch by hand, or deletes it: deleting is how a review branch is closed.
+# Merge the review branch by squash, with your own message: the review text
+# in the branch commit's message then stays on the branch and is not copied
+# into main's history.
 # Main gets only the record, which marks each site read as waiting on that
 # branch; no later run asks it again while the branch exists, and the next run
 # settles it once its numbers are on main (or asks again if it was deleted).
