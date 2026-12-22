@@ -20,7 +20,9 @@ import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { execFileSync, spawnSync } from "node:child_process";
 import { publicBoardFile, withholdRows, scrubText, scrubDeep, scrubHtml, leaks, settleRelease, settleReleased,
-         snapshotReleased, mayPublish, FUTURES_KEYS } from "../lib/ds45.mjs";
+         snapshotReleased, mayPublish, FUTURES_KEYS, futuresOnlyBoard, publicNote, FUTURES_ONLY_NOTE,
+         NO_FUTURES_SENTENCE } from "../lib/ds45.mjs";
+import { holdNotRealBids, withholdPanelCash, FUTURES_ONLY_WHY } from "../scripts/merge_bids.mjs";
 import { decide } from "../lib/decide.mjs";
 import { auditSources, TODAY_FILE } from "../scripts/rounding_audit.mjs";
 import { rowsFromCapture, residualCents } from "../lib/rounding.mjs";
@@ -265,19 +267,31 @@ test("every board and merged file committed on main comes out of the guard's rul
   const files = readdirSync(join(ROOT, "data")).filter((f) => f.endsWith(".json")).map((f) => `data/${f}`)
     .concat(readdirSync(join(ROOT, "data/merged")).filter((f) => f.endsWith(".json")).map((f) => `data/merged/${f}`));
   let boards = 0, rows = 0;
+  const panels = [];
+  const strip = (b, panel) => JSON.stringify({ ...b, futuresPriceCents: undefined, futuresCents: undefined,
+    ...(panel || b?.heldWhy === FUTURES_ONLY_WHY ? { cash: undefined } : {}) });
   for (const p of files) {
     let o;
     try { o = JSON.parse(read(p)); } catch { continue; }
     if (!o || typeof o !== "object" || !Array.isArray(o.bids)) continue;
-    const before = o.bids.map((b) => JSON.stringify({ ...b, futuresPriceCents: undefined, futuresCents: undefined }));
+    const isBoard = /^data\/[^/]+\.json$/.test(p) && o.source && typeof o.source === "object";
+    const panel = isBoard && futuresOnlyBoard(o.bids);
+    if (panel) panels.push(p);
+    const before = o.bids.map((b) => strip(b, panel));
+    if (isBoard) o = publicBoardFile(o);
     for (const b of o.bids) for (const k of FUTURES_KEYS) if (k in b) b[k] = null;
+    if (!isBoard) withholdPanelCash(o.bids);
     scrubDeep(o);
     assert.deepEqual(leaks(o), [], p);
-    assert.deepEqual(o.bids.map((b) => JSON.stringify({ ...b, futuresPriceCents: undefined, futuresCents: undefined })),
-      before, `${p}: a bid other than its futures price changed`);
+    assert.deepEqual(o.bids.map((b) => strip(b, panel)), before, `${p}: a bid other than its futures price changed`);
+    if (isBoard) assert.doesNotMatch(o.source.note ?? "", /futures (?:price|quote)[^.;]*carried only/i, `${p}: note`);
     boards++; rows += o.bids.length;
   }
   assert.ok(boards > 1000 && rows > 10000, `${boards} files, ${rows} rows`);
+  /* Main on 2026-12-21: these two, and only these two, post the futures price as their cash. */
+  for (const id of ["auroracooperative-futuresmarkets", "wfware-wfwarecompanyinc"])
+    assert.ok(panels.includes(`data/${id}.json`) || !existsSync(join(ROOT, `data/${id}.json`)), id);
+  assert.ok(panels.length <= 4, `${panels.length} futures-panel boards: ${panels.join(", ")}`);
 });
 
 /* ------------------------------------------------------- the wiring */
@@ -357,4 +371,79 @@ test("the rounding audit judges a board from this pass's residuals as it did fro
   assert.deepEqual(auditSources(tree(publicBoardFile(cap)), {}), [], "nothing to judge without either");
   assert.equal(auditSources(tree(publicBoardFile(cap)), { "hillsdaleelevator-clinton": { residuals: { "0": 4 } } }).length, 1,
     "a board not read this pass is still judged on its store");
+});
+
+/* ------------------------------------- boards whose cash is the futures price */
+
+/* data/auroracooperative-futuresmarkets.json and data/wfware-wfwarecompanyinc.json
+   on main, 2026-12-21: every basis 0, cash = the futures price (owner, Dec 22:
+   publish no price for those rows, keep the boards and places listed, say why). */
+const AURORA = { schema: "cashbidssingle/1", source: { name: "Aurora Cooperative", location: "Futures Markets",
+  note: "Their publicly posted cash board, read from the feed their own website reads. Cash and basis are their own "
+    + "commercial numbers. The futures quote is carried only so a consumer can re-check cash minus basis; it is not "
+    + "redistributed as a price feed." }, status: "ok", count: 3, bids: [
+  { seq: 0, commodity: "Corn", delivery: "Mar27", futuresMonth: "@C7H", cash: 4.48, basisDollars: 0, basisCents: 0, futuresPriceCents: 448.25 },
+  { seq: 1, commodity: "Corn", delivery: "Dec27", futuresMonth: "@C7Z", cash: 4.84, basisDollars: 0, basisCents: 0, futuresPriceCents: 484 },
+  { seq: 2, commodity: "Soybeans", delivery: "Jan27", futuresMonth: "@S7F", cash: 12.94, basisDollars: 0, basisCents: 0, futuresPriceCents: 1294 },
+] };
+const WFWARE = [["Yellow Corn", "01/01/2027", 4.49, "ZCH27"], ["Yellow Corn", "09/01/2027", 4.85, "ZCZ27"],
+  ["Soybeans", "12/01/2026", 12.94, "ZSH27"]];
+
+test("a board whose cash is the futures price: rows kept, no price, and the note says why", () => {
+  assert.equal(futuresOnlyBoard(AURORA.bids), true);
+  const out = publicBoardFile(AURORA);
+  assert.equal(out.bids.length, 3);
+  assert.equal(out.count, 3);
+  for (const [i, b] of out.bids.entries()) {
+    assert.equal(b.cash, null);
+    assert.equal(b.futuresPriceCents, null);
+    for (const k of ["commodity", "delivery", "futuresMonth", "basisDollars", "basisCents"]) assert.equal(b[k], AURORA.bids[i][k], k);
+    assert.deepEqual(Object.keys(b), Object.keys(AURORA.bids[i]), "the shape is unchanged");
+  }
+  assert.ok(out.source.note.endsWith(FUTURES_ONLY_NOTE));
+  assert.deepEqual(publicBoardFile(out), out, "twice is the same as once");
+  /* A real bid at even, alone (Atkinson Grain Hennepin, Dec 11), or a board where one row differs, is a bid. */
+  assert.equal(futuresOnlyBoard([AURORA.bids[0]]), false);
+  assert.equal(futuresOnlyBoard([AURORA.bids[0], { ...AURORA.bids[1], basisDollars: -0.3, basisCents: -30 }]), false);
+  assert.equal(publicBoardFile({ ...AURORA, bids: [AURORA.bids[0]] }).bids[0].cash, 4.48);
+});
+
+test("in the merged feed the panel stays listed and held, with no price and no best or current bid", () => {
+  const rows = WFWARE.map(([commodity, delivery, cash, futuresMonth]) => ({ source: "wfware-wfwarecompanyinc",
+    place: "wf ware|", commodity, delivery, cash, basis: 0, futuresMonth, futuresCents: cash * 100, sourceStatus: "ok" }));
+  holdNotRealBids(rows, new Map());
+  assert.ok(rows.every((r) => r.heldWhy === FUTURES_ONLY_WHY));
+  assert.equal(withholdPanelCash(rows), 3);
+  assert.equal(rows.length, 3, "no row is dropped");
+  assert.ok(rows.every((r) => r.cash === null && r.basis === 0 && r.sourceStatus === "held"));
+  assert.equal(withholdPanelCash(rows), 0);
+});
+
+test("the merge leaves the panel's cash out after the hold, before anything is written", () => {
+  const src = read("scripts/merge_bids.mjs");
+  const hold = src.indexOf("rows = holdNotRealBids(rows, files);");
+  const w = src.indexOf("withholdPanelCash(kept)");
+  assert.ok(hold > 0 && w > hold);
+  for (const out of ["writeFileSync(path, text)", "writeFileSync(allPath", "writeFileSync(outPath"])
+    assert.ok(src.indexOf(out) > w, out);
+});
+
+test("every way a manifest says the futures price is carried is reworded, and nothing else", () => {
+  const notes = [
+    ["Their posted cash board, read by arrangement. Cash and basis are their own commercial numbers. The futures quote is carried only so a consumer can re-check cash minus basis; it is not redistributed as a price feed.",
+     `Their posted cash board, read by arrangement. Cash and basis are their own commercial numbers. ${NO_FUTURES_SENTENCE}`],
+    ["Their publicly posted cash board, read from their own website. Cash and basis are their own commercial numbers. The futures price is printed on their board too and is carried only so a consumer can re-check cash minus basis.",
+     `Their publicly posted cash board, read from their own website. Cash and basis are their own commercial numbers. ${NO_FUTURES_SENTENCE}`],
+    ["Their publicly posted cash bids, read from their own website. Cash and basis are their own commercial numbers. The futures price is printed on their page too and is carried only so a consumer can re-check cash minus basis.",
+     `Their publicly posted cash bids, read from their own website. Cash and basis are their own commercial numbers. ${NO_FUTURES_SENTENCE}`],
+    ["Their publicly posted cash board, read from the widget their own website embeds. Cash and basis are their own commercial numbers. The futures price is theirs too and is carried only so a consumer can re-check cash minus basis.",
+     `Their publicly posted cash board, read from the widget their own website embeds. Cash and basis are their own commercial numbers. ${NO_FUTURES_SENTENCE}`],
+    ["Bunge's morning email. Cash, basis and the futures price are Bunge's numbers as of that morning; the futures price is carried only so a reader can re-check cash minus basis.",
+     "Bunge's morning email. Cash and basis are Bunge's numbers as of that morning; no exchange futures price is published."],
+  ];
+  for (const [n, want] of notes) assert.equal(publicNote(n), want);
+  for (const keep of [
+    "Their publicly posted cash board. Cash and basis are their own commercial numbers. Their board prints no futures price, so none is republished; CBOT quotes are used only to check that the columns were read correctly.",
+    "Their own posted cash bids, taken from the JSON feed they publish under CC0-1.0. Cash and basis are their own commercial numbers. The feed carries no futures price and none is republished.",
+  ]) assert.equal(publicNote(keep), keep);
 });

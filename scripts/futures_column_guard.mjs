@@ -13,7 +13,9 @@
  *   - every board file (data/<id>.json with a `bids` list), every merged
  *     shard, data/merged-all.json and data/merged-index.json: each
  *     futuresPriceCents / futuresCents is set to null; the key, the row, its
- *     cash and its basis stay;
+ *     cash and its basis stay, except that a board whose "cash" is the futures
+ *     price (every basis 0, held as not a bid) publishes no price for those rows;
+ *     a board file's note no longer says a futures price is carried;
  *   - data/index.json, data/directory.json and the merged files: a futures
  *     figure inside a sentence becomes "x";
  *   - index.html (the status page): the same, in its text and titles.
@@ -28,7 +30,8 @@ import { readFileSync, writeFileSync, readdirSync, existsSync } from "node:fs";
 import { join, resolve, dirname, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { execFileSync } from "node:child_process";
-import { FUTURES_KEYS, scrubDeep, scrubHtml } from "../lib/ds45.mjs";
+import { FUTURES_KEYS, scrubDeep, scrubHtml, publicBoardFile, futuresOnlyBoard } from "../lib/ds45.mjs";
+import { withholdPanelCash } from "./merge_bids.mjs";
 
 const argv = process.argv.slice(2);
 const flag = (name) => { const i = argv.indexOf(name); return i >= 0 ? argv[i + 1] : null; };
@@ -96,12 +99,29 @@ export function guard() {
     return 0;
   };
 
+  /* Boards whose "cash" is the futures price: their place in merged-index.json
+     shows no best or current price either (merge_bids.mjs leaves those empty). */
+  const panels = new Set();
+  if (existsSync(DATA)) for (const f of readdirSync(DATA).filter((f) => f.endsWith(".json") && !AGGREGATES.has(f))) {
+    try { const o = JSON.parse(readFileSync(join(DATA, f), "utf8")); if (futuresOnlyBoard(o?.bids)) panels.add(f.slice(0, -5)); }
+    catch { /* unreadable: handled below */ }
+  }
+  const emptyPanelPlaces = (o) => {
+    let n = 0;
+    for (const p of Array.isArray(o?.places) ? o.places : []) {
+      if (!p || !panels.has(p.source)) continue;
+      for (const k of ["best", "now", "bestSpecial", "nowSpecial", "nowLater"])
+        if (p[k] && typeof p[k] === "object" && Object.keys(p[k]).length) { p[k] = k === "best" || k === "now" ? {} : undefined; n++; }
+    }
+    return n;
+  };
+
   if (existsSync(DATA)) {
     for (const f of readdirSync(DATA).filter((f) => f.endsWith(".json")).sort()) {
       const p = join(DATA, f);
       if (AGGREGATES.has(f)) {
         counts.aggregates += onFile(p, (o) => {
-          const rows = nullFutures(o);
+          const rows = nullFutures(o) + withholdPanelCash(Array.isArray(o?.bids) ? o.bids : []) + emptyPanelPlaces(o);
           counts.mergedRows += rows;
           return rows + scrubDeep(o);
         }) ? 1 : 0;
@@ -113,7 +133,12 @@ export function guard() {
       const n = onFile(p, (o) => {
         if (!o || typeof o !== "object" || !Array.isArray(o.bids)) return 0;
         rows = nullFutures(o.bids);
-        return rows + scrubDeep(o);
+        /* The rest of the public board (lib/ds45.mjs publicBoardFile): the
+           note reworded, and no cash on a board whose cash is the futures price. */
+        const pub = publicBoardFile(o);
+        const before = JSON.stringify(o);
+        Object.assign(o, pub);
+        return rows + (JSON.stringify(o) !== before ? 1 : 0) + scrubDeep(o);
       });
       if (n) { counts.boards++; counts.boardRows += rows; }
     }
@@ -121,7 +146,10 @@ export function guard() {
   const mdir = join(DATA, "merged");
   if (existsSync(mdir)) for (const f of readdirSync(mdir).filter((f) => f.endsWith(".json")).sort()) {
     let rows = 0;
-    const n = onFile(join(mdir, f), (o) => { rows = nullFutures(o); return rows + scrubDeep(o); });
+    const n = onFile(join(mdir, f), (o) => {
+      rows = nullFutures(o) + withholdPanelCash(Array.isArray(o?.bids) ? o.bids : []);
+      return rows + scrubDeep(o);
+    });
     if (n) { counts.merged++; counts.mergedRows += rows; }
   }
   const html = join(ROOT, "index.html");
