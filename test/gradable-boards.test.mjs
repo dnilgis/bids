@@ -39,6 +39,10 @@ const MARKET = {
   state: "SD", company: "POET Grain", declaredRounding: "always_down",
 };
 
+/* The board's address is made up: the reader's own is on gradable.com, which every
+   request refuses since 2026-12-21 (lib/safe-fetch.mjs), stub or not. */
+const MADE_UP = (id, partner) => `https://${partner}.board.example/market/${id}`;
+
 /* A fetch that answers with whatever it is handed, in order. `null` throws. */
 const stub = (bodies, { status = 200, headers = {} } = {}) => {
   let i = 0;
@@ -58,7 +62,7 @@ test("A GATEWAY'S 403 IS NOT THE OPERATOR'S ANSWER", async () => {
   const gateway = "Host not in allowlist: adm.gradable.com. Add this host to your network " +
                   "egress settings to allow access.";
   const f = stub([gateway, gateway, gateway], { status: 403, headers: { "content-type": "text/plain" } });
-  const p = await probeFetch([{ marketId: 1 }, { marketId: 2 }, { marketId: 3 }], "adm", f, 3);
+  const p = await probeFetch([{ marketId: 1 }, { marketId: 2 }, { marketId: 3 }], "adm", f, 3, MADE_UP);
   assert.equal(p.usable, false, "a blocked request must never look like a working transport");
   assert.equal(p.unreachable, true,
     "three requests that never reached ADM were counted as ADM refusing them");
@@ -71,7 +75,7 @@ test("and a 403 FROM THEM is their answer, which is a different thing entirely",
      make the script walk 136 boards that are all going to refuse it. */
   const theirs = "<html><head><title>Access denied</title></head><body>…</body></html>";
   const f = stub([theirs, theirs, theirs], { status: 403, headers: { "content-type": "text/html" } });
-  const p = await probeFetch([{ marketId: 1 }, { marketId: 2 }, { marketId: 3 }], "adm", f, 3);
+  const p = await probeFetch([{ marketId: 1 }, { marketId: 2 }, { marketId: 3 }], "adm", f, 3, MADE_UP);
   assert.equal(p.usable, false);
   assert.equal(p.unreachable, false, "their own refusal was written off as a local network policy");
   assert.equal(p.reached, 3);
@@ -105,7 +109,7 @@ test("the gateway test keys on the body's shape, never on the status code", () =
 });
 
 test("a request that never got an HTTP response is unreachable, not a refusal", async () => {
-  const p = await probeFetch([{ marketId: 1 }, { marketId: 2 }], "adm", stub([null, null]), 2);
+  const p = await probeFetch([{ marketId: 1 }, { marketId: 2 }], "adm", stub([null, null]), 2, MADE_UP);
   assert.equal(p.unreachable, true);
   assert.equal(p.tried.every((t) => t.reached === false), true);
 });
@@ -115,14 +119,23 @@ test("ONE GOOD BOARD OUT OF THREE IS NOT A TRANSPORT", async () => {
      elevators posting nothing today, which is the failure this whole repository
      is arranged to prevent. */
   const p = await probeFetch([{ marketId: 1 }, { marketId: 2 }, { marketId: 3 }], "poet",
-    stub([BOARD, null, null]), 3);
+    stub([BOARD, null, null]), 3, MADE_UP);
   assert.equal(p.ok, 1);
   assert.equal(p.usable, false);
   assert.equal(p.unreachable, false, "one board did answer, so this is not unreachable");
 });
 
+test("at the reader's own address nothing is asked: gradable.com is refused, stub or not", async () => {
+  let calls = 0;
+  const f = async () => { calls++; return { ok: true, status: 200, headers: { get: () => null }, text: async () => BOARD }; };
+  const p = await probeFetch([{ marketId: 1 }, { marketId: 2 }], "poet", f, 2);
+  assert.equal(calls, 0, "a request reached the stub, so it would have reached poet.gradable.com");
+  assert.equal(p.usable, false);
+  assert.ok(p.tried.every((t) => t.ok === false && /host we stopped reading/.test(t.why)), JSON.stringify(p.tried));
+});
+
 test("a 200 that is not a board is not a good board", async () => {
-  const p = await probeFetch([{ marketId: 1 }], "poet", stub(["<html>maintenance</html>"]), 1);
+  const p = await probeFetch([{ marketId: 1 }], "poet", stub(["<html>maintenance</html>"]), 1, MADE_UP);
   assert.equal(p.usable, false, "an HTML error page served with a 200 passed as a board");
 });
 

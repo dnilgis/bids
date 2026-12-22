@@ -262,10 +262,13 @@ export function isEnvironmentBlock(res, body) {
     .test(text);
 }
 
-export async function probeFetch(markets, partner, fetchImpl = globalThis.fetch, sample = 3) {
+/* `urlFor` is the board's address. The reader's own is gradable.com, which every
+   request refuses since 2026-12-21 (lib/safe-fetch.mjs); the checks below drive
+   this same logic at made-up hosts, so what it decides is still tested. */
+export async function probeFetch(markets, partner, fetchImpl = globalThis.fetch, sample = 3, urlFor = boardUrl) {
   const tried = [];
   for (const m of markets.slice(0, sample)) {
-    const url = boardUrl(m.marketId, partner);
+    const url = urlFor(m.marketId, partner);
     try {
       const body = await fetchBoard(url, fetchImpl);
       const rows = extract(body, url);
@@ -691,17 +694,18 @@ async function selftest() {
     };
   };
   const three = [{ marketId: 1 }, { marketId: 2 }, { marketId: 3 }];
+  const madeUp = (id, partner) => `https://${partner}.board.example/market/${id}`;
   if (board) {
     t("three good boards out of three is usable",
-      (await probeFetch(three, "poet", stub([board, board, board]), 3)).usable === true);
+      (await probeFetch(three, "poet", stub([board, board, board]), 3, madeUp)).usable === true);
     t("THE RULE IS EVERY SAMPLED BOARD, NOT MOST — two of three is not a transport",
-      (await probeFetch(three, "poet", stub([board, board, null]), 3)).usable === false);
+      (await probeFetch(three, "poet", stub([board, board, null]), 3, madeUp)).usable === false);
     t("a body that answers 200 but does not read is not a good board",
-      (await probeFetch(three, "poet", stub(["<html>down for maintenance</html>", board, board]), 3)).usable === false);
+      (await probeFetch(three, "poet", stub(["<html>down for maintenance</html>", board, board]), 3, madeUp)).usable === false);
     t("and a sample of zero is never usable",
-      (await probeFetch([], "poet", stub([]), 3)).usable === false);
+      (await probeFetch([], "poet", stub([]), 3, madeUp)).usable === false);
     t("the probe reports per-market rather than only a verdict",
-      (await probeFetch(three, "poet", stub([board, null, board]), 3)).tried.length === 3);
+      (await probeFetch(three, "poet", stub([board, null, board]), 3, madeUp)).tried.length === 3);
   } else {
     t("the committed POET board fixture is present for the probe checks", false);
   }
