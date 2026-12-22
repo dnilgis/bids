@@ -127,10 +127,11 @@ test("poll.mjs reads a scheduled source only when it is due, and carries the res
   assert.match(dir, /platform: s\.platform \?\? l\.platform/, "the map would show a scheduled board down every night");
 });
 
-test("NEW Cooperative and Five Star are not asked at all; NEW Cooperative's pasted board still counts", () => {
-  assert.deepEqual(Object.keys(PLATFORM_STOPPED).sort(), ["fivestar", "newcoop"]);
+test("NEW Cooperative, Five Star and gradable.com are not asked at all; NEW Cooperative's pasted board still counts", () => {
+  assert.deepEqual(Object.keys(PLATFORM_STOPPED).sort(), ["fivestar", "gradable", "newcoop"]);
   assert.match(stoppedOf("newcoop"), /bot check/);
   assert.match(stoppedOf("fivestar"), /refused every read/);
+  assert.match(stoppedOf("gradable"), /stopped reading every board on gradable\.com/);
   assert.equal(stoppedOf("bushel"), null);
   assert.ok(pasteOf("newcoop"), "the hand-pasted NEW Cooperative board is the one way its prices still arrive");
   const src = readFileSync(join(ROOT, "scripts/poll.mjs"), "utf8");

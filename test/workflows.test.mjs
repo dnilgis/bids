@@ -1225,17 +1225,18 @@ test("envNamesWritten reads both shapes this repository uses", () => {
   assert.deepEqual([...envNamesWritten('echo "not a write at all"')], []);
 });
 
-test("stepsOf finds the steps of the real manifests job", () => {
+test("stepsOf finds the steps of the real agricharts sweep job", () => {
   // The whole guard rests on this split. If it returned one step, or none,
   // every cross-step read would look like a same-step read, or nothing would
   // be checked at all -- and the file-level test above would still be green.
-  const steps = stepsOf(read("gradable-manifests.yml"));
+  // (It read gradable-manifests.yml until Dec 22, when that workflow was deleted with the source it read.)
+  const steps = stepsOf(read("agricharts-sweep.yml"));
   // checkout, Engine checkout (Oct 20), setup-node, then the job's own steps
-  assert.equal(steps.length, 8, steps.map((s) => s.name).join(" | "));
+  assert.equal(steps.length, 9, steps.map((s) => s.name).join(" | "));
   assert.equal(steps[1].name, "Engine checkout");
   assert.equal(steps[3].name, "Test the guards");
   assert.ok(steps.every((s) => s.job === 0));
-  assert.deepEqual([...steps[4].env], ["PARTNER"]);
+  assert.deepEqual([...steps[4].env], ["WRITE", "LIMIT", "START", "ONLY", "HOSTS", "CAPTURE"]);
 });
 
 test("a comment is not a read, and a commented-out redirect is not a write", () => {

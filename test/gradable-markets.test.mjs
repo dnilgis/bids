@@ -409,27 +409,9 @@ test("THE WHOLE SET LOADS: 152 markets, a report, and zero loader errors", () =>
   assert.equal(built.filter((x) => JSON.stringify(x).includes("SET THIS")).length, 0);
 });
 
-test("THE WORKFLOW LOADS EVERY MANIFEST BEFORE IT WRITES ANY", () => {
-  /* The first build of these produced 152 files and lib/sources.mjs refused all
-     152. A build that does not load must never reach sources/. */
-  const y = readFileSync(new URL("../.github/workflows/gradable-manifests.yml", import.meta.url), "utf8");
-  assert.match(y, /name: They must load/, "the load gate is gone");
-  assert.match(y, /loadSources/, "nothing checks the manifests against the loader");
-  assert.match(y, /SET THIS/, "the placeholder check is gone");
-  /* The load step has no `if:`, so it runs on a dry run too. */
-  const load = y.slice(y.indexOf("name: They must load"), y.indexOf("name: Write and commit"));
-  assert.doesNotMatch(load, /^\s+if:/m, "the load gate only runs when committing");
-  /* And the write step does. */
-  assert.match(y, /name: Write and commit\n\s+if: \$\{\{ inputs\.commit \}\}/);
-});
-
-test("nothing publishes without the second box", () => {
-  const y = readFileSync(new URL("../.github/workflows/gradable-manifests.yml", import.meta.url), "utf8");
-  const enable = y.slice(y.indexOf("      enable:"), y.indexOf("permissions:"));
-  assert.match(enable, /default: false/, "enable is defaulted on");
-  assert.match(y, /if \[ "\$ENABLE" = "true" \]; then ARGS="\$ARGS --enable"; fi/);
-  assert.match(y, /transport === "rehearsal"/, "a rehearsal report could reach the manifest builder");
-});
+/* The two tests of gradable-manifests.yml's wiring (its load gate and its second box) went with
+   that workflow on Dec 22, when the owner stopped reading gradable.com; test/gradable-boards.test.mjs
+   checks that no workflow runs this reader. */
 
 test("THE MANIFEST CARRIES THEIR COUNTRY, from their own country_code", () => {
   /* Not inferred from the state: `country_code` is on the address of all 152,
