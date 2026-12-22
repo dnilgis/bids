@@ -161,7 +161,7 @@ function fakeWeb(pages) {
     asked.push({ url, ua: opts.headers?.["user-agent"], redirect: opts.redirect });
     const p = pages[url] ?? { status: 404, body: "" };
     const headers = new Map(Object.entries({ "content-type": "text/html", ...(p.headers ?? {}) }));
-    return { status: p.status ?? 200, ok: (p.status ?? 200) < 300, url, headers: { get: (k) => headers.get(k.toLowerCase()) ?? null },
+    return { status: p.status ?? 200, ok: (p.status ?? 200) < 300, url, headers: { get: (k) => headers.get(k.toLowerCase()) ?? null, forEach: (fn) => headers.forEach((v, k) => fn(v, k)) },
       text: async () => p.body ?? "" };
   };
   f.asked = asked;
@@ -451,6 +451,34 @@ test("every planted line that is not the elevator's own business number gives no
     "two grain lines": `<p>Grain: 319-555-0101</p><p>Grain desk: 319-555-0102</p>`,
   };
   for (const [name, html] of Object.entries(NOTHING)) assert.equal(one(html), null, name);
+  /* Checker round 2 (2026-12-22): each of these was still taken. Fax first; a
+     person's line, a department, another town or a support desk gives nothing. */
+  const ROUND2 = {
+    "'Fax number is' then 'Office N'": `<p>Fax number is</p><p>Office 319-555-0101</p>`,
+    "'Duane Miller: N'": `<p>Duane Miller: 319-555-0101</p>`,
+    "'Call Dave: N'": `<p>Call Dave: 319-555-0101</p>`,
+    "an h3 name, a title, then 'Office: N'": `<h3>Duane Ostrander</h3><p>Location Lead</p><p>Office: 319-555-0101</p>`,
+    "a fa-fax icon then N": `<p><i class="fa fa-fax"></i> 319-555-0101</p>`,
+    "'Fx: N'": `<p>Fx: 319-555-0101</p>`,
+    "the fax column of a Phone/Fax table": `<table><tr><th>Location</th><th>Fax</th></tr><tr><td>Town</td><td>319-555-0101</td></tr></table>`,
+    "'Phone / Fax' with two numbers": `<p>Phone / Fax: 319-555-0101 / 319-555-0102</p>`,
+    "a fa-mobile icon then N": `<p><i class="fas fa-mobile-alt"></i> 319-555-0101</p>`,
+    "N with a person's name below": `<p>319-555-0101</p><p>Duane Ostrander</p>`,
+    "an h3 person above": `<h3>Duane Ostrander</h3><p>319-555-0101</p>`,
+    "'Duane Schmidt, Grain Sales N'": `<p>Duane Schmidt, Grain Sales 319-555-0101</p>`,
+    "a Trucking heading": `<h3>Trucking</h3><p>Phone: 319-555-0101</p>`,
+    "an Agronomy Center heading with an address before the number": `<h3>Agronomy Center</h3><p>100 Main St</p><p>319-555-0101</p>`,
+    "'AgSites Support: N'": `<p>AgSites Support: 319-555-0101</p>`,
+  };
+  for (const [name, html] of Object.entries(ROUND2)) assert.equal(one(html), null, name);
+  /* Towns: a Parkersburg heading on a site whose only board is Dike is not Dike's;
+     a street named Dike is not the town; a list of towns then a head office line is no one's. */
+  const dike = { location: "Dike" };
+  assert.equal(one(`<h3>Parkersburg</h3><p>Phone: 319-555-0101</p>`, dike), null, "Parkersburg heading");
+  assert.equal(one(`<h3>Parkersburg</h3><p>100 Dike Road</p><p>Phone: 319-555-0101</p>`, dike), null, "Dike Road under Parkersburg");
+  assert.equal(one(`<ul><li>Dike</li><li>Parkersburg</li><li>Aplington</li></ul><p>Corporate Office: 319-555-0101</p>`, dike), null, "a list of towns");
+  /* A heading without a state is fine when it is this town. */
+  assert.equal(one(`<h3>Dike</h3><p>Phone: 319-555-0101</p>`, dike), "319-555-0101");
   /* The same shapes that ARE the business still give the number. */
   assert.equal(one(`<p>Town, IA 50000</p><p>Phone: 319-555-0101</p><p>Fax: 319-555-0102</p>`), "319-555-0101");
   assert.equal(one(`<h3>Grain</h3><p>Phone: 319-555-0101</p>`), "319-555-0101");
@@ -489,6 +517,24 @@ test("a bot check is a no on any status, and Cloudflare's passive script is not 
   const web = fakeWeb({ "https://elev.example/robots.txt": { status: 404 }, "https://elev.example/": { body: newcoop } });
   assert.equal((await readSite(site("elev.example"), { fetchImpl: web, gate: clockGate().gate })).status, "read");
   assert.equal(botSign({ headers: { "cf-mitigated": "challenge" }, body: "" }), "cf-mitigated: challenge");
+});
+
+test("Incapsula's resource script on an ordinary page is not a bot check; SiteGround's empty 202 is", async () => {
+  const pages = readdirSync(join(ROOT, "fixtures")).filter((f) => /^stonehedge-.*-page(-\d+)?\.html$/.test(f));
+  assert.ok(pages.length >= 10, "the stonehedge page fixtures are there");
+  const incap = pages.filter((f) => /_Incapsula_Resource/.test(readFileSync(join(ROOT, "fixtures", f), "utf8")));
+  assert.ok(incap.some((f) => /cendak/.test(f)) && incap.some((f) => /mrga/.test(f)), "CenDak and MRGA carry the script");
+  for (const f of pages) {
+    const body = readFileSync(join(ROOT, "fixtures", f), "utf8");
+    assert.equal(botSign({ body }), "", f);
+    const web = fakeWeb({ "https://elev.example/robots.txt": { status: 404 }, "https://elev.example/": { body } });
+    assert.notEqual((await readSite(site("elev.example"), { fetchImpl: web, gate: clockGate().gate })).status, "refused", f);
+  }
+  /* The real Incapsula block page is still one. */
+  assert.ok(botSign({ body: "<html><body>Request unsuccessful. Incapsula incident ID: 1</body></html>" }));
+  const sg = fakeWeb({ "https://elev.example/robots.txt": { status: 404 }, "https://elev.example/": { status: 202, headers: { "sg-captcha": "challenge" }, body: "" } });
+  assert.equal((await readSite(site("elev.example"), { fetchImpl: sg, gate: clockGate().gate })).status, "refused");
+  assert.ok(botSign({ headers: { "sg-captcha": "challenge" }, body: "" }));
 });
 
 test("robots.txt: a redirect off the site reads nothing; a 5xx or no answer is unreachable, not a no; the gap holds", async () => {
