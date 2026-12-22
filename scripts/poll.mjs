@@ -1244,5 +1244,18 @@ console.log(`\n${summary}${wrote.length ? ` | wrote ${wrote.length}` : " | no ch
             `${moved.length ? ` | moved: ${moved.join(", ")}` : ""}`);
 
 /* Fail only when EVERY source refused. One elevator redesigning their page
-   must never stop the other ninety-nine. */
-if (ok.length === 0) { console.error("FAILED: every source refused"); process.exit(1); }
+   must never stop the other ninety-nine.
+ *
+ * AND ONLY WHEN THAT SAYS SOMETHING ABOUT OUR CODE -- 2026-12-22. With two reads
+ * a trading day (lib/schedule.mjs), a pass outside the slots asks only the four
+ * partner feeds, or nothing at all. All four failing means a partner is down,
+ * not that this reader broke, and nothing due is the schedule working. A red
+ * run means our code broke: it needs at least RED_MIN_ASKED scheduled boards
+ * asked in the pass and none read. Anything less is a warning. */
+const RED_MIN_ASKED = 5;
+const askedScheduled = results.filter((r) => r.health !== "skipped" && isScheduled(r.platform)).length;
+if (ok.length === 0 && askedScheduled >= RED_MIN_ASKED) { console.error("FAILED: every source refused"); process.exit(1); }
+if (ok.length === 0)
+  console.error(`::warning title=no board read this pass::${results.length ? `${results.length} source(s) were due and none `
+    + `was read (${askedScheduled} scheduled board(s) asked; fewer than ${RED_MIN_ASKED}, so this is a source being `
+    + `down, not the reader)` : "nothing was due this pass (two reads a trading day, lib/schedule.mjs)"}.`);

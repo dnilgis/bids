@@ -257,3 +257,57 @@ test("poll.mjs end to end: a 429 with Retry-After holds every board on that host
     assert.match(rb?.error ?? "", /answered 429 .* every board on that host waits/, p2.out.slice(-1500));
   } finally { srv.close(); }
 });
+
+/* A RED RUN MEANS OUR CODE BROKE, NOT THAT A PARTNER WAS DOWN -- 2026-12-22.
+ * Outside the two read slots a pass asks only the partner feeds (or nothing). */
+function runPollEnv(T, env) {
+  return new Promise((res) => {
+    const c = spawn(process.execPath, ["scripts/poll.mjs"], { cwd: T, env: { ...process.env, READ_ALL: "", ...env } });
+    let out = "";
+    c.stdout.on("data", (d) => { out += d; }); c.stderr.on("data", (d) => { out += d; });
+    const t = setTimeout(() => c.kill("SIGKILL"), 100000);
+    c.on("close", (code) => { clearTimeout(t); res({ code, out }); });
+  });
+}
+function scratch(port, manifests) {
+  const T = mkdtempSync(join(tmpdir(), "poll-quiet-"));
+  for (const d of ["scripts", "sources", "data"]) mkdirSync(join(T, d));
+  copyFileSync(join(ROOT, "scripts/poll.mjs"), join(T, "scripts/poll.mjs"));
+  symlinkSync(join(ROOT, "lib"), join(T, "lib"));
+  if (existsSync(join(ROOT, "package.json"))) copyFileSync(join(ROOT, "package.json"), join(T, "package.json"));
+  for (const m of manifests) writeFileSync(join(T, "sources", `${m.id}.json`), JSON.stringify(m, null, 2));
+  return T;
+}
+
+test("poll.mjs: only partner feeds due and all of them down, or nothing due, is a warning and exit 0; five boards all failing is still red",
+  { timeout: 300000 }, async () => {
+  const srv = createServer((req, res) => { res.writeHead(500, { "content-type": "text/plain" }); res.end("down"); });
+  const port = await new Promise((r) => srv.listen(0, "127.0.0.1", () => r(srv.address().port)));
+  try {
+    /* 1. the partner feed is down: a warning, not a red run */
+    const feed = JSON.parse(readFileSync(join(ROOT, "sources/flashgrain-thorp.json"), "utf8"));
+    feed.url = `http://127.0.0.1:${port}/feed/thorp.json`;
+    delete feed.altUrls;
+    const p1 = await runPollEnv(scratch(port, [feed]), {});
+    assert.equal(p1.code, 0, p1.out.slice(-1500));
+    assert.match(p1.out, /::warning title=no board read this pass::1 source\(s\) were due and none was read/);
+    assert.doesNotMatch(p1.out, /FAILED: every source refused/);
+
+    /* 2. nothing due: a board asked moments ago is not due on any clock */
+    const board = JSON.parse(readFileSync(join(ROOT, "sources/adellcoop-adell.json"), "utf8"));
+    board.url = `http://127.0.0.1:${port}/board`;
+    delete board.altUrls;
+    const T2 = scratch(port, [board]);
+    writeFileSync(join(T2, "data/index.json"), JSON.stringify({ sources: [
+      { id: board.id, url: board.url, platform: board.platform, fails: 0, attemptedAt: new Date().toISOString() }] }));
+    const p2 = await runPollEnv(T2, {});
+    assert.equal(p2.code, 0, p2.out.slice(-1500));
+    assert.match(p2.out, /::warning title=no board read this pass::nothing was due this pass/);
+
+    /* 3. five scheduled boards asked and none read: that is the reader, and it stays red */
+    const five = [1, 2, 3, 4, 5].map((n) => ({ ...board, id: `adellcoop-test${n}`, url: `http://127.0.0.1:${port}/board-${n}` }));
+    const p3 = await runPollEnv(scratch(port, five), { READ_ALL: "1" });
+    assert.equal(p3.code, 1, p3.out.slice(-1500));
+    assert.match(p3.out, /FAILED: every source refused/);
+  } finally { srv.close(); }
+});
