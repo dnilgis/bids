@@ -117,13 +117,22 @@ export async function readSite(site, { fetchImpl, gate, robotsCache = new Map(),
   return { status: "read", why: "", pages };
 }
 
-/* A licence roll that prints another number for the same business in the same town: reported, not resolved. */
-function rollConflict(m, phone, registry) {
+/* A licence roll that prints another number for the same business in the same
+   town: reported, not resolved. rolls is Map(orgKey -> Set(digits)). */
+export function rollNumbers(registry) {
+  const out = new Map();
+  for (const r of Object.values(registry ?? {})) {
+    const key = orgKey(r?.state, r?.location, r?.operator), d = digits10(r?.phone);
+    if (!key || !d) continue;
+    if (!out.has(key)) out.set(key, new Set());
+    out.get(key).add(d);
+  }
+  return out;
+}
+function rollConflict(m, phone, rolls) {
   const key = orgKey(m.state, m.town || m.location, m.operator);
-  if (!key) return false;
-  const r = registry[key];
-  const d = digits10(r?.phone);
-  return Boolean(d && d !== digits10(phone));
+  const set = key ? rolls.get(key) : null;
+  return Boolean(set && set.size && !set.has(digits10(phone)));
 }
 
 export async function run({ root, fetchImpl = fetch, today, read = false, gapMs = HOST_GAP_MS, sleep,
@@ -139,6 +148,7 @@ export async function run({ root, fetchImpl = fetch, today, read = false, gapMs 
   if (!read) return summary;
 
   const byId = new Map(manifests.map((m) => [m.id, m]));
+  const rolls = rollNumbers(registry);
   const townsOnHost = new Map();
   for (const m of manifests) {
     if (m.retired) continue;
@@ -174,7 +184,7 @@ export async function run({ root, fetchImpl = fetch, today, read = false, gapMs 
           const m = byId.get(id);
           const onDisk = readJson(m._file, null);
           if (!onDisk || digits10(onDisk.phone)) { entry.conflicts.push(id); summary.conflicts++; continue; }
-          if (rollConflict(m, f.phone, registry)) { entry.conflicts.push(id); summary.conflicts++; continue; }
+          if (rollConflict(m, f.phone, rolls)) { entry.conflicts.push(id); summary.conflicts++; continue; }
           onDisk.phone = f.phone;
           onDisk.phoneSource = f.phoneSource;
           writeFileSync(m._file, JSON.stringify(onDisk, null, 2) + "\n");

@@ -1,0 +1,82 @@
+# EACH ELEVATOR'S PHONE FROM ITS OWN WEBSITE, READ ONCE -- 2026-12-22.
+#
+# Owner, Dec 22: fill the missing phone numbers the right way, from each
+# elevator's own website, with the page and the day each number was read, so
+# anyone can check where it came from. One run, by hand: there is no schedule.
+#
+# What it reads: the home page, a contact page and a locations or about page of
+# each listed elevator that has no phone today and whose website on file is its
+# own domain (never a bid platform, data vendor, directory or social site).
+# The label is AGSIST/1.0 (lib/ua.mjs), robots.txt is obeyed, one request at a
+# time per host ten seconds apart, plain GET only. A 401, 403, 429 or a bot
+# check is a no, written down in data/own-site-phones.json, never asked again.
+#
+# What it writes: phone and phoneSource (kind, url, readOn, label) on each
+# board's manifest in sources/, and the per-site record. Counts only in the log.
+
+name: own-site phones (one run, by hand)
+
+on:
+  workflow_dispatch:
+    inputs:
+      budget:
+        description: "Seconds of wall clock the reading may spend"
+        default: "6000"
+
+concurrency:
+  group: own-site-phones
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+jobs:
+  read:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - name: Engine checkout
+        uses: ./.github/actions/engine
+        with:
+          token: ${{ secrets.PRIVATE_REPO_TOKEN }}
+          mode: ${{ vars.ENGINE_MODE }}
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      # The rules first: a reader that would take a fax, a cell or a vendor's
+      # page does not get to ask anybody anything.
+      - name: The rules, before anything is asked
+        run: |
+          node --test test/own-site-phones.test.mjs
+          node --test test/honest-agents.test.mjs
+
+      - name: Count, then read
+        env:
+          BUDGET: ${{ inputs.budget || '6000' }}
+        run: |
+          set -uo pipefail
+          node scripts/own-site-phones.mjs | tee /tmp/own-site-count.txt
+          node scripts/own-site-phones.mjs --read --budget "$BUDGET" | tee /tmp/own-site-read.txt
+          {
+            echo "### Own-site phones"
+            echo ""
+            echo '```'
+            cat /tmp/own-site-count.txt /tmp/own-site-read.txt
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      # The numbers it wrote pass the same guard every poll pass runs.
+      - name: The roster guard on what was written
+        run: node --test test/roster-phones.test.mjs
+
+      - name: Commit what was found
+        run: |
+          git config user.name  "agsist-bot"
+          git config user.email "bot@agsist.com"
+          git add sources/ data/own-site-phones.json
+          git diff --cached --quiet && { echo "nothing new"; exit 0; }
+          n=$(git diff --cached --name-only -- sources/ | wc -l | tr -d ' ')
+          bash scripts/commit-and-push.sh "own-site phones: $n boards given the number printed on their own site [skip ci]"
