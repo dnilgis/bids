@@ -176,36 +176,26 @@ test("only a mode that has been SEEN on a board is enabled", () => {
     assert.ok(!s._pending, `${s.id} is enabled and still carries a _pending`);
 });
 
-test("every POET manifest carries a coordinate and a corn band, and no guess", () => {
+test("every POET manifest is a listing-only record with a pin of its own, and no guess", () => {
+  /* Until 2026-12-22 every POET manifest carried their coordinate to the last
+     digit, a corn band and their rounding. The boards are no longer read and
+     nothing from their location list stays (keepListed): no street address,
+     no ZIP, no locationId, no band, and a pin from the state licence list or
+     the town centre, stated as such (pinFrom). The town and state still match
+     one of their markets, so no location was renamed on the way. */
   const dir = new URL("../sources/", import.meta.url);
   const poet = readdirSync(dir).filter((f) => f.startsWith("poetgrain-"))
     .map((f) => JSON.parse(readFileSync(new URL(f, dir), "utf8")));
-  const byId = new Map(marketsFrom(BOOT).map((m) => [String(m.marketId), m]));
+  assert.equal(poet.length, 35);
+  const towns = new Set(marketsFrom(BOOT).map((m) => `${m.city}|${m.state}`));
   for (const s of poet) {
     assert.deepEqual(validateSource(s), [], s.id);
-    /* bands is corn alone because commodity_settings names crop_id 1 and no
-       other, and their own table maps crop 1 to CN. Not a guess about what an
-       ethanol plant buys. */
-    assert.deepEqual(Object.keys(s.bands), ["corn"], s.id);
-    const m = byId.get(s.locationId);
-    assert.ok(m, `${s.id} names a market id not in their bootstrap`);
-    /* THEIRS, TO THE LAST DIGIT. A coordinate that has been rounded, nudged or
-       re-geocoded is no longer the measurement it claims to be.
-       EXCEPT A BOARD WE STOPPED READING (keepListed, 2026-12-22): nothing from
-       their location list stays. No street address, no ZIP, and a pin from the
-       state licence list or the town centre, stated as such (pinFrom). */
-    if (s.keepListed === true) {
-      assert.equal(s.address, null, s.id);
-      assert.equal(s.zip, null, s.id);
-      assert.ok(!(s.lat === m.lat && s.lon === m.lon), `${s.id} still carries their coordinate`);
-      assert.match(s.pinFrom ?? "", /^(Pinned at|No pin:)/, s.id);
-    } else {
-      assert.equal(s.lat, m.lat, s.id);
-      assert.equal(s.lon, m.lon, s.id);
-    }
-    assert.equal(s.location, m.city, `${s.id} town must be their normalised city`);
-    assert.equal(s.state, m.state, s.id);
-    assert.equal(s.cashRounding ?? null, m.cashRounding, `${s.id} mode must be their declaration`);
+    assert.equal(s.keepListed, true, s.id);
+    assert.equal(s.address, null, s.id);
+    assert.equal(s.zip, null, s.id);
+    for (const k of ["locationId", "bands", "cashRounding", "url", "browserPage"]) assert.ok(!(k in s), `${s.id} carries ${k}`);
+    assert.match(s.pinFrom ?? "", /^(Pinned at|No pin:)/, s.id);
+    assert.ok(towns.has(`${s.location}|${s.state}`), `${s.id}: ${s.location}, ${s.state} is not one of their towns`);
   }
 });
 
@@ -284,7 +274,7 @@ const SOURCE = {
   locationId: "331845223", bands: { corn: [2.0, 12.0] },
   cadence: "grain-day", provenance: "scraped", enabled: true,
   cashRounding: "floor-cent", cashRoundingCents: 0,
-  lat: 45.29914855957031, lon: -96.51194763183594, zip: "57216",
+  lat: 45.3, lon: -96.5, zip: "57216",
   website: "https://poet.gradable.com/market/Big-Stone-City--SD",
   note: "test", publicNote: "test", inMerge: true,
 };
@@ -411,15 +401,17 @@ test("THE STATE IS THE TWO-LETTER CODE, never the spelled-out name", () => {
 });
 
 test("POET'S VALUES DO NOT MOVE. The fallbacks are additive or they are a rewrite", () => {
-  /* 35 POET manifests are committed with these bytes in them. A fallback that
-     changed the order would silently rewrite files a person has already read. */
+  /* A fallback that changed the order would silently rewrite files a person
+     has already read. The fixture's street lines and coordinates are synthetic
+     since 2026-12-22 (N Example Rd, coordinates to one decimal): the fields and
+     their order are what is tested, not the place. */
   const m = marketsFrom(BOOT).find((x) => x.marketId === 331845223);
   assert.equal(m.city, "Big Stone City");
   assert.equal(m.state, "SD");
   assert.equal(m.zip, "57216");
-  assert.equal(m.address, "48416 144th Street");
-  assert.equal(m.lat, 45.29914855957031);
-  assert.equal(m.lon, -96.51194763183594);
+  assert.equal(m.address, "5 EXAMPLE RD");
+  assert.equal(m.lat, 45.3);
+  assert.equal(m.lon, -96.5);
 });
 
 test("ADM DECLARES NO ROUNDING AT ALL, and nothing may assume one", () => {

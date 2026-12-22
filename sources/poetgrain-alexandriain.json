@@ -4,21 +4,9 @@
   "location": "Alexandria",
   "state": "IN",
   "platform": "gradable",
-  "url": "https://poet.gradable.com/api/commodities/v2/merchandising/instruments/market/331847579?offer_type=public",
-  "browserPage": "https://poet.gradable.com/market/Alexandria--IN",
-  "locationId": "331847579",
-  "bands": {
-    "corn": [
-      2.0,
-      12.0
-    ]
-  },
-  "cadence": "grain-day",
-  "provenance": "scraped",
+  "provenance": "listed",
   "enabled": false,
   "_pending": "Owner stopped all reads of gradable.com on 2026-12-21; this location's price comes from a source that is not Gradable.",
-  "cashRounding": "round-cent-either",
-  "cashRoundingCents": 0,
   "lat": 40.2561,
   "lon": -85.6681,
   "zip": null,
@@ -27,8 +15,8 @@
   "email": null,
   "website": null,
   "inMerge": true,
-  "note": "BUILT FROM POET'S OWN BOOTSTRAP, captured 2026-09-07 in discover run 92448826700 and committed as fixtures/gradable-poet-bootstrap.json. market id, town, state, zip, street address and the coordinate are copied verbatim from that payload; the coordinate is their geocoder's, recorded under geocodes[\\\"Google/Address\\\"]. Nothing here was looked up or derived. bands carries corn alone because this market's commodity_settings names crop_id 1 and no other, and POET's own table maps crop 1 to CN, Corn. Their board declares cash_rounding_mode \\\"half_down\\\" for that crop. ENABLED 2026-10-18: the half_down mapping was seen on a board. poetgrain-jewellia, which declares half_down too, was read 4,289 times from 2026-09-08 to 2026-10-18 and its residuals (basis plus futures, minus cash, in cents) were only -0.25, 0, 0.25, 0.5 (data/rounding-residuals.json): exactly the set half_down rounding produces (test/gradable.test.mjs), and never -0.5. This market's own rows still go through that check at every poll.",
-  "publicNote": "Their publicly posted cash board, read from the feed their own market page asks for. Cash and basis are their own commercial numbers. The futures quote is carried only so a consumer can re-check cash minus basis; it is not redistributed as a price feed.",
+  "note": "Listed, not read. AGSIST stopped reading this location's bid board on 2026-12-21 and keeps the location listed with no price from this source. Name and town are kept; where the pin comes from is in pinFrom.",
+  "publicNote": "Listed, not read: there is no price from this source.",
   "latPrecision": "town",
   "pinFrom": "Pinned at the centre of Alexandria's ZIPs (this repository's ZIP table), not from the stopped board's location list (2026-12-22); the street address and coordinate that list gave are removed.",
   "keepListed": true,

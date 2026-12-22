@@ -73,8 +73,8 @@ test("every stopped source stays listed, with no stopped-board link and no old b
 
 test("ADM Abilene KS is pinned from the state licence list, not the stopped board's point", () => {
   const s = stopped.find((x) => x.id === "adm-abileneks");
-  /* The stopped board's list put it at 38.91711, -97.21178, 210 NE 3rd St.
-     The Kansas licence roll's ADM Milling row in Abilene is at its ZIP centre. */
+  /* The Kansas licence roll's ADM Milling row in Abilene is at its ZIP centre;
+     nothing of the stopped board's own address or point is kept. */
   assert.deepEqual([s.lat, s.lon, s.latPrecision, s.address, s.zip], [38.9371, -97.2063, "town", null, null]);
   const places = JSON.parse(readFileSync(join(ROOT, "geocodes", "places.json"), "utf8"));
   assert.deepEqual(places.places["adm-abileneks"], { lat: 38.9371, lon: -97.2063, precision: "town", via: "licence-list" });
@@ -108,4 +108,14 @@ test("a stopped source the index still carries a read for is listed once and nev
   const out = listedLocations({ index, kept: [], files: new Map([[s.id, s]]), places: {} });
   assert.equal(out.filter((e) => e.source === s.id).length, 1);
   assert.equal(out[0].lastPricedAt, null);
+});
+
+test("validator: a listing-only record needs no url, page, location key or bands, and a read source still does", () => {
+  const listing = { ...man("adm-abileneks"), keepListed: true, platform: "gradable", note: "listed" };
+  assert.deepEqual(validateSource(listing), []);
+  const read = { ...man("x"), enabled: true, platform: "gradable" };
+  const errs = validateSource(read).join("\n");
+  for (const want of [/missing url/, /no bands/, /needs browserPage/, /no locationId/]) assert.match(errs, want);
+  const offOnly = { ...man("y"), platform: "gradable" };   // switched off, NOT keepListed: still a full manifest
+  assert.match(validateSource(offOnly).join("\n"), /missing url/);
 });

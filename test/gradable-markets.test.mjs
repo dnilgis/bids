@@ -128,33 +128,27 @@ test("THE CLI PASSES THE CAPTURE, and the default is not somebody's real run", (
     "the default capture line carries a real run number, which is a provenance claim");
 });
 
-test("THE SHIPPED POET MANIFESTS AGREE WITH THE READER, ALL 35 OF THEM", () => {
-  /* The strongest check available, and the one that says the fix is right
-     rather than merely different. Thirty-five POET manifests were written by a
-     person reading those boards. Matched to skeletons by locationId — not by
-     id, because poetgrain-bigstonecity was hand-named without the state suffix
-     slugOf produces — the rounding the reader derives equals the rounding that
-     shipped on every single one, the two nulls included.
-
-     The old hardcoded "floor-cent" DISAGREED WITH 18 OF THE 35. It had drifted
-     from the hand-written files and nothing noticed, because nothing compared
-     them. This test is that comparison. */
+test("THE 35 POET MANIFESTS ARE LISTING-ONLY RECORDS, AND THE READER STILL BUILDS 35 SKELETONS", () => {
+  /* Until 2026-12-22 this compared the rounding each shipped POET manifest
+     declared with the rounding the reader derives from their bootstrap, all 35
+     of them. The boards are no longer read (2026-12-21) and the manifests no
+     longer carry anything read from them (keepListed: no locationId, no
+     rounding, no bands), so there is nothing shipped to compare. What stays
+     true: the reader still turns the fixture into 35 skeletons with a stated
+     mode or an honest null, and no shipped POET manifest carries a read knob. */
   const dir = new URL("../sources/", import.meta.url);
   const skels = marketsFrom(POET).filter((m) => !m.demo && m.publicSite)
     .map((m) => skeletonFor(m, "poet", "poetgrain", "test capture"));
-  let compared = 0;
-  for (const s of skels) {
-    const hit = readdirSync(dir)
-      .filter((f) => f.startsWith("poetgrain-") && f.endsWith(".json"))
-      .map((f) => JSON.parse(readFileSync(new URL(f, dir), "utf8")))
-      .find((f) => String(f.locationId) === String(s.locationId));
-    if (!hit) continue;
-    compared++;
-    const shipped = hit.cashRounding === undefined ? null : hit.cashRounding;
-    assert.equal(shipped, s.cashRounding,
-      `${hit.id} shipped ${JSON.stringify(shipped)}; the reader says ${JSON.stringify(s.cashRounding)}`);
+  assert.equal(skels.length, 35, "the POET fixture no longer yields 35 skeletons");
+  for (const k of skels) assert.ok(k.cashRounding === null || typeof k.cashRounding === "string", k.id);
+  const shipped = readdirSync(dir).filter((f) => f.startsWith("poetgrain-") && f.endsWith(".json"))
+    .map((f) => JSON.parse(readFileSync(new URL(f, dir), "utf8")));
+  assert.equal(shipped.length, 35, "a committed POET manifest went missing");
+  for (const m of shipped) {
+    assert.equal(m.keepListed, true, m.id);
+    for (const k of ["locationId", "cashRounding", "cashRoundingCents", "bands", "url", "browserPage"])
+      assert.ok(!(k in m), `${m.id} still carries ${k}`);
   }
-  assert.equal(compared, 35, "a committed POET manifest went missing from the comparison");
 });
 
 /* ---------------------------------------------------------------------------
