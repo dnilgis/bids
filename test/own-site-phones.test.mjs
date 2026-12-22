@@ -15,7 +15,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { notOwnSite, targets, findNumbers, decide, nextPages, ownSiteSourced, isBotPage, botSign, NOT_OWN_HOSTS, KIND,
-  restrictedHosts, townWords, namesAnotherCompany, numberHash } from "../lib/own-site-phones.mjs";
+  restrictedHosts, townWords, namesAnotherCompany, numberHash, askAgain, REASK_DAYS } from "../lib/own-site-phones.mjs";
 import { stoppedOf } from "../lib/sources.mjs";
 import { areaCodeFits, STATE_AREA_CODES } from "../lib/area-codes.mjs";
 import { readSite, run, settle, LEDGER } from "../scripts/own-site-phones.mjs";
@@ -796,4 +796,144 @@ test("the record put back by the workflow keeps committed: false when the number
     assert.equal(rec2.hosts["a.example"].committed, undefined, "settled");
     assert.equal(rec2.hosts["a.example"].filled.a, numberHash("319-555-0101"));
   } finally { rmSync(t, { recursive: true, force: true }); }
+});
+
+/* ── round 5: yield on real pages, and the leaks the checker found ───────── */
+
+const ACME = (html, o = {}, t = null) => decide({ pages: [{ url: "https://x.example/", html: `<h1>Acme Grain</h1>\n${html}` }],
+  targets: t ?? [{ id: "t", operator: "Acme Grain", location: "Town", state: "IA", ...o }], readOn: "2026-12-22" });
+const oneOf = (html, o) => ACME(html, o).fill.get("t")?.phone ?? null;
+
+test("site chrome beside a phone line is not a person: footers, menus, app stores, legal lines, social links", () => {
+  const CHROME = ["Google Play", "App Store", "Download Our App", "Get It On Google Play", "Available On The App Store",
+    "Privacy Policy", "Terms Of Use", "Terms And Conditions", "All Rights Reserved", "Copyright Notice", "Site Map", "Sitemap",
+    "Follow Us", "Like Us On Facebook", "Connect With Us", "Quick Links", "Useful Links", "Sign Up", "Join Our Newsletter",
+    "Subscribe Now", "Customer Login", "My Account", "Pay Online", "Equal Opportunity Employer", "Accessibility Statement",
+    "Cookie Preferences", "Latest News", "Upcoming Events", "Contact Us", "Find Us", "Back To Top", "Board Of Directors",
+    "Annual Meeting", "Powered By Barchart", "Web Design By", "Facebook Twitter Instagram", "YouTube LinkedIn"];
+  for (const c of CHROME) {
+    assert.equal(oneOf(`<p>100 Main St<br>Town, IA 50000</p><p>Phone: 319-555-0101</p><p>${c}</p><p>${c.toUpperCase()}</p>`), "319-555-0101", c);
+  }
+});
+
+test("plain headed town sections each fill their own town", () => {
+  const tg = [{ id: "d", operator: "Acme Grain", location: "Dike", state: "IA" }, { id: "a", operator: "Acme Grain", location: "Allison", state: "IA" }];
+  const flat = ACME(`<h3>Dike</h3><p>Office: 319-555-0101</p><h3>Allison</h3><p>Office: 319-555-0102</p>`, {}, tg);
+  assert.equal(flat.fill.get("d")?.phone, "319-555-0101");
+  assert.equal(flat.fill.get("a")?.phone, "319-555-0102");
+  const bold = ACME(`<p><strong>Dike</strong></p><p>Office: 319-555-0101</p><p><strong>Allison</strong></p><p>Office: 319-555-0102</p>`, {}, tg);
+  assert.equal(bold.fill.get("d")?.phone, "319-555-0101");
+  assert.equal(bold.fill.get("a")?.phone, "319-555-0102");
+  /* A town list, each "Town: N", is each town's own (Scott Equity's footer). */
+  const list = ACME(`<p>Dike: 319-555-0101<br>Allison: 319-555-0102</p>`, {}, tg);
+  assert.equal(list.fill.get("d")?.phone, "319-555-0101");
+  assert.equal(list.fill.get("a")?.phone, "319-555-0102");
+});
+
+test("checker round 4 leaks: each is blank", () => {
+  const tg = [{ id: "d", operator: "Acme Grain", location: "Dike", state: "IA" }, { id: "a", operator: "Acme Grain", location: "Allison", state: "IA" }];
+  const multi = (html) => { const d = ACME(html, {}, tg); return [d.fill.get("d")?.phone ?? null, d.fill.get("a")?.phone ?? null]; };
+  /* A footer line after a town's section is not that town's. */
+  assert.deepEqual(multi(`<h3>Dike</h3><p>Grain: 319-555-0101</p><footer><p>Phone: 319-555-0109</p></footer>`), ["319-555-0101", null]);
+  assert.deepEqual(multi(`<div><h3>Dike</h3><p>Grain: 319-555-0101</p></div><p>Phone: 319-555-0109</p>`), ["319-555-0101", null]);
+  assert.deepEqual(multi(`<h3>Allison</h3><p>Main Office: 319-555-0109</p>`), [null, null], "a main office line is no yard's on a multi-town site");
+  assert.deepEqual(multi(`<h3>Dike</h3><div class="site-footer"><p>Phone: 319-555-0109</p></div>`), [null, null]);
+  /* Stacked headings: which number is whose is not said. */
+  assert.deepEqual(multi(`<h3>Dike</h3><h3>Allison</h3><p>Office: 319-555-0101</p><p>Office: 319-555-0102</p>`), [null, null]);
+  assert.deepEqual(multi(`<div class="row"><h3>Dike</h3><h3>Allison</h3></div><div class="row"><p>Office: 319-555-0101</p><p>Office: 319-555-0102</p></div>`), [null, null]);
+  assert.deepEqual(multi(`<table><tr><th>Dike</th><th>Allison</th></tr><tr><td>Office</td><td>319-555-0101</td><td>319-555-0102</td></tr></table>`), [null, null],
+    "columns that do not line up");
+  const ok = multi(`<table><tr><th>Dike</th><th>Allison</th></tr><tr><td>Phone: 319-555-0101</td><td>Phone: 319-555-0102</td></tr></table>`);
+  assert.deepEqual(ok, ["319-555-0101", "319-555-0102"], "columns that line up give each its own");
+  /* One-town board: a head office address with a town and ZIP and no comma; another place's elevator. */
+  const dike = { location: "Dike" };
+  assert.equal(oneOf(`<p>Head office: 100 Main St Parkersburg IA 50665</p><p>Phone: 319-555-0101</p>`, dike), null);
+  assert.equal(oneOf(`<p>Parkersburg, Iowa 50665</p><p>Phone: 319-555-0101</p>`, dike), null);
+  assert.equal(oneOf(`<h3>Parkersburg Grain</h3><p>Phone: 319-555-0101</p>`, dike), null);
+  assert.equal(oneOf(`<p>Call the Parkersburg Elevator for bids.</p><p>Phone: 319-555-0101</p>`, dike), null);
+  /* Staff by class or id, any case, any place in the word. */
+  for (const w of [`<div class="staffMember">`, `<div class="StaffCard">`, `<div class="contact-card">`, `<div id="staff">`, `<div class="EmployeeList">`, `<div class="ourTeam">`])
+    assert.equal(oneOf(`${w}<p>Phone: 319-555-0101</p></div>`), null, w);
+  /* Names: initials, accents, a surname and an initial, lower case. */
+  for (const n of ["D. Schmidt", "José Peña", "Schmidt, D.", "duane schmidt", "Contact: d. schmidt"])
+    assert.equal(oneOf(`<p>${n}</p><p>Phone: 319-555-0101</p>`), null, n);
+  /* A tel link that says cell, mobile or fax; fax by class, title or href. */
+  for (const t of [`<a href="tel:3195550101" title="Cell">Phone: 319-555-0101</a>`, `<a href="tel:3195550101" class="mobile">Phone: 319-555-0101</a>`,
+    `<span class="cell-phone"><a href="tel:3195550101">Phone: 319-555-0101</a></span>`, `<a href="tel:3195550101" aria-label="Fax">Phone: 319-555-0101</a>`,
+    `<span class="fax-number">Phone: <a href="tel:3195550101">319-555-0101</a></span>`])
+    assert.equal(oneOf(`<p>${t}</p>`), null, t);
+  for (const t of [`<p>Phone: 319-555-0101</p><p class="fax">319-555-0102 ext</p>`, `<p>Phone: 319-555-0101</p><p title="Fax">319-555-0102 ext</p>`,
+    `<p>Phone: 319-555-0101</p><p><a href="fax:3195550102">send us a page</a></p>`, `<p class="fax">Phone: 319-555-0101</p>`])
+    assert.equal(oneOf(t), null, t);
+  /* A grid cell is not a cell phone. */
+  assert.equal(oneOf(`<div class="cell large-6"><p><a href="tel:3195550101">Phone: 319-555-0101</a></p></div>`), "319-555-0101");
+});
+
+test("a site read that filled nothing is asked again after 90 days, not sooner; a refusal or a filled read never", () => {
+  assert.equal(REASK_DAYS, 90);
+  const read0 = { status: "read", on: "2026-12-22", lastAsked: "2026-12-22", filled: {} };
+  assert.equal(askAgain(read0, "2027-01-10"), false);
+  assert.equal(askAgain(read0, "2027-03-21"), false, "89 days");
+  assert.equal(askAgain(read0, "2027-03-22"), true, "90 days");
+  assert.equal(askAgain({ status: "read", on: "2026-12-22", filled: {} }, "2027-03-22"), true, "an old record without lastAsked counts from its day");
+  assert.equal(askAgain({ status: "read", on: "2026-01-01", filled: { a: "x" } }, "2027-12-01"), false, "a site that filled a board is done");
+  for (const st of ["refused", "robots", "offsite"]) assert.equal(askAgain({ status: st, on: "2025-01-01" }, "2027-12-01"), false, st);
+  assert.equal(askAgain({ status: "unreachable", on: "2026-12-22" }, "2026-12-23"), true);
+  assert.equal(askAgain({ status: "read", on: "2026-12-22", committed: false, filled: { a: "x" } }, "2026-12-22"), true);
+});
+
+test("a site read that filled nothing: the run records lastAsked and asks again only after 90 days", async () => {
+  const t = scratch();
+  try {
+    const empty = { "https://elev.example/robots.txt": { status: 404 }, "https://elev.example/": { body: "<p>No numbers here</p>" },
+      "https://nope.example/robots.txt": { status: 404 }, "https://nope.example/": { status: 403 } };
+    await run({ root: t, fetchImpl: fakeWeb(empty), today: "2026-12-22", read: true, gapMs: 0, log: () => {} });
+    const rec = JSON.parse(readFileSync(join(t, LEDGER), "utf8")).hosts["elev.example"];
+    assert.equal(rec.lastAsked, "2026-12-22");
+    assert.deepEqual(rec.filled, {});
+    settle({ root: t, log: () => {} });
+    const soon = fakeWeb(empty);
+    await run({ root: t, fetchImpl: soon, today: "2027-02-01", read: true, gapMs: 0, log: () => {} });
+    assert.ok(!soon.asked.some((a) => /elev\.example/.test(a.url)), "not before 90 days");
+    const later = fakeWeb(empty);
+    await run({ root: t, fetchImpl: later, today: "2027-03-23", read: true, gapMs: 0, log: () => {} });
+    assert.ok(later.asked.some((a) => a.url === "https://elev.example/"), "asked again after 90 days");
+    assert.ok(!later.asked.some((a) => /nope\.example/.test(a.url)), "a refusal is never asked again");
+  } finally { rmSync(t, { recursive: true, force: true }); }
+});
+
+test("every captured page in fixtures/: decide() fills exactly the business lines checked by hand", () => {
+  /* Each captured page is read as its site would be: the boards whose id starts
+     with a word of the file name, every page of that site together. Each fill
+     below was checked by hand on the page: the elevator's own Phone, Ph or
+     Call Us line under its own address, or the town list in Scott Equity's
+     footer. The numbers are pinned by fingerprint (numberHash), with the label
+     and the page. A change to the rules or to the boards that moves this list
+     is checked by hand again before the pins move. 2026-12-22: 0 before this
+     round (site chrome read as names), 9 after. */
+  const PINS = {
+    "burgessgrain-clinton": ["15a85e2fd8fe476f", "Phone", "cashbidssingle-burgessgrain-2026-10-27.html"],
+    "dellrapidscoopgrain-dellrapids": ["71983cebdfc88362", "Phone", "cashbidssingle-dellrapidscoopgrain-2026-10-27.html"],
+    "emeradofarmerselevator-emerado": ["ae34b620f5c710d5", "Phone", "cashbidssingle-emeradofarmerselevator-2026-10-27.html"],
+    "jorgensenfe-williamston": ["a1a5f2c7dabc77e1", "Call Us", "cashbidssingle-jorgensenfe-2026-10-27.html"],
+    "ndmgrain-grandforks": ["e4dfa6bd40828d4f", "Phone", "cashbidssingle-ndmgrain-2026-10-27.html"],
+    "stewartgrain-williamsport": ["c787f8e55a5aa3a6", "Phone", "cashbidssingle-stewartgrain-2026-10-27.html"],
+    "milnorgrain-milnor": ["142890ebc73310da", "Ph", "stonehedge-milnorgrain-page.html"],
+    "scottequityexchange-scott": ["8b8037d5c924962e", "Scott", "stonehedge-scottequityexchange-page.html"],
+    "scottequityexchange-vanwert": ["7c7521f154c3ebf6", "Van Wert", "stonehedge-scottequityexchange-page.html"],
+  };
+  const ms = readdirSync(join(ROOT, "sources")).filter((f) => f.endsWith(".json")).map((f) => JSON.parse(readFileSync(join(ROOT, "sources", f), "utf8"))).filter((m) => !m.retired && m.id);
+  const by = new Map(); for (const m of ms) { const p = m.id.split("-")[0]; if (!by.has(p)) by.set(p, []); by.get(p).push(m); }
+  const sites = new Map();
+  for (const f of readdirSync(join(ROOT, "fixtures")).filter((f) => /\.html?$/.test(f)).sort()) {
+    const p = f.replace(/\.html?$/, "").split("-").find((t) => by.has(t));
+    if (p) { if (!sites.has(p)) sites.set(p, []); sites.get(p).push(f); }
+  }
+  assert.ok(sites.size >= 80, `${sites.size} sites`);
+  const got = {};
+  for (const [p, files] of sites) {
+    const d = decide({ pages: files.map((f) => ({ url: `https://${p}.example/${f}`, html: readFileSync(join(ROOT, "fixtures", f), "utf8") })), targets: by.get(p), readOn: "2026-12-22" });
+    for (const [id, x] of d.fill) got[id] = [numberHash(x.phone), x.phoneSource.label, x.phoneSource.url.split("/").pop()];
+  }
+  assert.deepEqual(got, PINS);
 });

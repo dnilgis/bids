@@ -194,7 +194,7 @@ export async function run({ root, fetchImpl = fetch, today, read = false, gapMs 
   if (!DAY.test(String(today ?? ""))) throw new Error("today must be YYYY-MM-DD");
   const { manifests, merged, ledger, registry, index } = loadInputs(root);
   const restricted = restrictedHosts({ manifests, index, stoppedOf });
-  const { sites, counts, why } = targets({ manifests, merged, ledger, restricted });
+  const { sites, counts, why } = targets({ manifests, merged, ledger, restricted, today });
   log(`places listed without a phone, on an elevator's own site: ${counts.targets} on ${counts.sites} sites`);
   log(`not asked: ${counts.hasPhone} boards with a phone, ${counts.placeHasPhone} places with a phone from another board, ` +
       `${counts.noOwnSite} with no own site on file, ${counts.restricted} on a site that stopped or refused our readers ` +
@@ -227,7 +227,7 @@ export async function run({ root, fetchImpl = fetch, today, read = false, gapMs 
       try { r = await readSite(site, { fetchImpl, gate }); }
       catch (e) { r = { status: "unreachable", why: String(e?.message ?? e).slice(0, 120), pages: [] }; }
       summary[r.status] = (summary[r.status] ?? 0) + 1;
-      const entry = { host: site.host, ...(site.scope ? { scope: site.scope } : {}), status: r.status, on: today, ids: site.ids };
+      const entry = { host: site.host, ...(site.scope ? { scope: site.scope } : {}), status: r.status, on: today, lastAsked: today, ids: site.ids };
       if (r.why) entry.why = r.why;
       if (r.status === "read") {
         /* Not read for good until its numbers are committed: --settle clears this
