@@ -23,8 +23,8 @@ import { readFileSync, readdirSync } from "node:fs";
 import { skeletonFor, slugOf } from "../scripts/gradable-markets.mjs";
 import { marketsFrom } from "../lib/adapters/gradable.mjs";
 
-const POET = readFileSync(new URL("../fixtures/gradable-poet-bootstrap.json", import.meta.url), "utf8");
-const ADM  = readFileSync(new URL("../fixtures/gradable-adm-bootstrap.json", import.meta.url), "utf8");
+const POET = readFileSync(new URL("../test/fixtures/gradable-min/poet-bootstrap.json", import.meta.url), "utf8");
+const ADM  = readFileSync(new URL("../test/fixtures/gradable-min/adm-bootstrap.json", import.meta.url), "utf8");
 
 const skels = (body, partner, slug) =>
   marketsFrom(body).filter((m) => !m.demo && m.publicSite)
@@ -128,33 +128,27 @@ test("THE CLI PASSES THE CAPTURE, and the default is not somebody's real run", (
     "the default capture line carries a real run number, which is a provenance claim");
 });
 
-test("THE SHIPPED POET MANIFESTS AGREE WITH THE READER, ALL 35 OF THEM", () => {
-  /* The strongest check available, and the one that says the fix is right
-     rather than merely different. Thirty-five POET manifests were written by a
-     person reading those boards. Matched to skeletons by locationId — not by
-     id, because poetgrain-bigstonecity was hand-named without the state suffix
-     slugOf produces — the rounding the reader derives equals the rounding that
-     shipped on every single one, the two nulls included.
-
-     The old hardcoded "floor-cent" DISAGREED WITH 18 OF THE 35. It had drifted
-     from the hand-written files and nothing noticed, because nothing compared
-     them. This test is that comparison. */
+test("THE 35 POET MANIFESTS ARE LISTING-ONLY RECORDS, AND THE READER STILL BUILDS 35 SKELETONS", () => {
+  /* Until 2026-12-22 this compared the rounding each shipped POET manifest
+     declared with the rounding the reader derives from their bootstrap, all 35
+     of them. The boards are no longer read (2026-12-21) and the manifests no
+     longer carry anything read from them (keepListed: no locationId, no
+     rounding, no bands), so there is nothing shipped to compare. What stays
+     true: the reader still turns the fixture into 35 skeletons with a stated
+     mode or an honest null, and no shipped POET manifest carries a read knob. */
   const dir = new URL("../sources/", import.meta.url);
   const skels = marketsFrom(POET).filter((m) => !m.demo && m.publicSite)
     .map((m) => skeletonFor(m, "poet", "poetgrain", "test capture"));
-  let compared = 0;
-  for (const s of skels) {
-    const hit = readdirSync(dir)
-      .filter((f) => f.startsWith("poetgrain-") && f.endsWith(".json"))
-      .map((f) => JSON.parse(readFileSync(new URL(f, dir), "utf8")))
-      .find((f) => String(f.locationId) === String(s.locationId));
-    if (!hit) continue;
-    compared++;
-    const shipped = hit.cashRounding === undefined ? null : hit.cashRounding;
-    assert.equal(shipped, s.cashRounding,
-      `${hit.id} shipped ${JSON.stringify(shipped)}; the reader says ${JSON.stringify(s.cashRounding)}`);
+  assert.equal(skels.length, 35, "the POET fixture no longer yields 35 skeletons");
+  for (const k of skels) assert.ok(k.cashRounding === null || typeof k.cashRounding === "string", k.id);
+  const shipped = readdirSync(dir).filter((f) => f.startsWith("poetgrain-") && f.endsWith(".json"))
+    .map((f) => JSON.parse(readFileSync(new URL(f, dir), "utf8")));
+  assert.equal(shipped.length, 35, "a committed POET manifest went missing");
+  for (const m of shipped) {
+    assert.equal(m.keepListed, true, m.id);
+    for (const k of ["locationId", "cashRounding", "cashRoundingCents", "bands", "url", "browserPage"])
+      assert.ok(!(k in m), `${m.id} still carries ${k}`);
   }
-  assert.equal(compared, 35, "a committed POET manifest went missing from the comparison");
 });
 
 /* ---------------------------------------------------------------------------
@@ -170,7 +164,7 @@ import { validateSource, loadSources } from "../lib/sources.mjs";
 import { countryOfState, CURRENCY_OF_COUNTRY } from "../lib/currency.mjs";
 
 const reading = (over = {}) => ({
-  marketId: 371713182, rows: 12,
+  marketId: 900247898, rows: 12,
   crops: [
     { code: "02", commodity: "Corn", unresolved: false, rows: 6, deliveries: 2, band: "corn", range: [2, 12] },
     { code: "01", commodity: "Soybeans", unresolved: false, rows: 6, deliveries: 2, band: "soybean", range: [6, 32] },
@@ -190,7 +184,7 @@ const reading = (over = {}) => ({
    made the first version of this helper produce a Saskatchewan market in the
    United States, which lib/sources.mjs then refused for quoting CAD. */
 const skelFor = (state = "KS") => ({
-  ...skeletonFor(marketsFrom(ADM).find((m) => m.marketId === 371713182), "adm", "adm", "test capture"),
+  ...skeletonFor(marketsFrom(ADM).find((m) => m.marketId === 900247898), "adm", "adm", "test capture"),
   state,
   country: countryOfState(state),
 });
@@ -415,27 +409,9 @@ test("THE WHOLE SET LOADS: 152 markets, a report, and zero loader errors", () =>
   assert.equal(built.filter((x) => JSON.stringify(x).includes("SET THIS")).length, 0);
 });
 
-test("THE WORKFLOW LOADS EVERY MANIFEST BEFORE IT WRITES ANY", () => {
-  /* The first build of these produced 152 files and lib/sources.mjs refused all
-     152. A build that does not load must never reach sources/. */
-  const y = readFileSync(new URL("../.github/workflows/gradable-manifests.yml", import.meta.url), "utf8");
-  assert.match(y, /name: They must load/, "the load gate is gone");
-  assert.match(y, /loadSources/, "nothing checks the manifests against the loader");
-  assert.match(y, /SET THIS/, "the placeholder check is gone");
-  /* The load step has no `if:`, so it runs on a dry run too. */
-  const load = y.slice(y.indexOf("name: They must load"), y.indexOf("name: Write and commit"));
-  assert.doesNotMatch(load, /^\s+if:/m, "the load gate only runs when committing");
-  /* And the write step does. */
-  assert.match(y, /name: Write and commit\n\s+if: \$\{\{ inputs\.commit \}\}/);
-});
-
-test("nothing publishes without the second box", () => {
-  const y = readFileSync(new URL("../.github/workflows/gradable-manifests.yml", import.meta.url), "utf8");
-  const enable = y.slice(y.indexOf("      enable:"), y.indexOf("permissions:"));
-  assert.match(enable, /default: false/, "enable is defaulted on");
-  assert.match(y, /if \[ "\$ENABLE" = "true" \]; then ARGS="\$ARGS --enable"; fi/);
-  assert.match(y, /transport === "rehearsal"/, "a rehearsal report could reach the manifest builder");
-});
+/* The two tests of gradable-manifests.yml's wiring (its load gate and its second box) went with
+   that workflow on Dec 22, when the owner stopped reading gradable.com; test/gradable-boards.test.mjs
+   checks that no workflow runs this reader. */
 
 test("THE MANIFEST CARRIES THEIR COUNTRY, from their own country_code", () => {
   /* Not inferred from the state: `country_code` is on the address of all 152,
@@ -452,12 +428,14 @@ test("THE MANIFEST CARRIES THEIR COUNTRY, from their own country_code", () => {
 });
 
 test("THE COMMITTED ADM REPORT BUILDS 122 MANIFESTS THAT ALL LOAD", () => {
-  /* The end of the chain, on the real thing. data/gradable/adm-boards.json was
-     written by a run that read 122 of ADM's boards over a plain fetch on
-     2026-09-15. No stand-in, no fixture I wrote: the file in this repository.
+  /* The end of the chain. test/fixtures/gradable-min/adm-boards.json is a
+     SYNTHETIC boards report (2026-12-22): 122 readings built by readingFor from
+     made-up boards in the shape of the 2026-09-15 run, with made-up ids, names
+     and row counts and the crops, currencies, units and rounding modes of that
+     run. The report a run would write, without a number read from a board.
      Every earlier version of this builder produced manifests lib/sources.mjs
      refused — 152 of 152 on the first, then 2 of 122 on the fifth. */
-  const path = new URL("../data/gradable/adm-boards.json", import.meta.url);
+  const path = new URL("../test/fixtures/gradable-min/adm-boards.json", import.meta.url);
   const report = JSON.parse(readFileSync(path, "utf8"));
   assert.equal(reportRefusal(report, "adm"), null);
   assert.equal(report.transport, "fetch");
@@ -482,7 +460,7 @@ test("THE COMMITTED ADM REPORT BUILDS 122 MANIFESTS THAT ALL LOAD", () => {
 });
 
 test("FOUR OF ADM'S SEVEN CANADIAN BOARDS GO ON, and the other three say why", () => {
-  const report = JSON.parse(readFileSync(new URL("../data/gradable/adm-boards.json", import.meta.url), "utf8"));
+  const report = JSON.parse(readFileSync(new URL("../test/fixtures/gradable-min/adm-boards.json", import.meta.url), "utf8"));
   const readings = readingsByMarket(report);
   const built = marketsFrom(ADM).filter((m) => !m.demo && m.publicSite)
     .map((m) => fillFromReading(skeletonFor(m, "adm", "adm", "t"), readings.get(String(m.marketId)), { enable: true }))
@@ -502,7 +480,7 @@ test("FOUR OF ADM'S SEVEN CANADIAN BOARDS GO ON, and the other three say why", (
 });
 
 test("and no ADM manifest anywhere declares a currency against its own country", () => {
-  const report = JSON.parse(readFileSync(new URL("../data/gradable/adm-boards.json", import.meta.url), "utf8"));
+  const report = JSON.parse(readFileSync(new URL("../test/fixtures/gradable-min/adm-boards.json", import.meta.url), "utf8"));
   const readings = readingsByMarket(report);
   const built = marketsFrom(ADM).filter((m) => !m.demo && m.publicSite)
     .map((m) => fillFromReading(skeletonFor(m, "adm", "adm", "t"), readings.get(String(m.marketId)), { enable: true }))

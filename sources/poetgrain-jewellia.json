@@ -3,33 +3,25 @@
   "operator": "POET Grain",
   "location": "Jewell",
   "state": "IA",
-  "platform": "gradable",
-  "url": "https://poet.gradable.com/api/commodities/v2/merchandising/instruments/market/331847297?offer_type=public",
-  "browserPage": "https://poet.gradable.com/market/Jewell--IA",
-  "locationId": "331847297",
-  "bands": {
-    "corn": [
-      2.0,
-      12.0
-    ]
-  },
-  "cadence": "grain-day",
-  "provenance": "scraped",
+  "platform": "not-read",
+  "provenance": "listed",
   "enabled": false,
-  "_pending": "Owner stopped all reads of gradable.com on 2026-12-21 after Gradable's Dec 18 letter; this location's price comes from a source that is not Gradable.",
-  "cashRounding": "round-cent-either",
-  "cashRoundingCents": 0,
-  "lat": 42.329532623291016,
-  "lon": -93.66453552246094,
-  "zip": "50130",
-  "address": "2601 320th Street",
+  "_pending": "Owner stopped all reads of this board on 2026-12-21; this location's price comes from a source other than this board.",
+  "lat": 42.3139,
+  "lon": -93.6428,
+  "zip": null,
+  "address": null,
   "phone": null,
   "email": null,
-  "website": "https://poet.gradable.com/market/Jewell--IA",
+  "website": null,
   "inMerge": true,
-  "note": "BUILT FROM POET'S OWN BOOTSTRAP, captured 2026-09-07 in discover run 92448826700 and committed as fixtures/gradable-poet-bootstrap.json. market id, town, state, zip, street address and the coordinate are copied verbatim from that payload; the coordinate is their geocoder's, recorded under geocodes[\\\"Google/Address\\\"]. Nothing here was looked up or derived. bands carries corn alone because this market's commodity_settings names crop_id 1 and no other, and POET's own table maps crop 1 to CN, Corn. Their board declares cash_rounding_mode \\\"half_down\\\" for that crop. half_down maps to round-cent-either by arithmetic about the rule they state, not by measurement. THIS SOURCE IS THE TEST OF THAT MAPPING: it is enabled deliberately, and its first poll either publishes or refuses with every row named. Nothing else is enabled on half_down until it does.\n\nSAME AS KNOWN (2026-10-02): Sig confirmed in the Same Yard Review page that the Barchart roster row(s) POET Biorefining|Jewell, IA|Jewell|IA (POET Biorefining, same town and state) are this elevator, so build_directory.mjs does not draw them as a second, grey pin. Phones were checked and do not disagree.",
-  "publicNote": "Their publicly posted cash board, read from the feed their own market page asks for. Cash and basis are their own commercial numbers. The futures quote is carried only so a consumer can re-check cash minus basis; it is not redistributed as a price feed.",
+  "note": "Listed, not read. AGSIST stopped reading this location's bid board on 2026-12-21 and keeps the location listed with no price from this source. Name and town are kept; where the pin comes from is in pinFrom. sameAsKnown names the roster row(s) confirmed as this same yard.",
+  "publicNote": "Listed, not read: there is no price from this source.",
   "sameAsKnown": [
     "POET Biorefining|Jewell, IA|Jewell|IA"
-  ]
+  ],
+  "latPrecision": "town",
+  "pinFrom": "Pinned at the centre of Jewell's ZIPs (this repository's ZIP table), not from the stopped board's location list (2026-12-22); the street address and coordinate that list gave are removed.",
+  "keepListed": true,
+  "addressCheck": "address to re-check from the company's own site"
 }

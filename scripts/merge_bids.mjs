@@ -224,7 +224,7 @@ const periodEnd = (p) => String(p).split("/").pop();
  *                              it, the current month; before it, its first
  *                              month; after it, expired. (Rewritten 2026-10-06;
  *                              it was "the current month until YYYY-09", which
- *                              dropped ADM Plains KS's $6.75 old-crop HRW wheat
+ *                              dropped ADM Plains KS's old-crop HRW wheat
  *                              on 2026-10-06 as expired.)
  *
  * WHAT YYYY MEANS IN oldcrop-YYYY: THE HARVEST YEAR. Measured 2026-10-06 on the
@@ -808,7 +808,7 @@ function readScraped(index, places, tally, nowMs, withdrawn = [], files = source
     const pasted = s.pasted === true;
     const fv = feedVerdict(s.status, agingStamp(j.checkedAt ?? j.pricedAt, s.observedAt), nowMs,
                            withdrawHFor(files.get(id) ?? s),
-                           /* A source on a four-read platform is held to the scheduled line
+                           /* A source on the two-read schedule is held to the scheduled line
                               (lib/schedule.mjs, lib/freshness.mjs scheduledPublishes). */
                            { pasted, platform: (files.get(id) ?? s).platform ?? s.platform ?? null });
     if (!fv.publish) {
@@ -971,8 +971,8 @@ const branchOf = (s) => {
  * elevator, the soy plant and Lincoln Premium Poultry, three market ids -- and
  * all three keyed to "ADM||Fremont|NE". dedupe() then kept whichever board was
  * read first for each crop and period and dropped the others without a word:
- * Lincoln Premium Poultry's Dec corn at $4.87 was lost behind the elevator's
- * $4.67, and the soy plant's Dec beans at $13.145 went the same way. Twelve
+ * Lincoln Premium Poultry's Dec corn was lost behind the elevator's, and the
+ * soy plant's Dec beans went the same way. Twelve
  * towns, 31 boards (Fremont, Mendota, Ottawa, St. Louis, Mt Vernon IN, ...).
  *
  * THE TEST IS THE VENDOR'S OWN ID. Two sources in one key whose source files
@@ -1283,6 +1283,17 @@ export function listedLocations({ index, kept, files, places, idsOf = new Map(),
     if (seen.has(id) || priced.has(id) || retired.has(id) || f.inMerge !== true) continue;
     if (index.sources.some((s) => s.id === id)) continue;
     add(id, { id, operator: f.operator, location: f.location, usState: f.state, zip: f.zip, lat: f.lat, lon: f.lon }, "not-read-yet");
+  }
+  /* A BOARD WE STOPPED READING STAYS LISTED (2026-12-21). The owner stopped
+     reading every board on one host (#61: 157 ADM, POET Grain and Bacres Grain
+     sources, enabled false) and kept every location on the site. A source
+     switched off with keepListed: true is listed "not-read" from its own
+     manifest, with NO lastPricedAt: nothing read from that board is carried,
+     not even when it last posted. Its leftover board file is still dropped
+     (retiredSourceIds), so no old price reaches the feed. */
+  for (const [id, f] of files) {
+    if (f.enabled !== false || f.keepListed !== true || f.retired || seen.has(id) || priced.has(id)) continue;
+    add(id, { id, operator: f.operator, location: f.location, usState: f.state, zip: f.zip, lat: f.lat, lon: f.lon }, "not-read");
   }
   return out.sort((a, b) => a.source.localeCompare(b.source));
 }

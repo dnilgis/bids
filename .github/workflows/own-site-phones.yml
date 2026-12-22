@@ -1,0 +1,173 @@
+# EACH ELEVATOR'S PHONE FROM ITS OWN WEBSITE, READ ONCE -- 2026-12-22.
+#
+# Owner, Dec 22: fill the missing phone numbers the right way, from each
+# elevator's own website, with the page and the day each number was read, so
+# anyone can check where it came from. One run, by hand: there is no schedule.
+#
+# What it reads: the home page, a contact page and a locations or about page of
+# each listed elevator that has no phone today and whose website on file is its
+# own domain (never a bid platform, data vendor, directory or social site).
+# The label is AGSIST/1.0 (lib/ua.mjs), robots.txt is obeyed, one request at a
+# time per host ten seconds apart, plain GET only. A 401, 403, 429 or a bot
+# check is a no, written down in data/own-site-phones.json, never asked again.
+# A site read is settled only when its numbers are committed; otherwise the
+# next run asks it again.
+#
+# What it writes: phone and phoneSource (kind, url, readOn, label) on each
+# board's manifest in sources/, and the per-site record. Counts only in the log.
+#
+# Nothing it reads goes on main by itself. The numbers (sources/ only) go to a
+# branch own-site-phones/<date>. What a person checks is that commit's message:
+# per board the page, the label, the number's own line and the headings over
+# it, with names, addresses and other numbers masked. This repository is
+# public, so nothing around the line is pushed anywhere, and no review file is
+# ever committed (a merge cannot bring one to main). The person merges the
+# branch by hand, or deletes it: deleting is how a review branch is closed.
+# Merge the review branch by squash, with your own message: the review text
+# in the branch commit's message then stays on the branch and is not copied
+# into main's history.
+# Main gets only the record, which marks each site read as waiting on that
+# branch; no later run asks it again while the branch exists, and the next run
+# settles it once its numbers are on main (or asks again if it was deleted).
+
+name: own-site phones (one run, by hand)
+
+on:
+  workflow_dispatch:
+    inputs:
+      budget:
+        description: "Seconds of wall clock the reading may spend"
+        default: "6000"
+
+concurrency:
+  group: own-site-phones
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+jobs:
+  read:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - name: Engine checkout
+        uses: ./.github/actions/engine
+        with:
+          token: ${{ secrets.PRIVATE_REPO_TOKEN }}
+          mode: ${{ vars.ENGINE_MODE }}
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      # The rules first: a reader that would take a fax, a cell or a vendor's
+      # page does not get to ask anybody anything.
+      - name: The rules, before anything is asked
+        run: |
+          node --test test/own-site-phones.test.mjs
+          node --test test/honest-agents.test.mjs
+
+      # A review branch merged since the last run: its sites are settled. One
+      # closed without merging: its sites are asked again this run.
+      - name: Settle what a person merged
+        run: |
+          set -uo pipefail
+          git config user.name  "agsist-bot"
+          git config user.email "bot@agsist.com"
+          open=$(git ls-remote --heads origin 'own-site-phones/*' | sed 's#.*refs/heads/##' | paste -sd, -)
+          node scripts/own-site-phones.mjs --settle --open "$open"
+          [ -f data/own-site-phones.json ] && git add data/own-site-phones.json
+          git diff --cached --quiet && { echo "nothing to settle"; exit 0; }
+          bash scripts/commit-and-push.sh "own-site phones: settle the sites whose numbers were reviewed [skip ci]"
+
+      - name: Count, then read
+        env:
+          BUDGET: ${{ inputs.budget || '6000' }}
+        run: |
+          set -uo pipefail
+          node scripts/own-site-phones.mjs | tee /tmp/own-site-count.txt
+          rm -f "${RUNNER_TEMP:-/tmp}/own-site-review.json"
+          node scripts/own-site-phones.mjs --read --budget "$BUDGET" --review-out "${RUNNER_TEMP:-/tmp}/own-site-review.json" | tee /tmp/own-site-read.txt
+          {
+            echo "### Own-site phones"
+            echo ""
+            echo '```'
+            cat /tmp/own-site-count.txt /tmp/own-site-read.txt
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      # The numbers it wrote pass the same guard every poll pass runs, before
+      # anything is committed anywhere.
+      - name: The roster guard on what was written
+        id: guard
+        run: node --test test/roster-phones.test.mjs test/own-site-phones.test.mjs
+
+      # The record goes to main, each site read marked as waiting on the
+      # review branch; the numbers go to that branch only, the review in its
+      # commit message.
+      - name: Numbers to a review branch, the record to main
+        id: numbers
+        run: |
+          set -euo pipefail
+          git config user.name  "agsist-bot"
+          git config user.email "bot@agsist.com"
+          tmp="${RUNNER_TEMP:-/tmp}"
+          rm -f "$tmp/own-site-branch"
+          # The record as the read left it (each site read: committed: false),
+          # kept so the step below can put it back if the numbers never reach
+          # their branch.
+          [ -f data/own-site-phones.json ] && cp data/own-site-phones.json "$tmp/own-site-record.before-hold.json"
+          br="own-site-phones/$(date -u +%F)"
+          if git ls-remote --exit-code --heads origin "$br" >/dev/null 2>&1; then br="$br-${GITHUB_RUN_ID:-$$}"; fi
+          git diff --binary -- sources/ > "$tmp/own-site-numbers.patch"
+          node scripts/own-site-phones.mjs --hold "$br"
+          git checkout -- sources/
+          git add data/own-site-phones.json
+          if ! git diff --cached --quiet; then
+            bash scripts/commit-and-push.sh "own-site phones: what each site was asked and answered; the numbers wait on $br [skip ci]"
+          fi
+          [ -s "$tmp/own-site-numbers.patch" ] || { echo "no numbers to review"; exit 0; }
+          git switch -q -c "$br"
+          git apply --index "$tmp/own-site-numbers.patch"
+          node scripts/own-site-phones.mjs --review-text "$tmp/own-site-review.json" --branch "$br" > "$tmp/own-site-review.txt"
+          git commit -q -F "$tmp/own-site-review.txt" -- sources/
+          echo "$br" > "$tmp/own-site-branch"
+          timeout "${NET_TIMEOUT:-60}" git push -q origin "$br"
+          n=$(git diff --name-only HEAD~1 HEAD -- sources/ | wc -l | tr -d ' ')
+          echo "Review branch: $br ($n boards). Read its commit, then merge it by hand or delete the branch." >> "${GITHUB_STEP_SUMMARY:-/dev/null}"
+
+      # Whatever else happened (the guard failed, a manifest edited on main
+      # mid-run, the branch push refused, the run cancelled or timed out), the
+      # record of what was asked goes to main, so a site that said no is never
+      # asked again. If the review branch did reach the remote (a cancel right
+      # after the push), the hold stands: the record on main already names it.
+      # Otherwise no number goes anywhere: sources/ is put back, and the record
+      # is the one saved before --hold, so each site read keeps committed: false
+      # with no branch, and is asked again on the next run. The record holds no
+      # number, only a fingerprint of each one.
+      - name: The record only, when the numbers did not reach their branch
+        if: always() && steps.numbers.outcome != 'success'
+        run: |
+          git config user.name  "agsist-bot"
+          git config user.email "bot@agsist.com"
+          tmp="${RUNNER_TEMP:-/tmp}"
+          br="$(cat "$tmp/own-site-branch" 2>/dev/null || true)"
+          if [ -n "$br" ] && timeout "${NET_TIMEOUT:-60}" git ls-remote --exit-code --heads origin "$br" >/dev/null 2>&1; then
+            echo "the review branch is on the remote; the hold stands"
+            exit 0
+          fi
+          git rebase --abort 2>/dev/null || true
+          git checkout -q -f "${GITHUB_REF_NAME:-main}" 2>/dev/null || true
+          # A commit made but not pushed is undone (the working tree is kept).
+          git reset -q "$(git rev-parse -q --verify '@{u}' || echo HEAD)"
+          git checkout -- sources/
+          saved="$tmp/own-site-record.before-hold.json"
+          if [ -f "$saved" ]; then
+            cp "$saved" data/own-site-phones.json
+          fi
+          [ -f data/own-site-phones.json ] || { echo "no record"; exit 0; }
+          git add data/own-site-phones.json
+          git diff --cached --quiet && { echo "nothing new"; exit 0; }
+          bash scripts/commit-and-push.sh "own-site phones: what each site was asked and answered, numbers not committed [skip ci]"

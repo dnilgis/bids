@@ -23,7 +23,7 @@
  * OUTPUT IS THE LOG. Nothing is committed. Nothing in data/ is touched.
  */
 
-const UA = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/127.0 Safari/537.36";
+import { UA } from "../lib/ua.mjs";   /* AGSIST/1.0, one label for every reader (B16) */
 
 const args = process.argv.slice(2);
 const flag = (name, dflt = null) => {

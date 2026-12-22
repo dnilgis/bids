@@ -1,13 +1,14 @@
-/* THE GRADABLE ADAPTER, AGAINST THE BYTES POET ACTUALLY SERVED.
+/* THE GRADABLE ADAPTER, AGAINST FIXTURES IN THE SHAPE THEIR BOARD SERVES.
  *
- * fixtures/gradable-poet-bigstonecity.json is the 6,281-byte body of
- *   poet.gradable.com/api/commodities/v2/merchandising/instruments/market/331845223
- * captured in discover run 92448519432 on 2026-09-07, and
- * fixtures/gradable-poet-bootstrap.json is the 202,283-byte body of their
- * bootstrap from run 92448826700. Neither is edited, except that the
- * bootstrap's staff contact lists were emptied and the phone numbers and
- * addresses in its announcement text blanked (see redactContacts in
- * scripts/gradable_bootstrap.mjs); nothing here reads them.
+ * 2026-12-21: READS OF THIS PLATFORM STOPPED, and every capture left the
+ * repository. 2026-12-22: the fixtures in test/fixtures/gradable-min/ are
+ * SYNTHETIC. The board (poet-bigstonecity-board.json) keeps the field layout
+ * of an instruments response, with made-up prices, ids and timestamps built so
+ * cash = futures + basis + offset on every row. The bootstraps keep the market
+ * list's layout, towns and rounding settings, with made-up market ids, ext ids
+ * and instrument counts. No contact, phone, email, announcement or office-hours
+ * field is in any of them. Every expected number below is computed from these
+ * inputs, not remembered from a capture.
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -25,33 +26,33 @@ import { toConfig, validateSource, PLATFORMS, transportOf } from "../lib/sources
 import { adapterFor } from "../lib/adapters/index.mjs";
 import { checkIdentity } from "../lib/parse.mjs";
 
-const BOARD = readFileSync(new URL("../fixtures/gradable-poet-bigstonecity.json", import.meta.url), "utf8");
-const BOOT  = readFileSync(new URL("../fixtures/gradable-poet-bootstrap.json", import.meta.url), "utf8");
-const URL_ = "https://poet.gradable.com/api/commodities/v2/merchandising/instruments/market/331845223?offer_type=public";
+const BOARD = readFileSync(new URL("../test/fixtures/gradable-min/poet-bigstonecity-board.json", import.meta.url), "utf8");
+const BOOT  = readFileSync(new URL("../test/fixtures/gradable-min/poet-bootstrap.json", import.meta.url), "utf8");
+const URL_ = "https://poet.gradable.com/api/commodities/v2/merchandising/instruments/market/900107091?offer_type=public";
 
 /* --- the board --------------------------------------------------------- */
 
-test("the captured board reads, and every row carries all three numbers", () => {
+test("the fixture board reads, and every row carries all three numbers", () => {
   const rows = extract(BOARD, URL_);
   assert.equal(rows.length, 5);
   for (const r of rows) {
     assert.ok(r.cash != null && r.basis != null && r.futuresPrice != null, JSON.stringify(r));
-    assert.equal(r.locationId, "331845223");
+    assert.equal(r.locationId, "900107091");
     assert.equal(r.commodity, "Corn");
   }
 });
 
 test("futures_bid is DOLLARS and futuresPrice is CENTS", () => {
-  /* Their 5.3675 is 536.75c. Getting this backwards is a hundredfold error
+  /* The fixture's 4.4875 is 448.75c. Getting this backwards is a hundredfold error
      that still looks like a price, which is the worst kind. */
   const r = extract(BOARD, URL_)[0];
-  assert.equal(r.futuresPrice, 536.75);
-  assert.equal(r.cash, 4.66, "cash stays in dollars");
-  assert.equal(r.basisCents, -70);
+  assert.equal(r.futuresPrice, 448.75);
+  assert.equal(r.cash, 3.86, "cash stays in dollars");
+  assert.equal(r.basisCents, -62);
 });
 
 test("the identity holds on every row, and the residual is floor", () => {
-  /* 5.3675 + (-0.7) + their own -0.0075 offset = 4.66 exactly. checkIdentity
+  /* 4.4875 + (-0.62) + the row's own -0.0075 offset = 3.86 exactly. checkIdentity
      does not know about the offset, so what it sees is +0.75c and +0.25c —
      the eighths remainder, always in the buyer's favour, never negative. */
   const rows = extract(BOARD, URL_);
@@ -120,7 +121,7 @@ test("the mode is per market, and POET states three of them", () => {
   const tally = {};
   for (const m of live) tally[String(m.declaredRounding)] = (tally[String(m.declaredRounding)] ?? 0) + 1;
   assert.deepEqual(tally, { always_down: 17, half_down: 10, half_up: 6, null: 2 });
-  const bsc = live.find((m) => m.marketId === 331845223);
+  const bsc = live.find((m) => m.marketId === 900107091);
   assert.equal(bsc.declaredRounding, "always_down");
   assert.equal(bsc.cashRounding, "floor-cent");
   const none = live.filter((m) => m.declaredRounding == null);
@@ -138,7 +139,7 @@ test("only a mode that has been SEEN on a board is enabled", () => {
   assert.equal(poet.length, 35);
   /* 2026-12-21: the owner stopped every read of gradable.com after Gradable's Dec 18 letter. With every
      POET board held for that stated reason, no rounding mode is enabled, so the counts below do not apply. */
-  const STOP = /stopped all reads of gradable\.com/;
+  const STOP = /stopped all reads of this board on 2026-12-21/;
   if (poet.every((s) => !s.enabled && STOP.test(s._pending ?? ""))) return;
   const enabledBy = {};
   for (const s of poet.filter((x) => x.enabled))
@@ -169,26 +170,26 @@ test("only a mode that has been SEEN on a board is enabled", () => {
     assert.ok(!s._pending, `${s.id} is enabled and still carries a _pending`);
 });
 
-test("every POET manifest carries a coordinate and a corn band, and no guess", () => {
+test("every POET manifest is a listing-only record with a pin of its own, and no guess", () => {
+  /* Until 2026-12-22 every POET manifest carried their coordinate to the last
+     digit, a corn band and their rounding. The boards are no longer read and
+     nothing from their location list stays (keepListed): no street address,
+     no ZIP, no locationId, no band, and a pin from the state licence list or
+     the town centre, stated as such (pinFrom). The town and state still match
+     one of their markets, so no location was renamed on the way. */
   const dir = new URL("../sources/", import.meta.url);
   const poet = readdirSync(dir).filter((f) => f.startsWith("poetgrain-"))
     .map((f) => JSON.parse(readFileSync(new URL(f, dir), "utf8")));
-  const byId = new Map(marketsFrom(BOOT).map((m) => [String(m.marketId), m]));
+  assert.equal(poet.length, 35);
+  const towns = new Set(marketsFrom(BOOT).map((m) => `${m.city}|${m.state}`));
   for (const s of poet) {
     assert.deepEqual(validateSource(s), [], s.id);
-    /* bands is corn alone because commodity_settings names crop_id 1 and no
-       other, and their own table maps crop 1 to CN. Not a guess about what an
-       ethanol plant buys. */
-    assert.deepEqual(Object.keys(s.bands), ["corn"], s.id);
-    const m = byId.get(s.locationId);
-    assert.ok(m, `${s.id} names a market id not in their bootstrap`);
-    /* THEIRS, TO THE LAST DIGIT. A coordinate that has been rounded, nudged or
-       re-geocoded is no longer the measurement it claims to be. */
-    assert.equal(s.lat, m.lat, s.id);
-    assert.equal(s.lon, m.lon, s.id);
-    assert.equal(s.location, m.city, `${s.id} town must be their normalised city`);
-    assert.equal(s.state, m.state, s.id);
-    assert.equal(s.cashRounding ?? null, m.cashRounding, `${s.id} mode must be their declaration`);
+    assert.equal(s.keepListed, true, s.id);
+    assert.equal(s.address, null, s.id);
+    assert.equal(s.zip, null, s.id);
+    for (const k of ["locationId", "bands", "cashRounding", "url", "browserPage"]) assert.ok(!(k in s), `${s.id} carries ${k}`);
+    assert.match(s.pinFrom ?? "", /^(Pinned at|No pin:)/, s.id);
+    assert.ok(towns.has(`${s.location}|${s.state}`), `${s.id}: ${s.location}, ${s.state} is not one of their towns`);
   }
 });
 
@@ -207,10 +208,10 @@ test("their offset is the residual, and it is NOT applied", () => {
 });
 
 test("two rows on the same contract at the same price do not collapse", () => {
-  /* Big Stone City posts "Oct '26" and "Nov '26", both ZCZ6, both 4.79. Keyed
+  /* The fixture posts "Oct '26" and "Nov '26", both ZCZ6, both 4.00. Keyed
      on the contract month alone they are one row and a farmer loses a window. */
   const rows = extract(BOARD, URL_);
-  const same = rows.filter((r) => r.cash === 4.79);
+  const same = rows.filter((r) => r.cash === 4.00);
   assert.equal(same.length, 2);
   assert.notEqual(same[0].delivery, same[1].delivery);
   assert.equal(new Set(rows.map((r) => r.delivery)).size, rows.length);
@@ -239,7 +240,7 @@ test("a row missing a number is skipped, never defaulted to zero", () => {
   const ins = parseBody(BOARD).instruments;
   const rows = extract(JSON.stringify({ instruments: [{ ...ins[0], cash_bid: null }, ins[1]] }), URL_);
   assert.equal(rows.length, 1);
-  assert.equal(rows[0].cash, 4.79);
+  assert.equal(rows[0].cash, 4.00);
 });
 
 test("an HTML error page is refused as not JSON, not reported as no bids", () => {
@@ -264,10 +265,10 @@ const SOURCE = {
   id: "poetgrain-bigstonecity", operator: "POET Grain", location: "Big Stone City", state: "SD",
   platform: "gradable", url: URL_,
   browserPage: "https://poet.gradable.com/market/Big-Stone-City--SD",
-  locationId: "331845223", bands: { corn: [2.0, 12.0] },
+  locationId: "900107091", bands: { corn: [2.0, 12.0] },
   cadence: "grain-day", provenance: "scraped", enabled: true,
   cashRounding: "floor-cent", cashRoundingCents: 0,
-  lat: 45.29914855957031, lon: -96.51194763183594, zip: "57216",
+  lat: 45.3, lon: -96.5, zip: "57216",
   website: "https://poet.gradable.com/market/Big-Stone-City--SD",
   note: "test", publicNote: "test", inMerge: true,
 };
@@ -318,7 +319,7 @@ test("their bootstrap names every plant, with a coordinate for each", () => {
     assert.match(String(x.state), /^[A-Z]{2}$/, `${x.displayName} has no state`);
     assert.ok(x.marketId != null && x.city && x.zip, JSON.stringify(x));
   }
-  assert.equal(live.reduce((a, x) => a + (x.publicInstruments ?? 0), 0), 2449);
+  assert.equal(live.reduce((a, x) => a + (x.publicInstruments ?? 0), 0), 1195);
 });
 
 test("a demo market is not an elevator", () => {
@@ -329,34 +330,32 @@ test("a demo market is not an elevator", () => {
 });
 
 test("the town comes from their normalised address, not the display name", () => {
-  /* Their display_name for market 331848608 is "Obion, TN" and the address
+  /* Their display_name for market 900234729 is "Obion, TN" and the address
      their own geocoder normalised says Rives. Reading the display name would
      put a pin in the wrong town with no way to notice. */
-  const m = marketsFrom(BOOT).find((x) => x.marketId === 331848608);
+  const m = marketsFrom(BOOT).find((x) => x.marketId === 900234729);
   assert.equal(m.displayName, "Obion, TN");
   assert.equal(m.city, "Rives");
   assert.equal(m.state, "TN");
 });
 
 test("the board URL is built from the market id, not typed", () => {
-  assert.equal(boardUrl(331845223), URL_);
+  assert.equal(boardUrl(900107091), URL_);
   assert.match(boardUrl(1, "adm"), /^https:\/\/adm\.gradable\.com\//);
   assert.throws(() => boardUrl(null), GradableRefused);
 });
 
 /* --- ADM: a second partner, and what it does NOT declare ---------------- */
 /*
- * fixtures/gradable-adm-bootstrap.json is the 783,632-byte body of
- *   adm.gradable.com/api/commodities/merchandising/bootstrap
- * captured whole on 2026-09-15 by the `gradable bootstrap` workflow and
- * committed as d84e3de. It is not edited, except for the same staff-contact
- * redaction as POET's (redactContacts in scripts/gradable_bootstrap.mjs).
+ * test/fixtures/gradable-min/adm-bootstrap.json is ADM's market list in the
+ * bootstrap's layout, with synthetic market ids, ext ids and instrument counts
+ * (2026-12-22; see the header of this file).
  *
  * It is here because POET alone could not have caught either of the two bugs
  * below. Both are the same shape: a field POET happens to carry on every one
  * of its 36 markets, read as if it were guaranteed.
  */
-const ADM = readFileSync(new URL("../fixtures/gradable-adm-bootstrap.json", import.meta.url), "utf8");
+const ADM = readFileSync(new URL("../test/fixtures/gradable-min/adm-bootstrap.json", import.meta.url), "utf8");
 
 test("ADM: THE ADDRESS IS NOT ONLY IN fbn_normalized, and 129 markets proved it", () => {
   const ms = marketsFrom(ADM);
@@ -385,24 +384,26 @@ test("THE STATE IS THE TWO-LETTER CODE, never the spelled-out name", () => {
   /* a.input_administrative_area_level_1 says "Kansas" on the very market whose
      manifest needs "KS". It is in the same object as the code and is not a
      state source. */
-  const m = marketsFrom(ADM).find((x) => x.marketId === 371713182);
+  const m = marketsFrom(ADM).find((x) => x.marketId === 900247898);
   assert.equal(m.state, "KS");
-  const raw = parseBody(ADM).markets.find((x) => x.id === 371713182);
+  const raw = parseBody(ADM).markets.find((x) => x.id === 900247898);
   assert.equal(raw.address.input_administrative_area_level_1, "Kansas");
   for (const x of marketsFrom(ADM))
     assert.match(x.state, /^[A-Z]{2}$/, `${x.displayName} has state ${JSON.stringify(x.state)}`);
 });
 
 test("POET'S VALUES DO NOT MOVE. The fallbacks are additive or they are a rewrite", () => {
-  /* 35 POET manifests are committed with these bytes in them. A fallback that
-     changed the order would silently rewrite files a person has already read. */
-  const m = marketsFrom(BOOT).find((x) => x.marketId === 331845223);
+  /* A fallback that changed the order would silently rewrite files a person
+     has already read. The fixture's street lines and coordinates are synthetic
+     since 2026-12-22 (N Example Rd, coordinates to one decimal): the fields and
+     their order are what is tested, not the place. */
+  const m = marketsFrom(BOOT).find((x) => x.marketId === 900107091);
   assert.equal(m.city, "Big Stone City");
   assert.equal(m.state, "SD");
   assert.equal(m.zip, "57216");
-  assert.equal(m.address, "48416 144th Street");
-  assert.equal(m.lat, 45.29914855957031);
-  assert.equal(m.lon, -96.51194763183594);
+  assert.equal(m.address, "5 EXAMPLE RD");
+  assert.equal(m.lat, 45.3);
+  assert.equal(m.lon, -96.5);
 });
 
 test("ADM DECLARES NO ROUNDING AT ALL, and nothing may assume one", () => {
@@ -444,7 +445,7 @@ test("WHERE THE TWO SOURCES DISAGREE, THEIRS WINS — and on ZIP they do disagre
      their system. Reading the typed one first would put two facilities in the
      wrong postcode while the pin stayed right. */
   const ms = marketsFrom(ADM);
-  for (const [id, zip] of [[331846037, "46107"], [331847519, "63451"], [331847520, "41059"]])
+  for (const [id, zip] of [[900119247, "46107"], [900198261, "63451"], [900199274, "41059"]])
     assert.equal(ms.find((m) => m.marketId === id).zip, zip,
       `market ${id} took the typed ZIP over their geocoder's`);
 });
@@ -464,7 +465,7 @@ const ADM_CODES_SEEN = ["01", "02", "11", "16", "37", "73", "MW", "31",
                         "12", "28", "49", "U9", "59", "R5", "1B", "PB"];
 
 test("EVERY CODE THE ADM RUN SAW IS NAMED BY ADM'S OWN BOOTSTRAP", () => {
-  const names = commoditiesFrom(readFileSync(new URL("../fixtures/gradable-adm-bootstrap.json", import.meta.url), "utf8"));
+  const names = commoditiesFrom(readFileSync(new URL("../test/fixtures/gradable-min/adm-bootstrap.json", import.meta.url), "utf8"));
   assert.ok(Object.keys(names).length >= 42, `${Object.keys(names).length} entries`);
   for (const c of ADM_CODES_SEEN)
     assert.ok(names[c], `code ${c} — seen on a real board — is not in their dictionary`);
@@ -488,11 +489,11 @@ test("AND FIFTEEN OF THE SIXTEEN BAND. Before this, zero did.", () => {
 });
 
 test("the board's rows resolve through the PARTNER IN THEIR OWN URL", () => {
-  const proto = parseBody(readFileSync(new URL("../fixtures/gradable-poet-bigstonecity.json", import.meta.url), "utf8")).instruments[0];
+  const proto = parseBody(readFileSync(new URL("../test/fixtures/gradable-min/poet-bigstonecity-board.json", import.meta.url), "utf8")).instruments[0];
   const body = JSON.stringify({
-    instruments: ADM_CODES_SEEN.map((c) => ({ ...proto, ext_commodity_id: c, market_id: 331844986 })),
+    instruments: ADM_CODES_SEEN.map((c) => ({ ...proto, ext_commodity_id: c, market_id: 900101013 })),
   });
-  const rows = extract(body, boardUrl(331844986, "adm"));
+  const rows = extract(body, boardUrl(900101013, "adm"));
   assert.equal(rows.length, 16);
   assert.equal(rows.find((r) => r.commodityCode === "02").commodity, "Corn");
   assert.equal(rows.find((r) => r.commodityCode === "37").commodity, "Sorghum");
@@ -521,8 +522,8 @@ test("POET'S PUBLISHED WORDS DO NOT MOVE", () => {
   assert.equal(poet.CN, "Corn");
   assert.equal(poet.SB, "Soybeans");
   const rows = extract(
-    readFileSync(new URL("../fixtures/gradable-poet-bigstonecity.json", import.meta.url), "utf8"),
-    boardUrl(331845223, "poet"));
+    readFileSync(new URL("../test/fixtures/gradable-min/poet-bigstonecity-board.json", import.meta.url), "utf8"),
+    boardUrl(900107091, "poet"));
   assert.deepEqual([...new Set(rows.map((r) => r.commodity))], ["Corn"]);
 });
 
@@ -548,28 +549,33 @@ test("THE TWO DICTIONARIES ARE NEVER MERGED", () => {
   assert.deepEqual(Object.keys(poet).filter((k) => k in adm), [],
     "the two dictionaries now share a key, so per-partner lookup is load-bearing");
   /* An ADM code must mean nothing on a POET board. */
-  const proto = parseBody(readFileSync(new URL("../fixtures/gradable-poet-bigstonecity.json", import.meta.url), "utf8")).instruments[0];
-  const body = JSON.stringify({ instruments: [{ ...proto, ext_commodity_id: "02", market_id: 331845223 }] });
-  assert.equal(extract(body, boardUrl(331845223, "poet"))[0].commodity, "02",
+  const proto = parseBody(readFileSync(new URL("../test/fixtures/gradable-min/poet-bigstonecity-board.json", import.meta.url), "utf8")).instruments[0];
+  const body = JSON.stringify({ instruments: [{ ...proto, ext_commodity_id: "02", market_id: 900107091 }] });
+  assert.equal(extract(body, boardUrl(900107091, "poet"))[0].commodity, "02",
     "POET's board named an ADM code, so the dictionaries are being merged");
 });
 
 test("the caller may hand in its own dictionary", () => {
   /* The boards reader already has the bootstrap open; making the adapter
      re-read the same 783 KB file would be a second copy of one fact. */
-  const proto = parseBody(readFileSync(new URL("../fixtures/gradable-poet-bigstonecity.json", import.meta.url), "utf8")).instruments[0];
+  const proto = parseBody(readFileSync(new URL("../test/fixtures/gradable-min/poet-bigstonecity-board.json", import.meta.url), "utf8")).instruments[0];
   const body = JSON.stringify({ instruments: [{ ...proto, ext_commodity_id: "ZZ", market_id: 1 }] });
   assert.equal(extract(body, boardUrl(1, "adm"), { names: { ZZ: "Turnips" } })[0].commodity, "Turnips");
 });
 
 test("the code is kept on the row and NEVER reaches the published file", () => {
   const rows = extract(
-    readFileSync(new URL("../fixtures/gradable-poet-bigstonecity.json", import.meta.url), "utf8"),
-    boardUrl(331845223, "poet"));
+    readFileSync(new URL("../test/fixtures/gradable-min/poet-bigstonecity-board.json", import.meta.url), "utf8"),
+    boardUrl(900107091, "poet"));
   assert.equal(rows[0].commodityCode, "CN");
-  const src = readFileSync(new URL("../data/poetgrain-bigstonecity.json", import.meta.url), "utf8");
-  assert.doesNotMatch(src, /commodityCode/,
-    "the raw code leaked into a published board file");
+  /* The published POET file this read went with the Gradable stop
+     (2026-12-21), so every board file in data/ is checked instead. */
+  const dir = new URL("../data/", import.meta.url);
+  const boards = readdirSync(dir).filter((f) => f.endsWith(".json"));
+  assert.ok(boards.length > 100, `only ${boards.length} board files in data/`);
+  for (const f of boards)
+    assert.doesNotMatch(readFileSync(new URL(f, dir), "utf8"), /"commodityCode"/,
+      `the raw code leaked into a published board file (${f})`);
 });
 
 /* ---------------------------------------------------------------------------
@@ -582,11 +588,11 @@ test("the code is kept on the row and NEVER reaches the published file", () => {
  * --------------------------------------------------------------------------- */
 
 const boardOf = (rows) => JSON.stringify({ instruments: rows });
-const PROTO = parseBody(readFileSync(new URL("../fixtures/gradable-poet-bigstonecity.json", import.meta.url), "utf8")).instruments[0];
+const PROTO = parseBody(readFileSync(new URL("../test/fixtures/gradable-min/poet-bigstonecity-board.json", import.meta.url), "utf8")).instruments[0];
 
 test("THE ROW'S OWN CURRENCY IS READ, and it reaches resolveCurrency as payload", () => {
-  const rows = extract(readFileSync(new URL("../fixtures/gradable-poet-bigstonecity.json", import.meta.url), "utf8"),
-                       boardUrl(331845223, "poet"));
+  const rows = extract(readFileSync(new URL("../test/fixtures/gradable-min/poet-bigstonecity-board.json", import.meta.url), "utf8"),
+                       boardUrl(900107091, "poet"));
   assert.equal(rows[0].currency, "USD");
   /* The tier that matters: "the feed said so, per row, and every row agreed". */
   assert.deepEqual(resolveCurrency({ id: "x", state: "SD" }, rows),
@@ -595,7 +601,7 @@ test("THE ROW'S OWN CURRENCY IS READ, and it reaches resolveCurrency as payload"
 
 test("A CANADIAN BOARD COMES OUT CAD, from its own rows and nothing else", () => {
   const rows = extract(boardOf([{ ...PROTO, currency: "cad", futures: { ...PROTO.futures, currency: "cad" } }]),
-                       boardUrl(347074487, "adm"));
+                       boardUrl(900240807, "adm"));
   assert.equal(rows[0].currency, "CAD");
   /* Note the state says nothing here — no province inference is involved. */
   assert.deepEqual(resolveCurrency({ id: "x" }, rows), { currency: "CAD", currencyVia: "payload" });
@@ -667,14 +673,14 @@ test("POET'S PUBLISHED NUMBERS DO NOT MOVE — only the provenance sharpens", ()
   /* The committed POET files say currencyVia "province". Reading the payload
      makes the same USD a fact instead of an inference. If any PRICE moved, 35
      live boards just changed. */
-  const rows = extract(readFileSync(new URL("../fixtures/gradable-poet-bigstonecity.json", import.meta.url), "utf8"),
-                       boardUrl(331845223, "poet"));
+  const rows = extract(readFileSync(new URL("../test/fixtures/gradable-min/poet-bigstonecity-board.json", import.meta.url), "utf8"),
+                       boardUrl(900107091, "poet"));
   assert.equal(rows.length, 5);
-  /* THESE FIVE ARE MEASURED off fixtures/gradable-poet-bigstonecity.json, not
+  /* THESE FIVE ARE READ off test/fixtures/gradable-min/poet-bigstonecity-board.json, not
      remembered. The first version of this line carried five numbers I had
      written down from nothing, and this assertion is what caught them — which
      is the whole reason a pin like this exists. */
-  assert.deepEqual(rows.map((r) => r.cash), [4.66, 4.79, 4.79, 4.83, 4.96],
+  assert.deepEqual(rows.map((r) => r.cash), [3.86, 4.00, 4.00, 4.07, 4.19],
     "a cash figure moved — 35 live POET boards just changed");
   assert.equal(rows.every((r) => r.identityCheckable), true);
   assert.equal(rows.every((r) => r.currency === "USD"), true);

@@ -51,7 +51,7 @@ import { destinationReason } from "../lib/place.mjs";
 const args = process.argv.slice(2);
 const flag = (n, d = null) => { const i = args.indexOf(`--${n}`); return i === -1 ? d : args[i + 1] ?? d; };
 const has = (n) => args.includes(`--${n}`);
-const UA = "agsist-bidreader/1.0 (+https://agsist.com; posted bid)";
+import { UA } from "../lib/ua.mjs";   /* AGSIST/1.0, one label for every reader (B16) */
 const BASE = flag("base", "https://api.dtn.com/markets");
 
 /* ---- the measurement ----------------------------------------------------- */

@@ -12,16 +12,17 @@ import { transportOf, loadSources } from "../lib/sources.mjs";
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const S = (id, platform, url) => ({ id, platform, url });
 
-test("browser sources go to the browser lane one per job; fetch sources are grouped by host, in order", () => {
+test("both lanes group a host's sources into one job, in order (one page at a time per host, 2026-12-22)", () => {
   const sorted = [
     S("a", "agricharts-cashgrid", "https://x.agricharts.com/markets/cashgrid.php"),
     S("b", "dtn-cs", "https://api.dtn.com/markets/sites/e1/cash-bids"),
     S("c", "heartland", "https://www.heartlandcoop.com/bids"),
     S("d", "agricharts-cashgrid", "https://www.x.agricharts.com/markets/cashgrid.php"),
-    S("e", "newcoop", "https://www.newcoop.com/cash-bids"),
+    S("e", "stonehedge", "https://www.newcoop.com/cash-bids"),
+    S("f", "dtn-cs", "https://api.dtn.com/markets/sites/e2/cash-bids"),
   ];
   const { browser, fetch } = planLanes(sorted, { transportOf });
-  assert.deepEqual(browser.map((j) => j.map((s) => s.id)), [["b"], ["e"]]);
+  assert.deepEqual(browser.map((j) => j.map((s) => s.id)), [["b", "f"], ["e"]], "two DTN boards on one host are one job");
   assert.deepEqual(fetch.map((j) => j.map((s) => s.id)), [["a", "d"], ["c"]], "www and bare host are one host");
   assert.equal(hostKey("https://WWW.Example.com/x"), "example.com");
 });

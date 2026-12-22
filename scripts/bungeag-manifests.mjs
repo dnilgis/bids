@@ -26,6 +26,7 @@
  * so its grey pin is replaced by this one. A yard with no row names none. */
 import { readFileSync, writeFileSync, existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
+import { keepOwnSite } from "../lib/own-site-keep.mjs";
 import { locationList, pageUrl } from "../lib/adapters/bungeag.mjs";
 
 const ROOT = fileURLToPath(new URL("../", import.meta.url));
@@ -118,7 +119,7 @@ export function build() {
       website: "https://www.bungeag.com/", inMerge: true,
       ...(x.registry.length ? { registryId: x.registry.length === 1 ? `reg:${x.registry[0]}` : x.registry.map((r) => `reg:${r}`) } : {}),
     };
-  });
+  }).map((m) => keepOwnSite(m, ROOT));
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {

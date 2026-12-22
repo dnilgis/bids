@@ -85,6 +85,29 @@ test("one id, one live row: the row with a board keeps it, the other is split of
   assert.equal(c.counts.split, 1);
 });
 
+test("a folded key that took a board's id through a fold never splits that board off it (2026-12-22, ADM Des Moines)", () => {
+  const A = "midiowa-admdsm", B = "adm-desmoinesia", K = "known:ADM Grain|Des Moines, IA (Soy Processing)|Des Moines|IA";
+  const a = row(A, { operator: "Mid-Iowa Cooperative", location: "ADM DSM", state: "IA", board: true });
+  const b = row(B, { operator: "ADM", location: "Des Moines", state: "IA", board: true });
+  const k = { board: A, rule: "phone", state: "IA", operator: "ADM Grain", location: "Des Moines" };
+  const d1 = assignIds([a, b], new Map(), D1);
+  /* Dec 21: the Barchart row, new to the ledger, is folded by phone into A and takes A's id. */
+  const d2 = assignIds([a, b], d1.ledger, D2, { folded: new Map([[K, k]]) });
+  assert.equal(d2.ledger.get(K).id, d1.ids.get(A));
+  assert.equal(d2.ledger.get(K).heldBy, A);
+  /* Dec 22: B names the row (declared, so not folded this build): A keeps its id, B keeps its own. */
+  const d3 = assignIds([a, b], d2.ledger, "2026-10-20");
+  assert.equal(d3.ids.get(A), d1.ids.get(A));
+  assert.equal(d3.ids.get(B), d1.ids.get(B));
+  assert.equal(d3.counts.split, 0);
+  /* And if the row were folded into B instead, A is still never split off the id it lent. */
+  const d4 = assignIds([a, b], d2.ledger, "2026-10-20", { folded: new Map([[K, { ...k, board: B }]]) });
+  assert.equal(d4.ids.get(A), d1.ids.get(A), "the board that lent the id keeps it");
+  assert.equal(d4.ids.get(B), d1.ids.get(B));
+  assert.equal(d4.counts.split, 0);
+  assert.equal(d4.ledger.get(K).id, d1.ids.get(A), "the folded key's line is never rewritten");
+});
+
 test("the ledger reads a union-merged file: a key twice keeps the earlier line, junk lines are skipped", () => {
   const t = mkdtempSync(join(tmpdir(), "elevid-"));
   try {

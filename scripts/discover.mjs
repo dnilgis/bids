@@ -29,6 +29,7 @@
  */
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { captureAll, looksLikeData } from "../lib/cdp.mjs";
+import { mayRead } from "../lib/robots.mjs";
 
 /* HOW A PLATFORM IS RECOGNISED, and what it needs before it can be a source.
  *
@@ -55,8 +56,10 @@ import { captureAll, looksLikeData } from "../lib/cdp.mjs";
  *   1  first sweep: home page only
  *   2  follow the operator's own Cash Bids link; conventional paths
  *   3  keep any same-site HTML (redirect-proof); /cashbids and eight more paths
- *   4  a real Chrome user-agent — the default carried "HeadlessChrome" and sites
- *      served us a stripped page for it. acoop2.com answered with TWO responses
+ *   4  (2026-08-27 to 2026-12-21) a desktop Chrome label, because the default
+ *      carried "HeadlessChrome" and sites served us a stripped page for it. Since
+ *      2026-12-22 the browser says only AGSIST/1.0 (lib/ua.mjs, B16), and a site's
+ *      robots.txt is asked before its page (lib/robots.mjs). acoop2.com answered with TWO responses
  *      and no third-party host at all; the same page in a browser is a full
  *      board. Every negative below this was possibly asked of a page nobody else
  *      is served.
@@ -212,17 +215,17 @@ export const SIGNATURES = [
    *   /api/commodities/profit-center/commodities       46,114 B, byte-identical
    *                                                   on all ten, and on ADM too
    *
-   *   big.poetgrain.com  market 331845223   poet.gradable.com/market/Big-Stone-City--SD
-   *   bin.poetgrain.com  market 331846201   /market/Bingham-Lake--MN
-   *   cha.poetgrain.com  market 331846432   /market/Chancellor--SD
-   *   gle.poetgrain.com  market 331848537   /market/Albert-Lea--MN
-   *   gro.poetgrain.com  market 331847160   /market/Groton--SD
-   *   hud.poetgrain.com  market 331847138   /market/Hudson--SD
-   *   jwl.poetgrain.com  market 331847297   /market/Jewell--IA
-   *   lak.poetgrain.com  market 331847176   /market/Lake-Crystal--MN
-   *   mit.poetgrain.com  market 331847487   /market/Mitchell--SD
-   *   pre.poetgrain.com  market 331847126   /market/Preston--MN
-   *   adm.gradable.com   market 371713182   /market
+   *   big.poetgrain.com  market 900107091   poet.gradable.com/market/Big-Stone-City--SD
+   *   bin.poetgrain.com  market 900128364   /market/Bingham-Lake--MN
+   *   cha.poetgrain.com  market 900133429   /market/Chancellor--SD
+   *   gle.poetgrain.com  market 900233716   /market/Albert-Lea--MN
+   *   gro.poetgrain.com  market 900156728   /market/Groton--SD
+   *   hud.poetgrain.com  market 900153689   /market/Hudson--SD
+   *   jwl.poetgrain.com  market 900168884   /market/Jewell--IA
+   *   lak.poetgrain.com  market 900158754   /market/Lake-Crystal--MN
+   *   mit.poetgrain.com  market 900195222   /market/Mitchell--SD
+   *   pre.poetgrain.com  market 900150650   /market/Preston--MN
+   *   adm.gradable.com   market 900247898   /market
    *
    * THE MARKET ID IS THE IDENTITY, and it is in the path. Without it a
    * platform names an adapter and still cannot produce a source file — the
@@ -965,6 +968,7 @@ if (import.meta.url === `file://${process.argv[1]}`) {
        sweep is not a fact about the operator, and comes round again. */
     const done = new Set(Object.entries(known)
       .filter(([, v]) => v.status === "platform"
+                      || v.status === "robots"
                       || (v.status === "no-platform" && (v.probeVersion ?? 0) >= PROBE_VERSION))
       .map(([k]) => k));
     pool = all.filter((u) => !done.has(u));
@@ -1041,6 +1045,9 @@ if (import.meta.url === `file://${process.argv[1]}`) {
     ledger.sites[url] = { ...(ledger.sites[url] || {}), ...rec, seenAt: new Date().toISOString() };
   };
 
+  /* robots.txt, once per site per run (lib/robots.mjs). */
+  const robotsCache = new Map();
+  let robotsSkipped = 0;
   const patienceS = Number(flagValue("patience", "45"));
   /* HOW MANY PAGES ONE SITE IS WORTH. See DEFAULT_FOLLOW. */
   const followN = Math.max(1, Number(flagValue("follow", String(DEFAULT_FOLLOW))) || DEFAULT_FOLLOW);
@@ -1053,6 +1060,16 @@ if (import.meta.url === `file://${process.argv[1]}`) {
     }
     asked++;
     console.log(`── [${i + 1}/${urls.length}] ${pageUrl}`);
+    /* ROBOTS.TXT FIRST -- 2026-12-22. A page its site's robots.txt keeps us out
+       of is not loaded, and is recorded as that, not as a finding about the
+       operator (lib/robots.mjs). */
+    const may = await mayRead(pageUrl, robotsCache);
+    if (!may.ok) {
+      remember(pageUrl, { probeVersion: PROBE_VERSION, status: "robots", why: may.why, platform: null });
+      robotsSkipped++;
+      console.log(`   NOT READ: ${may.why}`);
+      continue;
+    }
     /* HOW LONG TO WAIT ON ONE PAGE, and why it is now a knob.
      *
      * ALCIVIA's board comes from a <script src> pointing at
@@ -1100,8 +1117,10 @@ if (import.meta.url === `file://${process.argv[1]}`) {
       if (skipped)
         console.log(`   ${skipped} more conventional path(s) not asked — raise --follow to try them`);
       for (const next of tries) {
-        triedPages.push(next);
         if (Date.now() - began > budgetMs) break;
+        const mayNext = await mayRead(next, robotsCache);
+        if (!mayNext.ok) { console.log(`   not following ${next}: ${mayNext.why}`); continue; }
+        triedPages.push(next);
         console.log(`   nothing here; following ${theirs ? "their own link" : "a conventional path"}: ${next}`);
         const r2 = await captureAll({ pageUrl: next, timeoutMs: Math.max(5, patienceS) * 1000,
                                       quietMs: patienceS > 45 ? 5000 : 2500 });
@@ -1304,6 +1323,7 @@ if (import.meta.url === `file://${process.argv[1]}`) {
      counts three here and once in the ledger, and the first live batch printed
      "10 stonehedge" for a single operator. The ledger is what decisions are
      made from; this line is what the page did. */
+  if (robotsSkipped) console.log(`  ${robotsSkipped} page(s) not read: their robots.txt keeps us out or could not be read`);
   console.log("  (counting FEEDS seen, not operators — one page can call a platform several times)");
   for (const [p, n] of [...tally].sort((a, b) => b[1] - a[1])) {
     const known = SIGNATURES.find((s) => s.platform === p)?.adapter;

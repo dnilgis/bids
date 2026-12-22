@@ -114,10 +114,25 @@ const unknownHealth = new Map();
 /* One clock for the whole build, so two pins cannot be judged a second apart. */
 const NOW_MS = Date.now();
 
+/* A board we stopped reading with keepListed (2026-12-21) keeps its pin and its
+   elevId, status "disabled": grey, never "reading its board". Nothing from its
+   old reads is carried (no rows, commodities or read times), and no link to the
+   board we stopped reading: its website shows only when it is on another host. */
+const hostOf = (u) => { try { return new URL(u).hostname.toLowerCase(); } catch { return null; } };
+const websiteOf = (s) => {
+  const site = s.website || s.browserPage || null;
+  if (s.keepListed !== true || !site) return site;
+  const stopped = new Set([s.url, s.browserPage].map(hostOf).filter(Boolean));
+  return stopped.has(hostOf(site)) ? null : site;
+};
+/* ON THE MAP: a manifest switched on, or one switched off with keepListed.
+   The merge sets below (active) use this same test, so a yard is never
+   dropped against a manifest this build does not emit. */
+const onMap = (s) => s.enabled !== false || s.keepListed === true;
 const elevators = sources
-  .filter((s) => s.enabled !== false)
+  .filter(onMap)
   .map((s) => {
-    const l = live.get(s.id);
+    const l = s.keepListed === true ? undefined : live.get(s.id);
     /* The geocode table's pin, else the point the manifest itself carries
        (lib/directory-point.mjs): never a point derived here. */
     const g = directoryPoint(s, geo[s.id], noGeo[s.id]);
@@ -127,8 +142,9 @@ const elevators = sources
       location: s.location || null,
       state: (s.state || "").toUpperCase() || null,
       status: stateOf(s, l, NOW_MS),
-      platform: s.platform || null,
-      website: s.website || s.browserPage || null,
+      /* A board we stopped reading names no platform: "not-read", never the host. */
+      platform: s.keepListed === true ? "not-read" : (s.platform || null),
+      website: websiteOf(s),
       commodities: l?.commodities ?? null,
       rows: l?.rows ?? null,
       checkedAt: l?.checkedAt ?? null,
@@ -211,7 +227,7 @@ const townKey = (st, town) => (st || "").toUpperCase() + "|" +
    A disabled manifest is a board we have STOPPED reading. The licence roll
    naming that yard is then the only evidence left that it exists, which is
    exactly what a grey pin is for. */
-const active = sources.filter((s) => s.enabled !== false);
+const active = sources.filter(onMap);
 const ourPhones = new Set(active.map((s) => digits(s.phone)).filter((d) => d.length === 10));
 const ourTowns = new Set(active.map((s) => townKey(s.state, s.location)));
 /* THE SAME BUSINESS IN THE SAME TOWN, WHERE THERE IS NO PHONE TO ASK.
@@ -604,6 +620,7 @@ for (const [loser, winner] of yardGone) {
                                st: (s?.state || "").toUpperCase() || null, op: s?.operator || null, loc: s?.location || null });
 }
 writeLedger(LEDGER, idsOut.ledger);
+const liveIds = new Set(idsOut.ids.values());   // every drawn row's elevId this build
 const COUNTIES = loadCounties(join(ROOT, "vendor", "census-counties", "counties.geo.json"));
 const fipsTally = { withFips: 0, sure: 0, byVia: {}, licenceDisagreesWithPoint: 0, why: {} };
 for (let i = 0; i < elevators.length; i++) {
@@ -624,11 +641,17 @@ for (let i = 0; i < elevators.length; i++) {
     fipsTally.why[w] = (fipsTally.why[w] ?? 0) + 1;
   }
   elevators[i] = { id: e.id, elevId: idsOut.ids.get(e.id), ...e, ...f };
-  /* The folded row's own permanent id, so anything joined to it can follow it here. */
+  /* The folded row's own permanent id, so anything joined to it can follow it here.
+     An entry whose id is another drawn row's is not listed: that id is not folded here, it is live there.
+     2026-12-22, the real case: Barchart's "ADM Grain, Des Moines (Soy Processing)" was folded by phone into
+     midiowa-admdsm on Dec 21 and, new to the ledger, took that board's id (rule 6). Next day adm-desmoinesia,
+     now listed and not read, named the row in sameAsKnown, and listed it as folded with midiowa-admdsm's
+     live id, so downstream would have folded a live row's id into a second board. */
   if (e.mergedFrom)
     elevators[i].mergedFrom = e.mergedFrom.map((m) => ({ id: m.id, elevId: idsOut.ledger.get(m.id)?.id ?? null,
                                                           rule: m.rule, why: m.why }))
-      .filter((m) => !(m.rule === "declared" && (!m.elevId || m.elevId === elevators[i].elevId)));
+      .filter((m) => !(m.rule === "declared" && (!m.elevId || m.elevId === elevators[i].elevId)))
+      .filter((m) => !(m.elevId && m.elevId !== elevators[i].elevId && liveIds.has(m.elevId)));
   if (elevators[i].mergedFrom && !elevators[i].mergedFrom.length) delete elevators[i].mergedFrom;
 }
 

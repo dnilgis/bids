@@ -15,6 +15,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { ownSiteSourced } from "../lib/own-site-phones.mjs";
 import { buildFile, boardDateAgeDays, BOARD_DATE_MAX_D, Refused } from "../lib/board.mjs";
 import { validateSource, toConfig } from "../lib/sources.mjs";
 import { adapterFor } from "../lib/adapters/index.mjs";
@@ -113,7 +114,14 @@ test("Peterson Farms: one section, two yards, and no row on both", () => {
   assert.equal(d.file.count + l.file.count, kept.length);
   /* Danville takes no Loretto coordinate, address or phone */
   assert.equal(dv.lat, null);
-  assert.equal(dv.phone, null);
+  /* Its own number, read from Peterson Farms' own site under Danville (2026-12-22,
+     scripts/own-site-phones.mjs), is fine; Loretto's is not. */
+  const ownSite = (() => { try { return JSON.parse(rd("data/own-site-phones.json")); } catch { return { hosts: {} }; } })();
+  const d10 = (s) => String(s ?? "").replace(/\D/g, "");
+  if (dv.phone != null) {
+    assert.ok(ownSiteSourced(dv, ownSite), "Danville's phone is one its own site printed for it");
+    assert.notEqual(d10(dv.phone), d10(lo.phone), "and not Loretto's");
+  }
   assert.match(dv.note, /capture\.yml run 40694257375/);
   assert.match(dv.note, /PLACE: /);
 });

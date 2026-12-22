@@ -11,7 +11,7 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { parseArgs, urlsFrom, slugOf, looksLikeBoard, verdict, PROFILES, PROFILE_ORDER, CHROME }
+import { parseArgs, urlsFrom, slugOf, looksLikeBoard, verdict, PROFILES, PROFILE_ORDER }
   from "../scripts/agricharts-probe.mjs";
 
 /* ── the target list ─────────────────────────────────────────────────────── */
@@ -92,29 +92,18 @@ test("the 520-byte refusal is never mistaken for a board", () => {
 
 /* ── the profiles differ only where they are meant to ────────────────────── */
 
-/* cdp vs chrome is the experiment. If anything else drifts between them, the
-   run can no longer isolate our own token and the grid means nothing. */
-test("cdp and chrome differ in the user-agent and in nothing else", () => {
-  const a = { ...PROFILES.cdp }, b = { ...PROFILES.chrome };
-  assert.notEqual(a["user-agent"], b["user-agent"]);
-  delete a["user-agent"]; delete b["user-agent"];
-  assert.deepEqual(a, b);
-});
-
-test("cdp carries our token and chrome does not", () => {
-  assert.match(PROFILES.cdp["user-agent"], /agsist-bidreader/);
-  assert.doesNotMatch(PROFILES.chrome["user-agent"], /agsist/);
-  assert.equal(PROFILES.chrome["user-agent"], CHROME);
-});
-
-test("bidreader is what the reader would really send", () => {
-  // scripts/poll.mjs line: const UA = "agsist-bidreader/1.0 (+https://agsist.com; posted bid)"
-  assert.equal(PROFILES.bidreader["user-agent"],
-    "agsist-bidreader/1.0 (+https://agsist.com; posted bid)");
-});
-
-test("bare sends no user-agent, which is the other end of the range", () => {
-  assert.equal(PROFILES.bare["user-agent"], undefined);
+/* ONE LABEL, OURS (B16; owner, 2026-12-21). The grid used to try a desktop
+   Chrome label, a browser's header set and no label at all, to find which
+   disguise a refusal would let through. Planting any of them back fails here. */
+test("the probe asks only as AGSIST/1.0, the label the poll sends", async () => {
+  const { UA } = await import("../lib/ua.mjs");
+  assert.deepEqual(PROFILE_ORDER, ["bidreader"]);
+  assert.deepEqual(Object.keys(PROFILES), ["bidreader"]);
+  assert.equal(PROFILES.bidreader["user-agent"], UA);
+  assert.match(UA, /^AGSIST\/1\.0 /);
+  for (const h of Object.values(PROFILES))
+    assert.ok(!/Mozilla|Chrome\/|Safari\//.test(h["user-agent"] ?? "") && !h["sec-ch-ua"] && !h["sec-fetch-mode"],
+      "a browser's label or header set is back in the probe");
 });
 
 test("every profile in the order exists", () => {
@@ -166,7 +155,7 @@ test("a control that flakes does not throw away a run where the targets answered
   });
   assert.equal(v.call, "client");
   const t = v.lines.join(" ");
-  assert.match(t, /A DOOR IS OPEN/);
+  assert.match(t, /IT ANSWERS/);
   assert.match(t, /control flaked; the run did not/);
   assert.doesNotMatch(t, /INCONCLUSIVE/);
 });
@@ -192,7 +181,7 @@ test("a flaked control does not turn a real refusal into a shrug either", () => 
     networkControl: NET_DOWN, platformControl: PLAT_500,
   });
   assert.equal(v.call, "network");
-  assert.match(v.lines.join(" "), /client is not the variable/i);
+  assert.match(v.lines.join(" "), /REFUSED/);
 });
 
 test("every profile refused, control healthy: it is the network, and it says so", () => {
@@ -202,10 +191,10 @@ test("every profile refused, control healthy: it is the network, and it says so"
   });
   assert.equal(v.call, "network");
   const t = v.lines.join(" ");
-  assert.match(t, /client is not the variable/i);
-  assert.match(t, /EGRESS/i);
-  // and it must NOT send anybody off to try a sixth user-agent
-  assert.match(t, /no further user-agent is worth/i);
+  assert.match(t, /REFUSED/);
+  // and it must NOT send anybody off to try another label, address or route
+  assert.match(t, /A REFUSAL IS A NO/);
+  assert.doesNotMatch(t, /EGRESS|NEXT LEVER/i);
 });
 
 test("a 403 on a hostname with nothing behind it is called out", () => {
@@ -217,32 +206,21 @@ test("a 403 on a hostname with nothing behind it is called out", () => {
   assert.match(v.lines.join(" "), /DOES NOT EXIST/);
 });
 
-test("our own token being the rule is named, not left to be inferred", () => {
+test("a board that answers is read; one that refuses is not asked under another label", () => {
   const v = verdict({
-    rows: [row("bidreader", 403), row("cdp", 403), row("chrome", 200),
-           row("browser", 200), row("bare", 403)],
+    rows: [row("bidreader", 200), row("bidreader", 403, "https://b.mobile.agricharts.com/cash/prices.php")],
     networkControl: NET_OK, platformControl: PLAT_500,
   });
   assert.equal(v.call, "client");
   const t = v.lines.join(" ");
-  assert.match(t, /A DOOR IS OPEN/);
-  assert.match(t, /agsist-bidreader/);
-});
-
-test("a header set rather than a UA string is named too", () => {
-  const v = verdict({
-    rows: [row("bidreader", 403), row("cdp", 403), row("chrome", 403),
-           row("browser", 200), row("bare", 403)],
-    networkControl: NET_OK, platformControl: PLAT_500,
-  });
-  assert.equal(v.call, "client");
-  assert.match(v.lines.join(" "), /header set a browser sends/);
+  assert.match(t, /IT ANSWERS/);
+  assert.doesNotMatch(t, /copy the|header set|smallest winning/i);
 });
 
 test("a mixed grid refuses to draw one conclusion", () => {
   const v = verdict({
-    rows: [row("chrome", 403), row("chrome", 500, "https://b.mobile.agricharts.com/cash/prices.php"),
-           row("cdp", 404)],
+    rows: [row("bidreader", 403), row("bidreader", 500, "https://b.mobile.agricharts.com/cash/prices.php"),
+           row("bidreader", 404, "https://c.mobile.agricharts.com/cash/prices.php")],
     networkControl: NET_OK, platformControl: PLAT_500,
   });
   assert.equal(v.call, "mixed");

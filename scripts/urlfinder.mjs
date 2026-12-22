@@ -58,7 +58,8 @@ const ROOT = new URL("..", import.meta.url).pathname;
    asked again. It is the same contract scripts/discover.mjs holds. */
 export const PROBE_VERSION = 1;
 
-export const UA = "agsist-bids/1.0 (+https://github.com/dnilgis/bids; grain bid directory)";
+import { UA } from "../lib/ua.mjs";   /* AGSIST/1.0, one label for every reader (B16) */
+export { UA };
 export const LEDGER = "data/urlfinder.json";
 export const FOUND_LIST = "probe-lists/urlfinder-found.txt";
 export const WORKLIST = "data/gaps/website-candidates.csv";

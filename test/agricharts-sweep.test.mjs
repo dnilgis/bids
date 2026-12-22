@@ -618,7 +618,7 @@ test("an agricharts host is already the answer and is not guessed at twice", () 
 test("a hyphenated label is tried flat too, as the mobile candidates are", () => {
   const c = cashgridCandidates("https://www.farmersco-operative.com/grain/grain-cash-bids");
   assert.ok(c.includes("https://farmersco-operative.agricharts.com/markets/cashgrid.php"),
-            "the spelling probe-lists/everything-unasked-20260829.txt line 114 already carries");
+            "the spelling probe-lists/everything-unasked-20260829.txt line 110 already carries");
   assert.ok(c.includes("https://farmerscooperative.agricharts.com/markets/cashgrid.php"));
 });
 

@@ -55,11 +55,13 @@ import { fetchWithin, deadlineFrom, shareOf, SOURCE_FETCH_MS_DEFAULT,
 import { capture, captureRendered, captureFetched } from "../lib/cdp.mjs";
 import { Breaker, Backoff, Skipped, isSkip, nextStreak, carriesStreak, botCheckMarks,
          botCheckWaiting as waitingOutBotCheck, refusalHolds, refusalWaiting as waitingOutRefusal,
-         holdUntilFor, HostHold, isRefusalStatus } from "../lib/breaker.mjs";
+         holdUntilFor, HostHold, isRefusalStatus, nextRefusedRuns, offNoteFor, turnedOff,
+         REFUSALS_TO_STOP, offCleared, hostHolds } from "../lib/breaker.mjs";
 import { adapterFor, optionsFor, withPageContext, SHARED_PAGES } from "../lib/adapters/index.mjs";
 import { readShared, describeQuotes, sharedWarnings } from "../lib/quotes.mjs";
 import { WITHDRAW_H, withdrawHFor } from "../lib/freshness.mjs";
 import { planLanes, drain } from "../lib/lanes.mjs";
+import { HostGate, gateKey } from "../lib/hostgate.mjs";
 
 /* THE RUN LOG IS PUBLIC TOO. This repository's Actions logs can be read by
    anyone, so a refusal, an unreconciled row or a quote disagreement printed
@@ -74,7 +76,7 @@ for (const k of ["log", "error", "warn"]) {
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const DATA = join(ROOT, "data");
 const MSG = join(ROOT, ".commit-message");
-const UA = "agsist-bidreader/1.0 (+https://agsist.com; posted bid)";
+import { UA } from "../lib/ua.mjs";   /* AGSIST/1.0, one label for every reader (B16) */
 
 const args = process.argv.slice(2);
 const flag = (n) => { const i = args.indexOf(n); return i === -1 ? null : args[i + 1] ?? null; };
@@ -263,15 +265,18 @@ try {
    actually shorten the line, so a row without one keeps its key set. */
 const maxAgeOf = (s) => withdrawHFor(s) < WITHDRAW_H ? { maxAgeH: withdrawHFor(s) } : {};
 
-/* ---------- FOUR READS A TRADING DAY FOR THE COMMERCIAL PLATFORMS ----------
+/* ---------- TWO READS A TRADING DAY FOR EVERY BOARD ----------
  *
- * 2026-12-21 (lib/schedule.mjs). A source on a scheduled platform is read only
- * on the first pass after one of its slots (08:35, 10:30, 12:30, 13:25 Central,
- * session days), once per slot whatever the answer. On every other pass it is
- * left out: not asked, not "skipped", nothing known to be wrong. withCarried
- * below keeps its last row exactly as it was, and lib/freshness.mjs holds its
- * price to the scheduled line. A run for one source (--only) or a fixture run
- * reads what it is told; READ_ALL=1 does the same for a person's manual run. */
+ * 2026-12-22 (lib/schedule.mjs; owner: "slow the reading down"). A source is
+ * read only after one of its slots (09:00 and 13:45 Central, session days), once
+ * per slot whatever the answer, inside the slot's window. A source the pass did
+ * not reach (the host gate's ten seconds, the pass budget) is still due on the
+ * next pass. On every other pass it is left out: not asked, not "skipped",
+ * nothing known to be wrong. withCarried below keeps its last row exactly as it
+ * was, and lib/freshness.mjs holds its price to the scheduled line. The partner
+ * feeds and our own (UNSCHEDULED_PLATFORMS) keep every pass. A run for one
+ * source (--only) or a fixture run reads what it is told; READ_ALL=1 does the
+ * same for a person's manual run. */
 const scheduleApplies = !only && !fixtures.size && process.env.READ_ALL !== "1";
 const scheduleNowMs = Date.now();
 const notDue = scheduleApplies
@@ -280,7 +285,7 @@ const notDue = scheduleApplies
 const toRead = todo.filter((s) => !notDue.has(s.id));
 if (notDue.size) {
   const next = nextSlot(scheduleNowMs);
-  console.log(`schedule: ${notDue.size} source(s) on the four-read platforms are not due this pass`
+  console.log(`schedule: ${notDue.size} source(s) are not due this pass (two reads a trading day)`
     + (next ? ` (next slot ${new Date(next).toISOString().slice(0, 16)}Z)` : "")
     + `; ${todo.filter((s) => isScheduled(s.platform)).length - notDue.size} scheduled source(s) are read now`);
 }
@@ -355,6 +360,10 @@ const botCheckWaiting = (k, at = Date.now()) => waitingOutBotCheck(botCheckSeen,
 const refusalHeld = refusalHolds(todo, prevRow, pageKeyOf);
 const refusalWaiting = (k, at = Date.now()) => waitingOutRefusal(refusalHeld, k, at);
 const hostHold = new HostHold();
+/* A host that answered 429 holds every page on it until its Retry-After (hostHolds). */
+const hostHeld = hostHolds([...prevRow.values()]);
+/* One request at a time per host, ten seconds apart (lib/hostgate.mjs). */
+const hostGate = new HostGate();
 
 /* ---------- THE WAY BACK ----------
  *
@@ -448,14 +457,20 @@ async function getPage(s) {
      by hand (PLATFORM_PASTE) is still used. */
   const stopped = stoppedOf(s.platform);
   if (stopped)
-    throw new Skipped(`not asked: ${stopped} Its last good file is untouched and still published while it is `
-      + `inside the withdrawal window.`);
+    throw Object.assign(new Skipped(`not asked: ${stopped} Its last good file is untouched and still published while it is `
+      + `inside the withdrawal window.`), { carry: "stopped" });
+  /* A SOURCE THAT SAID NO THREE RUNS IN A ROW (lib/breaker.mjs REFUSALS_TO_STOP)
+     is turned off and not asked again until a person clears it. */
+  const off = turnedOff(prevRow.get(s.id), s);
+  if (off)
+    throw Object.assign(new Skipped(`not asked: ${off.why} Its last good file is untouched and still published `
+      + `while it is inside the withdrawal window.`), { turnedOff: true, carry: "turned off" });
   const pace = paceOf(s.platform);
   if (pace && !PACED_IN.has(s.id))
-    throw new Skipped(`not asked this pass: ${s.platform} is paced at ${pace.perPass} source(s) a pass, least `
+    throw Object.assign(new Skipped(`not asked this pass: ${s.platform} is paced at ${pace.perPass} source(s) a pass, least `
       + `recently asked first (PLATFORM_PACE in lib/sources.mjs), and this one is waiting its turn. Its last `
       + `good file is untouched and still published while it is inside the withdrawal window. Nothing `
-      + `about this source is known to be wrong.`);
+      + `about this source is known to be wrong.`), { carry: "paced" });
   /* Both urls in the key. Thirteen Ag Partners sources share one API url AND
      one page, so they share one browser load; a fourteenth on the same API url
      but a different page must not silently reuse it. */
@@ -467,14 +482,23 @@ async function getPage(s) {
       + `answered our browser with a Cloudflare challenge page at ${at.toISOString().slice(0, 16)}Z, and a page that `
       + `does that is asked again once every ${BOT_CHECK_BACKOFF_H} hours (next after ${next.toISOString().slice(0, 16)}Z). `
       + `We do not try to get past a site's bot check. Its last good file is untouched and still published while `
-      + `it is inside the withdrawal window.`), { botCheckHeld: true });
+      + `it is inside the withdrawal window.`), { botCheckHeld: true, carry: "held" });
+  }
+  /* The board's host and, for a browser read, its page's host. */
+  for (const hk of [...new Set([s.url, s.browserPage].filter(Boolean).map(gateKey))]) {
+    const heldUntil = hostHeld.get(hk);
+    if (heldUntil && Date.now() < heldUntil)
+      throw Object.assign(new Skipped(`not asked this pass: ${hk} answered 429 (too many requests), and every `
+        + `board on that host waits until ${new Date(heldUntil).toISOString().slice(0, 16)}Z, as its Retry-After said `
+        + `(lib/breaker.mjs hostHolds). Its last good file is untouched and still published while it is inside the `
+        + `withdrawal window.`), { refusalHeld: true, carry: "held" });
   }
   if (refusalWaiting(key)) {
     const until = new Date(refusalHeld.get(key)).toISOString().slice(0, 16);
     throw Object.assign(new Skipped(`not asked this pass: ${new URL(s.url).host} answered 403 or 429 on every `
       + `address of this board, and a page that refuses us is asked again only after ${until}Z (REFUSAL_HOLD_H `
       + `in lib/breaker.mjs, or what its Retry-After said). We do not try to get past a block. Its last good `
-      + `file is untouched and still published while it is inside the withdrawal window.`), { refusalHeld: true });
+      + `file is untouched and still published while it is inside the withdrawal window.`), { refusalHeld: true, carry: "held" });
   }
   if (pages.has(key)) return pages.get(key);
   const p = (async () => {
@@ -514,12 +538,19 @@ async function getPage(s) {
          * try, so we learned nothing" and which leaves the streak alone. */
       const browserMs = Math.min(45_000, Math.max(0, budgetLeftMs()));
       if (browserMs < BROWSER_FLOOR_MS)
-        throw new Skipped(`not attempted: ${Math.round(browserMs)}ms of the pass budget were `
+        throw Object.assign(new Skipped(`not attempted: ${Math.round(browserMs)}ms of the pass budget were `
           + `left, under the ${BROWSER_FLOOR_MS}ms floor a browser read is given — the `
           + `slowest successful one measured is 2.75s. Asking would have failed on the `
           + `clock rather than on the board, and been recorded against them. Its last `
           + `good file is untouched and still published while it is inside the withdrawal `
-          + `window. Nothing about this source is known to be wrong.`);
+          + `window. Nothing about this source is known to be wrong.`), { carry: "not reached" });
+      /* A HOST THAT SAID 429 EARLIER THIS PASS is not asked again this pass;
+         this board was not asked, so it is a skip, not a refusal. */
+      const browserHosts = [s.browserPage, s.url].map((u) => { try { return new URL(u).host; } catch { return null; } }).filter(Boolean);
+      const heldNow = browserHosts.find((h) => hostHold.held(h));
+      if (heldNow)
+        throw Object.assign(new Skipped(`not asked this pass: ${heldNow} answered 429 earlier this pass, so the rest `
+          + `of that host waits for the next pass. Nothing about this source is known to be wrong.`), { carry: "held" });
       let got;
       try {
         /* A platform whose board is the DOM the page drew (StoneHedge) is read
@@ -527,12 +558,27 @@ async function getPage(s) {
            and returning the rendered document; every other browser platform
            returns the body of one response. See PLATFORM_CAPTURE. */
         const how = captureOf(s.platform);
-        got = how === "rendered"
-          ? await captureRendered({ pageUrl: s.browserPage, target: s.url, timeoutMs: browserMs, keep: keepOf(s.platform) })
-          : how === "fetched"
-            ? await captureFetched({ pageUrl: s.browserPage, target: s.url, timeoutMs: browserMs })
-            : await capture({ pageUrl: s.browserPage, target: s.url, timeoutMs: browserMs, accept: acceptOf(s.platform) });
+        /* One page load at a time per host, ten seconds apart: the page's host
+           and the host its board comes from (lib/hostgate.mjs). The clock is
+           taken after the gate's wait. */
+        got = await hostGate.run([s.browserPage, s.url], () => {
+          const waited = Math.min(browserMs, Math.max(0, budgetLeftMs()));
+          return how === "rendered"
+            ? captureRendered({ pageUrl: s.browserPage, target: s.url, timeoutMs: waited, keep: keepOf(s.platform) })
+            : how === "fetched"
+              ? captureFetched({ pageUrl: s.browserPage, target: s.url, timeoutMs: waited })
+              : capture({ pageUrl: s.browserPage, target: s.url, timeoutMs: waited, accept: acceptOf(s.platform) });
+        }, { budgetLeftMs, floorMs: BROWSER_FLOOR_MS });
       } catch (e) {
+        if (isSkip(e)) throw e;   /* the host gate had no time left: not asked */
+        /* A 401, 403 OR 429 ON THE PAGE OR THE BOARD IS A NO (lib/cdp.mjs
+           HttpRefusal): held like a fetch refusal, and a 429 holds the host,
+           for as long as that answer's Retry-After said. */
+        if (e?.httpRefusal === true) {
+          e.refusalHold = holdUntilFor(e.status, e.retryAfter);
+          if (e.status === 429) { hostHold.hold(e.host, 429); e.holdHost = gateKey(`https://${e.host}/`); }
+          throw e;
+        }
         /* A BOT CHECK IS THE SITE SAYING NO -- 2026-10-02. newcoop.com started
            answering our browser with a Cloudflare challenge page every time.
            We do not try to get past a site's bot check. The pass is recorded as
@@ -611,27 +657,39 @@ async function getPage(s) {
         + `that platform is left for the next pass. Its last good file is untouched and still `
         + `published while it is inside the withdrawal window. Nothing about this source is `
         + `known to be wrong.`);
-    const deadline = fetchDeadline();
+    /* The deadline starts when the first request is made, not before the host
+       gate's wait (lib/hostgate.mjs). */
+    let deadline = null;
     const urls = urlsFor(s);
-    let refusals = 0, refusal = null, answeredOther = false;
+    let refusals = 0, refusal = null, answeredOther = false, notAsked = 0, notAskedWhy = null;
     for (const [i, url] of urls.entries()) {
       let urlHost = url; try { urlHost = new URL(url).host; } catch {}
+      /* NOT ASKED IS NOT A NO -- 2026-12-22. A host that said 429 earlier this
+         pass is not asked again; an address skipped for it says nothing about
+         this board, so it is neither a refusal nor a hold of its own. */
       if (hostHold.held(urlHost)) {
         problems.push(`${url} -> not asked: ${urlHost} answered 429 earlier this pass`);
-        refusals++; refusal ??= { status: 429, retryAfter: null };
+        notAsked++; notAskedWhy ??= "held";
         continue;
       }
       try {
-        const res = await fetchWithin(url, { method: methodOf(s.platform), headers, redirect: "follow" },
-                                      shareOf(deadline, urls.length - i));
+        const res = await hostGate.run([url], () => {
+          deadline ??= fetchDeadline();
+          return fetchWithin(url, { method: methodOf(s.platform), headers, redirect: "follow" },
+                             shareOf(deadline, urls.length - i));
+        }, { budgetLeftMs });
         if (!res.ok) {
-          problems.push(`${url} -> HTTP ${res.status}`);
-          let host = url; try { host = new URL(url).host; } catch {}
+          /* THE HOST THAT SAID IT is where the redirects ended (bare to www, or
+             another host): that answer is held, and the address we asked too. */
+          const finalUrl = res.url && res.url !== url ? res.url : url;
+          problems.push(`${url}${finalUrl !== url ? ` (redirected to ${finalUrl})` : ""} -> HTTP ${res.status}`);
+          let host = url; try { host = new URL(finalUrl).host; } catch {}
           if (isRefusalStatus(res.status)) {
             refusals++;
             hostHold.hold(host, res.status);
+            hostHold.hold(urlHost, res.status);
             const ra = res.headers?.get?.("retry-after") ?? null;
-            if (!refusal || res.status === 429) refusal = { status: res.status, retryAfter: ra };
+            if (!refusal || res.status === 429) refusal = { status: res.status, retryAfter: ra, host };
           } else answeredOther = true;
           if (backoff.note(s.platform, res.status, host))
             console.error(`::error title=${s.platform} is refusing us::${BACKOFF_STRIKES} different `
@@ -653,14 +711,25 @@ async function getPage(s) {
         }
         if (!html.length) { problems.push(`${url} -> empty response`); continue; }
         return { html, url };
-      } catch (e) { problems.push(`${url} -> ${e.message}`); }
+      } catch (e) {
+        /* The host gate had no time left for its wait: that address was not asked. */
+        if (isSkip(e)) { notAsked++; notAskedWhy ??= e.carry ?? "not reached"; problems.push(`${url} -> ${e.message}`); continue; }
+        problems.push(`${url} -> ${e.message}`);
+      }
     }
+    /* Every address skipped for a host that said 429 earlier this pass: this
+       board was not asked at all. */
+    if (notAsked === urls.length)
+      throw Object.assign(new Skipped(`not asked this pass: ${problems.join("; ")}. Nothing about this source is `
+        + `known to be wrong.`), { carry: notAskedWhy ?? "held" });
     const err = new Error(`could not read their page. ${problems.join("; ")}`);
     /* EVERY ADDRESS THAT ANSWERED SAID NO: hold the page (lib/breaker.mjs
        REFUSAL_HOLD_H). A twin that does not resolve said nothing either way;
        one that answered anything but 403 or 429 means this is not a block. */
     if (refusals > 0 && !answeredOther)
       err.refusalHold = holdUntilFor(refusal.status, refusal.retryAfter);
+    /* A 429 holds the whole host on later passes too (hostHolds). */
+    if (refusals > 0 && !answeredOther && refusal.status === 429) err.holdHost = gateKey(`https://${refusal.host}/`);
     throw err;
   })();
   pages.set(key, p);
@@ -713,8 +782,8 @@ function sharedFor(platform) {
      the pass than there was left. */
   const get = async (u) => {
     try {
-      const res = await fetchWithin(u, { headers: { "User-Agent": UA, Accept: "text/html" },
-                                       redirect: "follow" }, fetchDeadline());
+      const res = await hostGate.run([u], () => fetchWithin(u, { headers: { "User-Agent": UA, Accept: "text/html" },
+                                       redirect: "follow" }, fetchDeadline()), { budgetLeftMs });
       if (!res.ok) return { ok: false, error: `HTTP ${res.status}` };
       return { ok: true, body: await res.text() };
     } catch (e) { return { ok: false, error: e.message }; }
@@ -777,7 +846,35 @@ const roundingToday = {};
 
 let skippedForTime = 0;
 /* PACED PLATFORMS: which of their sources this pass asks. See PLATFORM_PACE. */
-const PACED_IN = pacedIn(todo, prevSeen);
+const PACED_IN = pacedIn(toRead, prevSeen);   /* only what is due this pass */
+/* NOT ASKED THIS PASS, AND NOT TO BE PAINTED "skipped" -- 2026-12-22. A board
+   paced, not reached in the window, held after a refusal, or turned off keeps
+   its last row (status, price, and the read time on it) exactly as a board
+   that is not due does, until the two-missed-slots line withdraws it. */
+const notAskedCarry = new Map();
+/* What each source's attempt this pass came to, for the red edge only:
+   live, refused (401/403/429 or a bot check), error (anything else), skipped. */
+const outcomeOf = new Map();
+/* A RUN THAT SAID NO, COUNTED; THE THIRD IN A ROW TURNS THE SOURCE OFF (lib/breaker.mjs
+   REFUSALS_TO_STOP). A refusal is a page that answered 401, 403 or 429 on every address
+   it was asked at, or a bot check. Only a read that brought a board back clears the
+   count (the success path); a skip, or a failure that is not a refusal (a page that
+   timed out, a widget that never drew), carries it either way. */
+function countRefusal(r, e, s) {
+  const refused = Boolean(e?.refusalHold) || e?.botCheck === true;
+  const outcome = refused ? "refused" : "skipped";
+  const runs = nextRefusedRuns(r.refusedRuns, outcome);
+  if (runs > 0) r.refusedRuns = runs; else delete r.refusedRuns;
+  if (refused && runs >= REFUSALS_TO_STOP && !r.offSince) {
+    const how = e?.botCheck === true ? "a bot check" : (String(e?.message ?? "").match(/HTTP (401|403|429)/g) ?? ["HTTP 403 or 429"])
+      .filter((v, i, a) => a.indexOf(v) === i).join(", ");
+    r.offSince = now.slice(0, 10);
+    r.offWhy = offNoteFor(runs, how, r.offSince);
+    if (s?.refusalsClearedOn) r.offClearedBy = s.refusalsClearedOn;
+    console.error(`::warning title=${r.id} turned off::${r.offWhy}`);
+  }
+}
+
 async function readOne(s) {
   const out = join(DATA, `${s.id}.json`);
   /* THE BUDGET IS CHECKED BEFORE EACH SOURCE, NOT AFTER. Checking afterwards
@@ -850,6 +947,13 @@ async function readOne(s) {
               ...(prevRow.get(s.id)?.botCheckAt ? { botCheckAt: prevRow.get(s.id).botCheckAt } : {}),
               /* When this page may next be asked after refusing us; see REFUSAL_HOLD_H. */
               ...(prevRow.get(s.id)?.holdUntil ? { holdUntil: prevRow.get(s.id).holdUntil } : {}),
+              ...(prevRow.get(s.id)?.holdHost ? { holdHost: prevRow.get(s.id).holdHost } : {}),
+              /* Refusals in a row, and the day it was turned off for them; see REFUSALS_TO_STOP. */
+              ...(prevRow.get(s.id)?.refusedRuns && !offCleared(prevRow.get(s.id), s)
+                ? { refusedRuns: prevRow.get(s.id).refusedRuns } : {}),
+              ...(turnedOff(prevRow.get(s.id), s)
+                ? { offSince: prevRow.get(s.id).offSince, offWhy: prevRow.get(s.id).offWhy,
+                    ...(prevRow.get(s.id).offClearedBy ? { offClearedBy: prevRow.get(s.id).offClearedBy } : {}) } : {}),
               rows: prev?.count ?? 0, wrote: false };
   if (prevUnreadable) {
     r.note = `previous file unreadable (${prevUnreadable}); pricedAt will be restamped`;
@@ -908,12 +1012,15 @@ async function readOne(s) {
     if (prev) prev = publicBoardFile(prev);
     const verdict = decide(prev, built.file, { postedAt: built.postedAt ?? null, attemptedAt: now });
     r.health = "live";
+    outcomeOf.set(s.id, "live");
     /* A READ THAT WORKED CLEARS THE STREAK -- it counts CONSECUTIVE failures,
        and a source that works once has no case against it any more. */
     r.fails = nextStreak(prevFails.get(s.id), "live");
     r.attemptedAt = now;
     delete r.botCheckAt;   /* the board answered: the bot check is over */
     if (!pasted) delete r.holdUntil;   /* and so is any refusal hold */
+    if (!pasted) delete r.holdHost;
+    if (!pasted) { delete r.refusedRuns; delete r.offSince; delete r.offWhy; delete r.offClearedBy; }   /* and any run of refusals */
     if (pasted) {
       /* PUBLISHED FROM THE PASTE, AND SAYS SO. The live read still failed, so
          its streak, its attempt stamp and any bot-check mark are what that read
@@ -926,6 +1033,7 @@ async function readOne(s) {
       if (le?.botCheck === true) r.botCheckAt = now;
       else if (prevRow.get(s.id)?.botCheckAt) r.botCheckAt = prevRow.get(s.id).botCheckAt;
       if (le?.refusalHold) r.holdUntil = le.refusalHold;
+      countRefusal(r, le, s);
       r.pasted = true;
       r.pastedAt = pasted.at;
       if (pasted.source) r.pastedFrom = pasted.source;
@@ -968,6 +1076,14 @@ async function readOne(s) {
     console.log(`  ok      ${s.id.padEnd(24)} ${String(verdict.file.count).padStart(2)} rows  ${verdict.reason}`
       + (pasted ? ` (from Sig's paste of ${pasted.at}; the live read: ${r.liveError.slice(0, 120)})` : ""));
   } catch (e) {
+    if (isSkip(e) && typeof e?.carry === "string" && e?.botCheck !== true && (prevRow.has(s.id) || prev?.checkedAt)) {
+      notAskedCarry.set(s.id, e.carry);
+      outcomeOf.set(s.id, "skipped");
+      console.log(`  carry   ${s.id.padEnd(24)} ${e.message.replace(/\s+/g, " ").trim().slice(0, 200)}`);
+      return;
+    }
+    outcomeOf.set(s.id, isSkip(e) && e?.botCheck !== true ? "skipped"
+      : (e?.refusalHold || e?.botCheck === true) ? "refused" : "error");
     /* HOLD, THEN WITHDRAW. A refused source keeps its last good file exactly
        as it is -- we do not overwrite a good price with silence -- and its
        checkedAt therefore stops advancing, which is what makes the consumer's
@@ -997,6 +1113,9 @@ async function readOne(s) {
        is held until the stamp; see REFUSAL_HOLD_H in lib/breaker.mjs. */
     if (e?.refusalHold) r.holdUntil = e.refusalHold;
     else if (!isSkip(e)) delete r.holdUntil;   /* it was asked and did not refuse */
+    if (e?.holdHost) r.holdHost = e.holdHost;
+    else if (!isSkip(e)) delete r.holdHost;
+    countRefusal(r, e, s);
     /* THE INDEX GETS A SUMMARY; THE LOG GETS THE WHOLE THING.
        index.json is read by the dashboard and wants a line, so it keeps the
        300-character cut. The console does not: on 2026-08-19 the 300th
@@ -1124,13 +1243,15 @@ function withCarried(rows) {
     if (prev) {
       /* The line comes from the manifest as it stands now, not from the row:
          a maxAgeH added or removed since that pass must take effect. */
-      const { maxAgeH: _was, ...rest } = prev;
+      const { maxAgeH: _was, notDue: _nd, notAsked: _na, ...rest } = prev;
       /* The phone comes from the manifest too, never the old row: a number
          the manifest no longer carries (lib/roster-phones.mjs) must not ride
          on a row the pass did not reach. */
       carried.push({ ...rest, phone: s.phone ?? null, ...maxAgeOf(s), ...(s.portal ? { portal: s.portal } : {}), carried: true, carriedAt: now,
-                     /* left out on purpose: its platform is read four times a trading day */
-                     ...(notDue.has(s.id) ? { notDue: true } : {}) });
+                     /* left out on purpose: it is read twice a trading day (lib/schedule.mjs) */
+                     ...(notDue.has(s.id) ? { notDue: true } : {}),
+                     /* not asked this pass (paced, not reached, held, turned off); see notAskedCarry */
+                     ...(notAskedCarry.has(s.id) ? { notAsked: notAskedCarry.get(s.id) } : {}) });
       continue;
     }
     /* NO PREVIOUS ROW, BUT THERE MAY STILL BE A BOARD. Once a source has
@@ -1158,6 +1279,8 @@ function withCarried(rows) {
       rows: b.count ?? (Array.isArray(b.bids) ? b.bids.length : null),
       fails: prevFails.get(s.id) ?? 0, attemptedAt: null,
       carried: true, carriedAt: now, carriedFrom: "board file",
+      ...(notDue.has(s.id) ? { notDue: true } : {}),
+      ...(notAskedCarry.has(s.id) ? { notAsked: notAskedCarry.get(s.id) } : {}),
     });
   }
   if (carried.length)
@@ -1212,6 +1335,31 @@ if (!dryRun)
 console.log(`\n${summary}${wrote.length ? ` | wrote ${wrote.length}` : " | no change"}` +
             `${moved.length ? ` | moved: ${moved.join(", ")}` : ""}`);
 
-/* Fail only when EVERY source refused. One elevator redesigning their page
-   must never stop the other ninety-nine. */
-if (ok.length === 0) { console.error("FAILED: every source refused"); process.exit(1); }
+/* Fail only when every board asked broke. One elevator redesigning their page
+   must never stop the other ninety-nine.
+ *
+ * AND ONLY WHEN THAT SAYS SOMETHING ABOUT OUR CODE -- 2026-12-22. With two reads
+ * a trading day (lib/schedule.mjs), a pass outside the slots asks only the four
+ * partner feeds, or nothing at all. All four failing means a partner is down,
+ * not that this reader broke, and nothing due is the schedule working.
+ *
+ * A REFUSAL NEVER TURNS IT RED -- 2026-12-22. A site saying no (401, 403, 429,
+ * a bot check) is their answer, handled by the hold and the three-run rule; a
+ * red run for it would teach the owner to ignore red. A red run means our code
+ * broke: an exception (which exits on its own), or at least RED_MIN_ASKED
+ * scheduled boards asked in the pass, none read, and EVERY one of them failing
+ * with an error that is not a refusal. Anything less is a warning. */
+const RED_MIN_ASKED = 5;
+const askedOut = results.filter((r) => isScheduled(r.platform))
+  .map((r) => outcomeOf.get(r.id)).filter((o) => o && o !== "skipped");
+const askedScheduled = askedOut.length;
+const refusedScheduled = askedOut.filter((o) => o === "refused").length;
+const brokeEvery = askedScheduled >= RED_MIN_ASKED && askedOut.every((o) => o === "error");
+if (ok.length === 0 && brokeEvery) {
+  console.error(`FAILED: all ${askedScheduled} scheduled board(s) asked this pass failed with an error that is not a refusal`);
+  process.exit(1);
+}
+if (ok.length === 0)
+  console.error(`::warning title=no board read this pass::${results.length ? `${results.length} source(s) were due and none `
+    + `was read (${askedScheduled} scheduled board(s) asked, ${refusedScheduled} of them refused us; a refusal is their `
+    + `answer and fewer than ${RED_MIN_ASKED} errors is a source being down, so this is not the reader breaking)` : "nothing was due this pass (two reads a trading day, lib/schedule.mjs)"}.`);

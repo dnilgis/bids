@@ -38,9 +38,11 @@ import urllib.request
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from redact_secrets import redact_emails, bytes_hold_person_email  # noqa: E402
 OUT = ROOT / "data" / "registry-survey.json"
 PAGES = ROOT / "debug" / "registries" / "survey"
-UA = "agsist-bidreader (+https://agsist.com; sig@farmers1st.com)"
+UA = "AGSIST/1.0 agsist-bidreader (+https://agsist.com)"
 
 # THE DENOMINATOR OF REGISTRIES, 2026-09-04.
 #
@@ -288,12 +290,12 @@ CANDIDATES = [
     # assumed. The AMS pages publish no file either — the dashboard IS the
     # publication, and AMS gives an address for asking:
     #
-    #     AMS.WCMD.Operations@usda.gov
+    #     the AMS warehouse office (address on their page)
     #
     # WHICH IS THE CHEAPEST ROUTE LEFT AND NOBODY HAS TRIED IT. A public
     # licence roster, asked for by email, from the division that publishes it.
     ("US", "AMS warehouse services (the live programme page)", "https://www.ams.usda.gov/services/warehouse", "read 2026-09-05: USWA is AMS, not FSA. No file published; the dashboard is the publication"),
-    ("US", "AMS approved storage warehouses", "https://www.ams.usda.gov/services/warehouse/approved-storage-warehouses", "read 2026-09-05: links the WCMD dashboard and gives AMS.WCMD.Operations@usda.gov"),
+    ("US", "AMS approved storage warehouses", "https://www.ams.usda.gov/services/warehouse/approved-storage-warehouses", "read 2026-09-05: links the WCMD dashboard and gives the AMS warehouse office (address on their page)"),
     # The clickable USWA map data.gov points at. DNS does not resolve from the
     # sandbox; the runner is on a different network and may see it.
     ("US", "USWA licensed warehouses map", "https://saltlake.sc.egov.usda.gov/approved_whses/uswa/approved_whses_USWA.asp", "data.gov's only distribution for the USWA map; DNS fails from the sandbox"),
@@ -404,22 +406,13 @@ TR = re.compile(r"<tr\b", re.I)
 TH = re.compile(r"<th[^>]*>(.*?)</th>", re.I | re.S)
 
 
-# A 403 IS NOT ALWAYS AN ANSWER ABOUT THE DOCUMENT.
+# A 403 IS AN ANSWER -- 2026-12-22.
 #
-# Kansas returned 403 on 2026-09-04 to all FOUR of its candidates -- the
-# programme page, licensing, applications, documents. Four different pages
-# refusing identically is not four pages saying no; it is one filter in front
-# of them, and the thing it filtered was the only variable those four requests
-# shared: the User-Agent. Whether that is true is a measurement and not a
-# guess, so on a 403 this asks exactly once more with a browser string and
-# RECORDS WHICH ONE GOT THROUGH, because "Kansas publishes nothing" and
-# "Kansas has a bot filter" send the next person to completely different work.
-#
-# Rule 11: these are public licence rolls that any farmer can open in a
-# browser. Nothing here is behind a login and nothing is fetched faster than a
-# person would.
-BROWSER_UA = ("Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) "
-              "Chrome/124.0 Safari/537.36 agsist-bidreader (+https://agsist.com)")
+# Until 2026-12-21 a 403 here earned one more ask with a desktop Chrome label,
+# to learn whether a filter on the user-agent was what said no (Kansas, Sept 4).
+# The owner ruled that out: every reader says AGSIST/1.0 (B16), and a refusal is
+# a no. A page that refuses us is recorded as refused, with our label, and is
+# not asked again under another one.
 
 
 # OTHER PEOPLE'S SECRETS ARRIVE IN OTHER PEOPLE'S PAGES.
@@ -462,12 +455,18 @@ KEYISH = re.compile(
 def scrub(raw, ctype):
     """Return the bytes to keep, and how many redactions were made."""
     if "html" not in (ctype or "") and not raw[:200].lstrip().lower().startswith(b"<"):
-        return raw, 0                      # a PDF or a CSV is not a script host
+        # A PDF or a CSV is not a script host, but it can be a mailing list
+        # (Nebraska's was, 2026-12-21). It cannot be rewritten safely, so one
+        # that carries a person's address is not kept at all.
+        if bytes_hold_person_email(raw):
+            raise ValueError("not kept: the file carries a person's email address")
+        return raw, 0
     text = raw.decode("utf-8", "replace")
     text = SCRIPTY.sub("<!-- script removed by survey_registries.py: a licence "
                        "list is markup, and script is where other people's API "
                        "keys live -->", text)
     text, n = KEYISH.subn("REDACTED-BY-SURVEY", text)
+    text, _ = redact_emails(text)      # not counted: `redacted` means a key
     return text.encode("utf-8"), n
 
 
@@ -493,7 +492,6 @@ def fetch(url, timeout, ua):
 ATTEMPTS = (
     # (user-agent, label, timeout multiplier, retry only when...)
     (UA,         "ours",       1, lambda e: True),
-    (BROWSER_UA, "browser",    1, lambda e: "403" in e),
     (UA,         "ours, slow", 3, lambda e: "timed out" in e or "timeout" in e.lower()),
 )
 

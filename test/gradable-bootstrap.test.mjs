@@ -31,26 +31,19 @@ import {
 } from "../scripts/gradable_bootstrap.mjs";
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
-const wf = readFileSync(join(ROOT, ".github/workflows/gradable-bootstrap.yml"), "utf8");
 const script = readFileSync(join(ROOT, "scripts/gradable_bootstrap.mjs"), "utf8");
 
 const body = (over = {}) => `while(1);${JSON.stringify({
   intent: "adm",
-  markets: [{ id: 371713182, display_name: "Abilene, KS", address: {}, url_paths: [] },
-            { id: 331847432, display_name: "Altamont, IL", address: {}, url_paths: [] }],
+  markets: [{ id: 900247898, display_name: "Abilene, KS", address: {}, url_paths: [] },
+            { id: 900191170, display_name: "Altamont, IL", address: {}, url_paths: [] }],
   ...over,
 })}`;
 
-test("THE CEILING A PERSON TYPES REACHES THE CAPTURE, not just the printer", () => {
-  /* The form takes it... */
-  assert.match(wf, /max_body:/, "the workflow offers no ceiling to raise");
-  /* ...the step reads it... */
-  assert.match(wf, /MAX_BODY:\s*\$\{\{\s*inputs\.max_body\s*\}\}/,
-    "max_body never reaches the step's environment");
-  /* ...and hands it to the script under the name the script parses. */
-  assert.match(wf, /--max-body\s+\$MAX_BODY/,
-    "the step never passes --max-body; the number would be typed and dropped");
-  /* And the script hands THAT to captureAll's own parameter, which is the one
+test("THE CEILING REACHES THE CAPTURE, not just the printer", () => {
+  /* (Its workflow, which took the number from a form, was deleted on Dec 22 when the owner
+     stopped reading gradable.com; test/gradable-boards.test.mjs checks that nothing runs this.)
+     The script hands THAT to captureAll's own parameter, which is the one
      that did the cutting. A script that parsed --max-body and never passed it
      on would satisfy every line above. */
   assert.match(script, /maxBodyBytes,/,
@@ -94,8 +87,6 @@ test("a fixture never shrinks without somebody saying so", () => {
     "a capture of 2 markets was allowed to replace a fixture of 140");
   assert.equal(refusalFor({ rec: { url: "u", body: body() }, partner: "adm",
                             existingCount: 140, allowShrink: true }), null);
-  assert.match(wf, /allow_shrink:/, "the workflow offers no way to say so");
-  assert.match(wf, /--allow-shrink/, "the workflow never passes it");
 });
 
 test("the bootstrap is matched on origin and path, never on a substring", () => {
@@ -118,15 +109,9 @@ test("the bootstrap is matched on origin and path, never on a substring", () => 
     "a query string mentioning the host was enough to be accepted");
 });
 
-test("THE PARTNER IS A MENU IN BOTH PLACES, and the two menus agree", () => {
-  /* The input reaches a filename. A dropdown option the script has never heard
-     of is an option that gets as far as building a path. */
-  const block = /options:\s*((?:\s*-\s*[a-z0-9_-]+\n)+)/.exec(wf);
-  assert.ok(block, "the workflow's partner input is not a dropdown");
-  const offered = block[1].split("\n").map((l) => l.replace(/^\s*-\s*/, "").trim()).filter(Boolean);
-  assert.ok(offered.length > 0);
-  for (const p of offered)
-    assert.ok(PARTNERS.includes(p), `the form offers ${JSON.stringify(p)} and the script's menu does not have it`);
+test("THE PARTNER IS A MENU, and every entry is a bare slug", () => {
+  /* The input reaches a filename. (The workflow's dropdown went with the workflow on Dec 22.) */
+  assert.ok(PARTNERS.length > 0);
   for (const p of PARTNERS)
     assert.match(p, /^[a-z]+$/, `${JSON.stringify(p)} is not a bare slug and reaches a filename`);
 });
@@ -139,7 +124,7 @@ test("the page it loads is the partner's own market page", () => {
 test("intentOf and marketCount read the committed POET fixture", () => {
   /* The real bytes, anti-hijack prefix and all. If these two readers ever stop
      agreeing with the adapter, every guard above is checking nothing. */
-  const poet = readFileSync(join(ROOT, "fixtures/gradable-poet-bootstrap.json"), "utf8");
+  const poet = readFileSync(join(ROOT, "test/fixtures/gradable-min/poet-bootstrap.json"), "utf8");
   assert.equal(intentOf(poet), "poet");
   assert.equal(marketCount(poet), 36);
   assert.equal(refusalFor({ rec: { url: "u", body: poet, truncated: false }, partner: "poet" }), null);
@@ -147,22 +132,13 @@ test("intentOf and marketCount read the committed POET fixture", () => {
   assert.ok(refusalFor({ rec: { url: "u", body: poet }, partner: "adm" }));
 });
 
-test("the job writes one path and it is the fixture", () => {
-  assert.match(wf, /permissions:\s*\n\s*contents:\s*write/);
-  const adds = [...wf.matchAll(/git add ([^\n]+)/g)].map((m) => m[1].trim());
-  assert.deepEqual(adds, ['"$FIXTURE"'],
-    `this job stages ${JSON.stringify(adds)}; it may stage the fixture and nothing else`);
-  /* And $FIXTURE is not a string the form can set: the script writes it, from
-     the same fixturePathFor() the write used. A `git add` built out of raw
-     form input is a `git add` that can be pointed at `../`. */
+test("the script names the one path it wrote", () => {
+  /* $FIXTURE is not a string a form can set: the script writes it, from the same
+     fixturePathFor() the write used. (The job that staged it was deleted on Dec 22.) */
   assert.match(script, /FIXTURE=\$\{outRel\}/,
     "the script never exports FIXTURE, so the commit step would stage nothing");
   assert.match(script, /MARKETS=\$\{n\}/,
     "the count in the commit message is not the adapter's own");
-  assert.match(wf, /commit-and-push\.sh/, "a push with no rebase-and-retry loses to the poller");
-  /* Dry run is the default, so a curious click cannot commit. */
-  assert.match(wf, /commit:\n\s*description:[^\n]*\n\s*type: boolean\n\s*default: false/,
-    "commit is not a default-off boolean");
 });
 
 test("the capture keeps ONE body, not every body", () => {

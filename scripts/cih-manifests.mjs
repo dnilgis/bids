@@ -26,6 +26,7 @@
  * bound or the manifest is held disabled with the numbers in _pending. */
 import { readFileSync, writeFileSync, existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
+import { keepOwnSite } from "../lib/own-site-keep.mjs";
 import { extract, widgetUrl, legacyUrl } from "../lib/adapters/cih.mjs";
 import { placeLabel, evidenceStates, homeState, zipCoord, placedText, townZips } from "./place-label.mjs";
 
@@ -249,7 +250,7 @@ export function build() {
         + (roundingOk ? `, all inside round-cent-both's open (-1, +1) bound, because the bid is posted to the cent against a four-decimal quote.`
                       : `, OUTSIDE round-cent-both. Held disabled.`);
       if (!roundingOk) m._pending = `HELD DISABLED: residuals ${lo} to ${hi} cents on the ${cfg.captured ?? CAPTURED} capture do not fit round-cent-both.`;
-      manifests.push({ site, manifest: m, coordWhy });
+      manifests.push({ site, manifest: keepOwnSite(m, ROOT), coordWhy });
     }
   }
   return { manifests, skipped };

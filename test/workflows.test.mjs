@@ -774,8 +774,8 @@ test("an unreachable page is not filed as an elevator that publishes no bids", (
 test("improving the probe re-asks every negative it recorded", () => {
   const d = readFileSync(new URL("../scripts/discover.mjs", import.meta.url), "utf8");
   assert.match(d, /export const PROBE_VERSION = \d+/, "the probe has no version to compare");
-  assert.equal((d.match(/probeVersion: PROBE_VERSION/g) || []).length, 3,
-    "every verdict — platform, no-platform and unreachable — must be stamped");
+  assert.equal((d.match(/probeVersion: PROBE_VERSION/g) || []).length, 4,
+    "every verdict — platform, no-platform, unreachable and kept out by robots.txt — must be stamped");
   /* A positive must NOT be re-asked: that would re-walk the whole list forever. */
   const filt = d.slice(d.indexOf("const done = new Set("), d.indexOf(".map(([k]) => k))"));
   assert.match(filt, /v\.status === "platform"\s*$/m,
@@ -815,18 +815,14 @@ test("a redirect does not cost us the page body", () => {
  * a farmer's browser renders, and anyone reading their access log can see who
  * called and how to reach us — the same stance as every other read here.
  */
-test("the browser does not announce itself as headless", () => {
+test("the browser says it is AGSIST and nothing that passes for a person's browser (B16, 2026-12-22)", () => {
   const c = readFileSync(new URL("../lib/cdp.mjs", import.meta.url), "utf8");
   assert.match(c, /--user-agent=\$\{UA\}/, "the default UA is being used, and it says HeadlessChrome");
-  /* The declaration is a multi-line concatenation and the FIRST semicolon after
-     it sits inside "(X11; Linux x86_64)" — slicing there cut the string in half
-     and failed on a UA that was correct. Take every quoted piece instead. */
-  const decl = /export const UA =([\s\S]*?);\n/.exec(c);
-  assert.ok(decl, "no UA declaration found in lib/cdp.mjs");
-  const full = [...decl[1].matchAll(/"([^"]*)"/g)].map((m) => m[1]).join("");
-  assert.ok(!/Headless/i.test(full), `the replacement UA still says Headless: ${full}`);
-  assert.match(full, /Chrome\/\d/, `it must present as a real Chrome build: ${full}`);
-  assert.match(full, /agsist/, "we do not read anyone's board anonymously");
+  assert.match(c, /import \{ UA \} from "\.\/ua\.mjs";/, "the browser lane takes the one shared label");
+  const u = readFileSync(new URL("../lib/ua.mjs", import.meta.url), "utf8");
+  const full = /export const UA = "([^"]*)";/.exec(u)?.[1] ?? "";
+  assert.match(full, /^AGSIST\/1\.0 /, `the label must start AGSIST/1.0: ${full}`);
+  assert.ok(!/Headless|Mozilla|Chrome\/\d|Safari\/\d|AppleWebKit/i.test(full), `a browser's label: ${full}`);
 });
 
 test("a better browser identity re-asks every negative taken with the old one", () => {
@@ -1229,17 +1225,18 @@ test("envNamesWritten reads both shapes this repository uses", () => {
   assert.deepEqual([...envNamesWritten('echo "not a write at all"')], []);
 });
 
-test("stepsOf finds the steps of the real manifests job", () => {
+test("stepsOf finds the steps of the real agricharts sweep job", () => {
   // The whole guard rests on this split. If it returned one step, or none,
   // every cross-step read would look like a same-step read, or nothing would
   // be checked at all -- and the file-level test above would still be green.
-  const steps = stepsOf(read("gradable-manifests.yml"));
+  // (It read gradable-manifests.yml until Dec 22, when that workflow was deleted with the source it read.)
+  const steps = stepsOf(read("agricharts-sweep.yml"));
   // checkout, Engine checkout (Oct 20), setup-node, then the job's own steps
-  assert.equal(steps.length, 8, steps.map((s) => s.name).join(" | "));
+  assert.equal(steps.length, 9, steps.map((s) => s.name).join(" | "));
   assert.equal(steps[1].name, "Engine checkout");
   assert.equal(steps[3].name, "Test the guards");
   assert.ok(steps.every((s) => s.job === 0));
-  assert.deepEqual([...steps[4].env], ["PARTNER"]);
+  assert.deepEqual([...steps[4].env], ["WRITE", "LIMIT", "START", "ONLY", "HOSTS", "CAPTURE"]);
 });
 
 test("a comment is not a read, and a commented-out redirect is not a write", () => {

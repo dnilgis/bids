@@ -26,6 +26,7 @@
  * looked up. Rounding is measured per location on the capture. */
 import { readFileSync, writeFileSync, existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
+import { keepOwnSite } from "../lib/own-site-keep.mjs";
 import { extract as newcoop, BOARD_URL as NEWCOOP_URL } from "../lib/adapters/newcoop.mjs";
 import { extract as nexus, BOARD_URL as NEXUS_URL } from "../lib/adapters/nexus.mjs";
 import { bidsUrl as landusUrl, VERIFIED_BY as LANDUS_VERIFIED } from "../lib/adapters/landus.mjs";
@@ -40,7 +41,7 @@ const CAPTURED = "2026-10-02";
 
 export const SITES = {
   newcoop: { platform: "newcoop", url: NEWCOOP_URL, extract: newcoop, fixture: `fixtures/newcoop-cashbids-${CAPTURED}.html`,
-             names: ["NEW Cooperative, Inc.", "New Cooperative, Inc."], operator: "NEW Cooperative, Inc.", website: "https://www.newcoop.com/", homeStates: ["IA"], browserPage: NEWCOOP_URL,
+             names: ["NEW Cooperative, Inc.", "New Cooperative, Inc."], operator: "NEW Cooperative, Inc.", website: "https://www.newcoop.com/", homeStates: ["IA"],   /* no browserPage: its browser read ended 2026-12-22 (a 403 is a no) */
              /* The 2026-10-02 fixture was captured at www.newcoop.com/cash-bids. Since 2026-11-18 the board is read
                 at newcoop.com/cash-bids (no www, see lib/adapters/newcoop.mjs), so a note names the address the
                 capture really came from, not the one read now. */
@@ -291,7 +292,7 @@ export function buildLandus() {
 
 export function build() {
   const r = buildRaw();
-  return { ...r, manifests: r.manifests.map((x) => ({ ...x, manifest: withLocated(withDecisions(x.manifest)) })) };
+  return { ...r, manifests: r.manifests.map((x) => ({ ...x, manifest: keepOwnSite(withLocated(withDecisions(x.manifest)), ROOT) })) };
 }
 
 /* WHERE A YARD IS, WHEN THE EVIDENCE ABOVE DOES NOT SAY. Added 2026-10-08.
