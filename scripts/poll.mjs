@@ -667,13 +667,17 @@ async function getPage(s) {
                              shareOf(deadline, urls.length - i));
         }, { budgetLeftMs });
         if (!res.ok) {
-          problems.push(`${url} -> HTTP ${res.status}`);
-          let host = url; try { host = new URL(url).host; } catch {}
+          /* THE HOST THAT SAID IT is where the redirects ended (bare to www, or
+             another host): that answer is held, and the address we asked too. */
+          const finalUrl = res.url && res.url !== url ? res.url : url;
+          problems.push(`${url}${finalUrl !== url ? ` (redirected to ${finalUrl})` : ""} -> HTTP ${res.status}`);
+          let host = url; try { host = new URL(finalUrl).host; } catch {}
           if (isRefusalStatus(res.status)) {
             refusals++;
             hostHold.hold(host, res.status);
+            hostHold.hold(urlHost, res.status);
             const ra = res.headers?.get?.("retry-after") ?? null;
-            if (!refusal || res.status === 429) refusal = { status: res.status, retryAfter: ra };
+            if (!refusal || res.status === 429) refusal = { status: res.status, retryAfter: ra, host };
           } else answeredOther = true;
           if (backoff.note(s.platform, res.status, host))
             console.error(`::error title=${s.platform} is refusing us::${BACKOFF_STRIKES} different `
@@ -713,7 +717,7 @@ async function getPage(s) {
     if (refusals > 0 && !answeredOther)
       err.refusalHold = holdUntilFor(refusal.status, refusal.retryAfter);
     /* A 429 holds the whole host on later passes too (hostHolds). */
-    if (refusals > 0 && !answeredOther && refusal.status === 429) err.holdHost = gateKey(s.url);
+    if (refusals > 0 && !answeredOther && refusal.status === 429) err.holdHost = gateKey(`https://${refusal.host}/`);
     throw err;
   })();
   pages.set(key, p);

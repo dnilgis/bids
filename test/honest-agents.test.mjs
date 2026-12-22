@@ -132,6 +132,19 @@ test("the browser lane passes the shared label, and no reader imports a label of
   assert.equal(fs.existsSync(path.join(ROOT, ".github/workflows/marketplace-probe.yml")), false);
 });
 
+/* No person's mailbox in the code: a commit author, a label or a contact line names the account's noreply
+   address or the site, never someone's own inbox (Dec 22: engine.sh defaulted to one). */
+const PERSONAL_MAIL = /[A-Za-z0-9._%+-]+@(?:gmail|googlemail|yahoo|ymail|outlook|hotmail|live|msn|icloud|me|mac|aol|proton|protonmail|pm|gmx|mail|yandex|zoho)\.[a-z.]{2,}/i;
+test("no personal mailbox in any code file (commit authors, labels, contacts)", () => {
+  const hits = FILES.filter((f) => PERSONAL_MAIL.test(fs.readFileSync(f, "utf8"))).map((f) => path.relative(ROOT, f));
+  assert.deepEqual(hits, [], "personal address in: " + hits.join(", "));
+  const eng = fs.readFileSync(path.join(ROOT, ".github/actions/engine/engine.sh"), "utf8");
+  assert.match(eng, /GIT_AUTHOR_EMAIL:-dnilgis@users\.noreply\.github\.com\}/);
+  /* planted: a made-up mailbox on two webmail domains, put together here so no address sits in this file */
+  for (const domain of ["gmail.com", "outlook.com"]) assert.ok(PERSONAL_MAIL.test(["planted", domain].join("@")), domain);
+  assert.equal(PERSONAL_MAIL.test("dnilgis@users.noreply.github.com"), false);
+});
+
 test("the guard itself catches the strings it is for (planted cases)", () => {
   const planted = [
     'export const UA = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/141.0.0.0 Safari/537.36";',
