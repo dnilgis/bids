@@ -10,6 +10,8 @@
 # The label is AGSIST/1.0 (lib/ua.mjs), robots.txt is obeyed, one request at a
 # time per host ten seconds apart, plain GET only. A 401, 403, 429 or a bot
 # check is a no, written down in data/own-site-phones.json, never asked again.
+# A site read is settled only when its numbers are committed; otherwise the
+# next run asks it again.
 #
 # What it writes: phone and phoneSource (kind, url, readOn, label) on each
 # board's manifest in sources/, and the per-site record. Counts only in the log.
@@ -68,27 +70,39 @@ jobs:
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
 
-      # The record of what was asked goes in whatever happens after the
-      # reading, so a site that said no is never asked again. It holds no
-      # number, only a fingerprint of each one written.
-      - name: Commit the record
-        if: always()
+      # The numbers it wrote pass the same guard every poll pass runs. Only
+      # then are the read sites settled and the numbers and the record
+      # committed together, so no site is marked read for good while its
+      # numbers are not on main.
+      - name: The roster guard on what was written
+        id: guard
+        run: node --test test/roster-phones.test.mjs test/own-site-phones.test.mjs
+
+      - name: Commit the numbers and the record
+        id: numbers
         run: |
           git config user.name  "agsist-bot"
           git config user.email "bot@agsist.com"
-          [ -f data/own-site-phones.json ] || { echo "no record"; exit 0; }
-          git add data/own-site-phones.json
-          git diff --cached --quiet && { echo "nothing new"; exit 0; }
-          bash scripts/commit-and-push.sh "own-site phones: what each site was asked and answered [skip ci]"
-
-      # The numbers it wrote pass the same guard every poll pass runs, and are
-      # committed only then.
-      - name: The roster guard on what was written
-        run: node --test test/roster-phones.test.mjs test/own-site-phones.test.mjs
-
-      - name: Commit the numbers
-        run: |
-          git add sources/
+          node scripts/own-site-phones.mjs --settle
+          git add sources/ data/own-site-phones.json
           git diff --cached --quiet && { echo "nothing new"; exit 0; }
           n=$(git diff --cached --name-only -- sources/ | wc -l | tr -d ' ')
           bash scripts/commit-and-push.sh "own-site phones: $n boards given the number printed on their own site [skip ci]"
+
+      # Whatever else happened, the record of what was asked goes in, so a
+      # site that said no is never asked again. The numbers do not: sources/
+      # is put back, and each site read this time keeps committed: false and
+      # is asked again on the next run. The record holds no number, only a
+      # fingerprint of each one.
+      - name: The record only, when the numbers were not committed
+        if: always() && steps.numbers.outcome != 'success'
+        run: |
+          git config user.name  "agsist-bot"
+          git config user.email "bot@agsist.com"
+          # A commit made but not pushed is undone (the working tree is kept).
+          git reset -q "$(git rev-parse -q --verify '@{u}' || echo HEAD)"
+          git checkout -- sources/
+          [ -f data/own-site-phones.json ] || { echo "no record"; exit 0; }
+          git add data/own-site-phones.json
+          git diff --cached --quiet && { echo "nothing new"; exit 0; }
+          bash scripts/commit-and-push.sh "own-site phones: what each site was asked and answered, numbers not committed [skip ci]"

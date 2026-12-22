@@ -27,6 +27,7 @@
  *
  *   node scripts/own-site-phones.mjs            count the places and sites, ask nothing
  *   node scripts/own-site-phones.mjs --read     ask, and write what was found
+ *   node scripts/own-site-phones.mjs --settle   after the guard passed: mark the read sites committed
  */
 import { readFileSync, writeFileSync, readdirSync, existsSync, renameSync } from "node:fs";
 import { join, resolve } from "node:path";
@@ -229,6 +230,9 @@ export async function run({ root, fetchImpl = fetch, today, read = false, gapMs 
       const entry = { host: site.host, ...(site.scope ? { scope: site.scope } : {}), status: r.status, on: today, ids: site.ids };
       if (r.why) entry.why = r.why;
       if (r.status === "read") {
+        /* Not read for good until its numbers are committed: --settle clears this
+           after the roster guard passes, in the same commit as the numbers. */
+        entry.committed = false;
         entry.pages = r.pages.map((p) => p.url);
         const tg = site.ids.map((id) => byId.get(id));
         const towns = site.scope ? tg.flatMap((m) => townWords(m)) : [...(townsOnHost.get(site.host) ?? [])];
@@ -265,12 +269,42 @@ export async function run({ root, fetchImpl = fetch, today, read = false, gapMs 
   return summary;
 }
 
+/**
+ * After the roster guard has passed on what --read wrote: each read site's
+ * record keeps only the boards whose manifest on disk carries that very number
+ * from that very site, and is marked committed (the workflow commits the
+ * numbers and the record together, right after). A site whose numbers were not
+ * committed keeps committed: false and is asked again on the next run; the
+ * record holds only a fingerprint of each number, never the number, so the
+ * run cannot refill a board without reading the page again.
+ */
+export function settle({ root, log = console.log }) {
+  const p = join(root, LEDGER);
+  if (!existsSync(p)) { log("no record"); return { settled: 0, dropped: 0 }; }
+  const ledger = JSON.parse(readFileSync(p, "utf8"));
+  let settled = 0, dropped = 0;
+  for (const e of Object.values(ledger.hosts ?? {})) {
+    if (e?.status !== "read" || e.committed !== false) continue;
+    for (const [id, hash] of Object.entries(e.filled ?? {})) {
+      const m = readJson(join(root, "sources", `${id}.json`), null);
+      if (m?.phoneSource?.kind === KIND && m.phoneSource.readOn === e.on && numberHash(m.phone) === hash) continue;
+      delete e.filled[id]; dropped++;
+    }
+    delete e.committed; settled++;
+  }
+  writeFileSync(p + ".tmp", JSON.stringify(ledger, null, 1) + "\n");
+  renameSync(p + ".tmp", p);
+  log(`settled ${settled} sites; ${dropped} fingerprints dropped for numbers not on disk`);
+  return { settled, dropped };
+}
+
 const isMain = process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url);
 if (isMain) {
   const args = process.argv.slice(2);
   const arg = (k, d) => { const i = args.indexOf(k); return i >= 0 ? args[i + 1] : d; };
   const root = resolve(fileURLToPath(new URL("..", import.meta.url)));
   const today = arg("--today", new Date().toLocaleDateString("en-CA", { timeZone: "America/Chicago" }));
+  if (args.includes("--settle")) { settle({ root }); process.exit(0); }
   run({ root, today, read: args.includes("--read"), concurrency: Number(arg("--concurrency", "6")),
         budgetMs: Number(arg("--budget", "6000")) * 1000 })
     .catch((e) => { console.error(`own-site phones: ${String(e?.message ?? e).slice(0, 200)}`); process.exit(1); });

@@ -204,7 +204,11 @@ test("a manifest whose number was the roster's publishes no phone", () => {
 test("the poll's copies follow a withheld manifest", () => {
   const withheld = manifests().filter(({ file, m }) => file.startsWith("sources/") && m.phone == null && groupOf.has("src:" + m.id))
     .map(({ m }) => m.id);
-  assert.ok(withheld.length > 400, `${withheld.length} withheld manifests: the strip has not run`);
+  /* A withheld board the own-site run since filled from the elevator's own site
+     (backed by its record) counts as stripped: the roster's number is gone either way. */
+  const ownBacked = manifests().filter(({ file, m }) => file.startsWith("sources/") && groupOf.has("src:" + m.id)
+    && m.phone != null && ownSiteSourced(m, OWN_SITE)).length;
+  assert.ok(withheld.length + ownBacked > 400, `${withheld.length} withheld and ${ownBacked} own-site manifests: the strip has not run`);
   for (const kind of ["baked", "failed"]) {
   const T = pollTree(kind);
   const index = new Map((jsonOut(kind, "data/index.json").sources || []).map((s) => [s.id, s]));

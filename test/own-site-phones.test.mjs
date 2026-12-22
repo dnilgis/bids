@@ -17,7 +17,7 @@ import { notOwnSite, targets, findNumbers, decide, nextPages, ownSiteSourced, is
   restrictedHosts, townWords, namesAnotherCompany, numberHash } from "../lib/own-site-phones.mjs";
 import { stoppedOf } from "../lib/sources.mjs";
 import { areaCodeFits, STATE_AREA_CODES } from "../lib/area-codes.mjs";
-import { readSite, run, LEDGER } from "../scripts/own-site-phones.mjs";
+import { readSite, run, settle, LEDGER } from "../scripts/own-site-phones.mjs";
 import { HostGate } from "../lib/hostgate.mjs";
 import { UA } from "../lib/ua.mjs";
 
@@ -279,6 +279,48 @@ test("the run fills a phone with its source, never touches a phone already there
     assert.equal(s2.askedBefore, 1, "the refused site");
     assert.equal(s2.targets, 0);
   } finally { rmSync(t, { recursive: true, force: true }); }
+});
+
+test("a site is read for good only once its numbers are committed; if the guard fails it is asked again", async () => {
+  const pages = { "https://elev.example/robots.txt": { status: 404 }, "https://elev.example/": { body: HOME },
+    "https://nope.example/robots.txt": { status: 404 }, "https://nope.example/": { status: 403 } };
+  const file = "sources/elev-williamston.json";
+  /* The guard failed: the workflow puts sources/ back and commits the record alone. */
+  const t = scratch();
+  try {
+    const before = readFileSync(join(t, file), "utf8");
+    await run({ root: t, fetchImpl: fakeWeb(pages), today: "2026-12-22", read: true, gapMs: 0, log: () => {} });
+    const rec = JSON.parse(readFileSync(join(t, LEDGER), "utf8"));
+    assert.equal(rec.hosts["elev.example"].committed, false, "read, not yet committed");
+    assert.equal(rec.hosts["nope.example"].committed, undefined, "a no is a no at once");
+    writeFileSync(join(t, file), before);
+    const again = fakeWeb(pages);
+    const s2 = await run({ root: t, fetchImpl: again, today: "2026-12-23", read: true, gapMs: 0, log: () => {} });
+    assert.ok(again.asked.some((a) => a.url === "https://elev.example/"), "the uncommitted site is asked again");
+    assert.ok(!again.asked.some((a) => /nope\.example/.test(a.url)), "the refusal stands");
+    assert.equal(s2.filled, 1);
+  } finally { rmSync(t, { recursive: true, force: true }); }
+  /* The guard passed: settle, and the next run asks nobody. */
+  const u = scratch();
+  try {
+    await run({ root: u, fetchImpl: fakeWeb(pages), today: "2026-12-22", read: true, gapMs: 0, log: () => {} });
+    assert.deepEqual(settle({ root: u, log: () => {} }), { settled: 1, dropped: 0 });
+    const rec = JSON.parse(readFileSync(join(u, LEDGER), "utf8"));
+    assert.equal(rec.hosts["elev.example"].committed, undefined);
+    assert.ok(ownSiteSourced(JSON.parse(readFileSync(join(u, file), "utf8")), rec));
+    const again = fakeWeb({});
+    await run({ root: u, fetchImpl: again, today: "2026-12-23", read: true, gapMs: 0, log: () => {} });
+    assert.equal(again.asked.length, 0);
+  } finally { rmSync(u, { recursive: true, force: true }); }
+  /* Settle keeps no fingerprint for a number that is not on disk. */
+  const v = scratch();
+  try {
+    const before = readFileSync(join(v, file), "utf8");
+    await run({ root: v, fetchImpl: fakeWeb(pages), today: "2026-12-22", read: true, gapMs: 0, log: () => {} });
+    writeFileSync(join(v, file), before);
+    assert.deepEqual(settle({ root: v, log: () => {} }), { settled: 1, dropped: 1 });
+    assert.deepEqual(JSON.parse(readFileSync(join(v, LEDGER), "utf8")).hosts["elev.example"].filled, {});
+  } finally { rmSync(v, { recursive: true, force: true }); }
 });
 
 test("a number that differs from the licence roll's for the same business and town is reported, not filled", async () => {
@@ -591,10 +633,17 @@ test("the workflow runs only by hand, checks these rules before it asks, and com
   assert.match(y, /uses: \.\/\.github\/actions\/engine/);
   assert.match(y, /commit-and-push\.sh/);
   assert.doesNotMatch(y, /gradable/i);
-  /* The record is committed even when a later step fails; the numbers only after the guard passes. */
-  const rec = y.indexOf("- name: Commit the record"), guardStep = y.indexOf("- name: The roster guard"), nums = y.indexOf("- name: Commit the numbers");
-  assert.ok(rec > ask && guardStep > rec && nums > guardStep, "record, then guard, then numbers");
-  assert.match(y.slice(rec, guardStep), /if: always\(\)/);
-  assert.match(y.slice(rec, guardStep), /git add data\/own-site-phones\.json/);
-  assert.doesNotMatch(y.slice(rec, guardStep), /sources\//);
+  /* The guard, then settle and commit the numbers with the record; if that did not
+     happen, the record alone (sources/ put back), whatever failed. */
+  const guardStep = y.indexOf("- name: The roster guard"), nums = y.indexOf("- name: Commit the numbers and the record"),
+    rec = y.indexOf("- name: The record only");
+  assert.ok(guardStep > ask && nums > guardStep && rec > nums, "guard, then numbers with record, then the record alone");
+  const numStep = y.slice(nums, rec), recStep = y.slice(rec);
+  assert.ok(numStep.indexOf("--settle") > 0 && numStep.indexOf("--settle") < numStep.indexOf("git add sources/ data/own-site-phones.json"));
+  assert.doesNotMatch(numStep, /if:/, "the numbers go in only when every step before passed");
+  assert.match(recStep, /if: always\(\) && steps\.numbers\.outcome != 'success'/);
+  assert.match(recStep, /git checkout -- sources\//);
+  assert.match(recStep, /git add data\/own-site-phones\.json/);
+  assert.doesNotMatch(recStep, /git add sources/);
+  assert.doesNotMatch(y.slice(0, guardStep), /git add|commit-and-push/, "nothing is committed before the guard");
 });
