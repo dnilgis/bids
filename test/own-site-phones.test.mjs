@@ -73,42 +73,42 @@ test("which places: listed, no phone anywhere on the place, an own site, never a
 
 /* ── the numbers on a page ──────────────────────────────────────────────── */
 
-test("the co-op's locations page: each town its own number, never a staff line, a cell or the head office", () => {
+test("the co-op's locations page: a card number with no label is not taken; staff lines and the head office never", () => {
   const hits = findNumbers(COOP);
   const by = (d) => hits.filter((h) => h.digits === d);
-  assert.ok(by("3095550131").every((h) => h.person), "a staff member's office line is beside their name");
-  assert.ok(by("5635550132").every((h) => h.person));
-  assert.ok(by("5635550133").every((h) => h.person), "a staff member's cell");
-  assert.ok(by("5635550101").every((h) => !h.person && !h.fax));
+  assert.ok(by("3095550131").every((h) => h.person), "a staff member's office line sits in a staff element");
+  for (const d of ["5635550132", "5635550133"]) assert.ok(by(d).every((h) => h.why), d);
   assert.equal(by("5635550101").length, 1, "a tel: link and its own text are one number");
-  assert.ok(!hits.some((h) => h.digits === "3095550177" && /model/.test(h.context)), "script text is not read");
-
+  assert.match(by("5635550101")[0].why, /no business label/, "the card prints the number with no label: positive evidence only");
+  assert.ok(!hits.some((h) => h.digits === "3095550177" && h.why === ""), "the head office line is not taken");
   const tg = [
     { id: "rv-dewitt", operator: "River Valley Coop", location: "DeWitt", state: "IA" },
     { id: "rv-altona", operator: "River Valley Coop", location: "Altona", state: "IL" },
     { id: "rv-bradford", operator: "River Valley Coop", location: "Bradford", state: "IL" },
   ];
-  const url = "https://coop.example/locations";
-  const d = decide({ pages: [{ url, html: COOP }], targets: tg, readOn: "2026-12-22" });
-  assert.deepEqual(d.fill.get("rv-dewitt"), { phone: "563-555-0101",
-    phoneSource: { kind: KIND, url, readOn: "2026-12-22", label: "DeWitt, IA 52742" } });
-  assert.equal(d.fill.get("rv-altona")?.phone, "309-555-0102");
-  assert.equal(d.fill.has("rv-bradford"), false, "a town printed with no number gets none, not the head office's");
-  assert.match(d.unsure.get("rv-bradford"), /no number printed under this town/);
-  const all = [...d.fill.values()].map((f) => f.phone).join(" ");
-  for (const n of ["309-555-0131", "563-555-0132", "563-555-0133", "309-555-0177"]) assert.ok(!all.includes(n), `${n} was used`);
+  const d = decide({ pages: [{ url: "https://coop.example/locations", html: COOP }], targets: tg, readOn: "2026-12-22" });
+  assert.equal(d.fill.size, 0, "no card says what its number is");
+  assert.match(d.unsure.get("rv-bradford"), /no labelled number under this town/);
+  /* The same cards with a label are each town's own. */
+  const labelled = COOP.replace(/<a href="tel:563-555-0101">/, "Grain Office: <a href=\"tel:563-555-0101\">")
+    .replace(/<a href="tel:309-555-0102">/, "Grain Office: <a href=\"tel:309-555-0102\">")
+    .replace(/<span class="location-name">(DeWitt|Altona|Bradford), (IA|IL) <\/span>/g, "<h3>$1</h3>");
+  const d2 = decide({ pages: [{ url: "https://coop.example/locations", html: labelled }], targets: tg, readOn: "2026-12-22" });
+  assert.deepEqual(d2.fill.get("rv-dewitt"), { phone: "563-555-0101",
+    phoneSource: { kind: KIND, url: "https://coop.example/locations", readOn: "2026-12-22", label: "Grain Office" } });
+  assert.equal(d2.fill.get("rv-altona")?.phone, "309-555-0102");
+  assert.equal(d2.fill.has("rv-bradford"), false, "a town printed with no number gets none, not the head office's");
 });
 
 test("a one-yard elevator's home page: the Call Us line; never the fax, never the manager's cell", () => {
   const hits = findNumbers(HOME);
-  assert.ok(hits.find((h) => h.digits === "5175550111").fax, "the fax line is a fax");
-  assert.ok(hits.find((h) => h.digits === "5175550199").person, "the cell beside a name is a person's");
+  assert.ok(hits.find((h) => h.digits === "5175550111").why, "the fax line is never taken");
+  assert.ok(hits.find((h) => h.digits === "5175550199").why, "the manager's cell is never taken");
   const d = decide({ pages: [{ url: "https://elev.example/", html: HOME }],
     targets: [{ id: "jfe", operator: "Example Farmers Elevator", location: "Williamston", state: "MI" }], readOn: "2026-12-22" });
   assert.deepEqual(d.fill.get("jfe"), { phone: "517-555-0110",
     phoneSource: { kind: KIND, url: "https://elev.example/", readOn: "2026-12-22", label: "Call Us" } });
-  assert.equal(d.counts.fax, 1);
-  assert.equal(d.counts.person, 1);
+  assert.ok(d.counts.fax >= 1);
   /* The fax alone on a page is no number at all. */
   const faxOnly = `<p>Fax: 517-555-0111</p><p>Fax <a href="tel:5175550112">517-555-0112</a></p>`;
   assert.equal(decide({ pages: [{ url: "https://x.example/", html: faxOnly }],
@@ -124,13 +124,19 @@ test("a person's line in other shapes is withheld; a business line in other shap
   assert.equal(one(`<ul><li itemprop="name">Kim Roe</li><li>Direct: 319-555-0143</li></ul>`), null);
   assert.equal(one(`<p>Grain Office: (319) 555-0150</p>`), "319-555-0150");
   assert.equal(one(`<p>Phone 319.555.0151</p>`), "319-555-0151");
-  assert.equal(one(`<a href="tel:+1-319-555-0152">Call the elevator</a>`), "319-555-0152");
-  /* A grain line wins over the office line; two grain lines are no answer. */
-  assert.equal(one(`<p>Office: 319-555-0160</p><p>Grain: 319-555-0161</p>`), "319-555-0161");
+  assert.equal(one(`<a href="tel:+1-319-555-0152">Call Us</a>`), "319-555-0152");
+  assert.equal(one(`<a href="tel:+1-319-555-0153">Call the elevator</a>`), null, "link text that is not a business label");
+  /* Two numbers in one block that are not phone and fax: neither (over-withholding is the accepted cost). */
+  assert.equal(one(`<p>Office: 319-555-0160</p><p>Grain: 319-555-0161</p>`), null);
+  /* Across pages, a grain line wins over an office line. */
+  assert.equal(decide({ pages: [{ url: "https://x.example/", html: `<p>Office: 319-555-0160</p>` }, { url: "https://x.example/contact", html: `<p>Grain: 319-555-0161</p>` }],
+    targets: [{ id: "t", location: "Town", state: "IA" }], readOn: "2026-12-22" }).fill.get("t")?.phone, "319-555-0161");
   assert.equal(one(`<p>Grain: 319-555-0162</p><p>Grain desk: 319-555-0163</p>`), null);
   /* Another department's line is not the elevator's. */
   assert.equal(one(`<p>Agronomy: 319-555-0170</p>`), null);
-  assert.equal(one(`<p>Propane: 319-555-0171</p><p>Office: 319-555-0172</p>`), "319-555-0172");
+  assert.equal(one(`<p>Propane: 319-555-0171</p><p>Office: 319-555-0172</p>`), null, "a department line beside it");
+  assert.equal(one(`<div><p>Propane: 319-555-0171</p><p>a</p></div><p>b</p><p>c</p><div><p>Office: 319-555-0172</p><p>d</p></div>`), "319-555-0172",
+    "a department's number in a block of its own, far enough off, does not spoil the office line");
 });
 
 test("a number whose area code does not ring in the elevator's state is withheld", () => {
@@ -525,6 +531,67 @@ test("every planted line that is not the elevator's own business number gives no
   assert.equal(one(`<h3>Mount Pleasant</h3><p>Phone: 319-555-0101</p>`, { location: "Mount Pleasant" }), "319-555-0101");
   assert.equal(one(`<h3>Lake Mills</h3><p>Lake Mills, IA 50450</p><p>Phone: 319-555-0101</p>`, { location: "Lake Mills" }), "319-555-0101");
   assert.equal(one(`<h3>Duane Ostrander</h3><p>Phone: 319-555-0101</p>`, { location: "Lake Mills" }), null);
+  /* Checker round 3 (2026-12-22): positive evidence only. Each of these is blank. */
+  const ROUND3 = {
+    "no label at all": `<p>319-555-0101</p>`,
+    "a label not on the list": `<p>Corporate Office: 319-555-0101</p>`,
+    "toll free": `<p>Toll Free: 319-555-0101</p>`,
+    "office and fax on one line": `<p>Office 319-555-0101 Fax 319-555-0102</p>`,
+    "a label and more words": `<p>Phone us anytime at 319-555-0101</p>`,
+    "F as a token beside it": `<p>Phone: 319-555-0101</p><p>F 319-555-0102 ext 4</p>`,
+    "a print icon beside it": `<p>Phone: 319-555-0101</p><p><i class="fa fa-print"></i> 319-555-0102 x</p>`,
+    "a phone-iphone icon beside it": `<p>Phone: 319-555-0101</p><p><span class="icon-phone-iphone"></span> Call anytime</p>`,
+    "an img named fax beside it": `<p>Phone: 319-555-0101</p><p><img src="/img/fax.png"> 319-555-0102 x</p>`,
+    "an svg named fax beside it": `<p>Phone: 319-555-0101</p><p><svg class="icon"><use href="#fax"></use></svg> 319-555-0102 x</p>`,
+    "Phone and Fax": `<p>Phone and Fax: 319-555-0101</p>`,
+    "Phone & Fax": `<p>Phone &amp; Fax: 319-555-0101</p>`,
+    "Phone & Fax label over a phone line": `<div><h4>Phone &amp; Fax</h4><p>Phone: 319-555-0101</p></div>`,
+    "a second number in the block, not a fax": `<p>Phone: 319-555-0101<br>Grain: 319-555-0102</p>`,
+    "an ALL CAPS name beside it": `<p>DUANE OSTRANDER</p><p>Phone: 319-555-0101</p>`,
+    "Last, First beside it": `<p>Ostrander, Duane</p><p>Phone: 319-555-0101</p>`,
+    "a quoted nickname beside it": `<p>Ask for "Dewey"</p><p>Phone: 319-555-0101</p>`,
+    "a person's email beside it": `<p>Phone: 319-555-0101</p><p>dostrander@acmegrain.com</p>`,
+    "a lone first name with a dash": `<p>Dewey - 319-555-0101</p>`,
+    "a lone first name with a colon above": `<p>Dewey:</p><p>Phone: 319-555-0101</p>`,
+    "a team class on an ancestor": `<div class="our-team"><div><p>Phone: 319-555-0101</p></div></div>`,
+    "a contact-person class on an ancestor": `<section class="contact-person"><p>Phone: 319-555-0101</p></section>`,
+    "a job title beside it": `<p>Grain Merchandiser</p><p>Phone: 319-555-0101</p>`,
+    "two capitalised words not the business's": `<p>Ostrander Dewey</p><p>Phone: 319-555-0101</p>`,
+    "an X Location line in the block": `<div><p>Parkersburg Location</p><p>Phone: 319-555-0101</p></div>`,
+    "an X Elevator line in the block": `<div><p>Aplington Elevator</p><p>Phone: 319-555-0101</p></div>`,
+    "an li holding another place": `<ul><li>Parkersburg</li><li>Phone: 319-555-0101</li></ul>`,
+    "another town and state in the block": `<p>Parkersburg, IA 50665<br>Phone: 319-555-0101</p>`,
+  };
+  for (const [name, html] of Object.entries(ROUND3)) assert.equal(one(html), null, name);
+  /* The positive controls: each of these is the business's own line and fills. */
+  const FILLS = {
+    "Phone: N": `<p>Phone: 319-555-0101</p>`,
+    "Grain Office: (N)": `<p>Grain Office: (319) 555-0101</p>`,
+    "Main Office in bold, a tel link": `<p><b>Main Office:</b> <a href="tel:3195550101">319-555-0101</a></p>`,
+    "a tel link whose text is Call Us": `<p><a href="tel:3195550101">Call Us</a></p>`,
+    "Scale House": `<p>Scale House - 319-555-0101</p>`,
+    "a label cell before": `<table><tr><td>Phone</td><td>319-555-0101</td></tr></table>`,
+    "a dt before": `<dl><dt>Main Office</dt><dd>319-555-0101</dd></dl>`,
+    "the company's name with a colon": `<p>Acme Grain: 319-555-0101</p>`,
+    "the town's name with a colon": `<p>Town: 319-555-0101</p>`,
+    "a plain fax line beside it": `<p>Phone: 319-555-0101</p><p>Fax: 319-555-0102</p>`,
+    "a phone icon on its line": `<p><i class="fa fa-phone"></i> Phone: 319-555-0101</p>`,
+    "the business's general mailbox": `<p>Phone: 319-555-0101</p><p>info@acmegrain.com</p>`,
+    "its town heading and address": `<div><h3>Town</h3><p>100 Main St<br>Town, IA 50000</p><p>Elevator: 319-555-0101</p></div>`,
+    "hours beside it": `<p>Monday - Friday 7:30 to 4:30</p><p>Phone: 319-555-0101</p>`,
+    "a street address beside it": `<p>1405 Oak Grove Road</p><p>Phone: 319-555-0101</p>`,
+  };
+  for (const [name, html] of Object.entries(FILLS)) assert.equal(one(html), "319-555-0101", name);
+  /* A multi-town site: each number in a block whose heading names its town. */
+  const two = `<h1>Acme Grain</h1><div><h3>Dike</h3><p>Grain Office: 319-555-0101</p></div><div><h3>Parkersburg</h3><p>Grain Office: 319-555-0102</p></div>`;
+  const dd = decide({ pages: [{ url: "https://x.example/", html: two }], readOn: "2026-12-22", targets: [
+    { id: "d", operator: "Acme Grain", location: "Dike", state: "IA" }, { id: "p", operator: "Acme Grain", location: "Parkersburg", state: "IA" }] });
+  assert.equal(dd.fill.get("d")?.phone, "319-555-0101");
+  assert.equal(dd.fill.get("p")?.phone, "319-555-0102");
+  const noHead = `<h1>Acme Grain</h1><p>Grain Office: 319-555-0101</p>`;
+  const dn = decide({ pages: [{ url: "https://x.example/", html: noHead }], readOn: "2026-12-22", siteTowns: ["Dike", "Parkersburg"],
+    targets: [{ id: "d", operator: "Acme Grain", location: "Dike", state: "IA" }] });
+  assert.equal(dn.fill.size, 0, "on a multi-town site a number under no town heading is no one's");
   /* The same shapes that ARE the business still give the number. */
   assert.equal(one(`<p>Town, IA 50000</p><p>Phone: 319-555-0101</p><p>Fax: 319-555-0102</p>`), "319-555-0101");
   assert.equal(one(`<h3>Grain</h3><p>Phone: 319-555-0101</p>`), "319-555-0101");
@@ -534,7 +601,7 @@ test("every planted line that is not the elevator's own business number gives no
 test("a town named only in a menu or in 'Serving X' is no claim; West Bend and North Branch stay whole", () => {
   const html = `<h1>Acme Grain</h1><nav><a href="/town">Town</a> <a href="/other">Other</a></nav>
     <p>Serving Town and Other since 1910</p><p>Main office: 319-555-0101</p>
-    <div class="location"><p>Other, IA 50001</p><p>319-555-0102</p></div>`;
+    <div class="location"><h3>Other</h3><p>Other, IA 50001</p><p>Phone: 319-555-0102</p></div>`;
   const tg = [{ id: "town", operator: "Acme Grain", location: "Town", state: "IA" }, { id: "other", operator: "Acme Grain", location: "Other", state: "IA" }];
   const d = decide({ pages: [{ url: "https://x.example/", html }], targets: tg, readOn: "2026-12-22" });
   assert.equal(d.fill.has("town"), false, "Town is only in the menu and a 'Serving' line");
@@ -543,10 +610,11 @@ test("a town named only in a menu or in 'Serving X' is no claim; West Bend and N
   assert.deepEqual(townWords({ location: "North Branch" }), ["North Branch"]);
   assert.deepEqual(townWords({ location: "Hastings Elevator" }), ["Hastings Elevator", "Hastings"]);
   /* A West Bend number is not Bend's, nor the reverse. */
-  const wb = `<h1>Acme</h1><div><p>West Bend, IA</p><p>515-555-0101</p></div><div><p>Bend, IA</p><p>515-555-0102</p></div>`;
+  const wb = `<h1>Acme</h1><div><h3>West Bend</h3><p>Phone: 515-555-0101</p></div><div><h3>Bend</h3><p>Phone: 515-555-0102</p></div>`;
   const d2 = decide({ pages: [{ url: "https://x.example/", html: wb }], readOn: "2026-12-22",
     targets: [{ id: "wb", operator: "Acme", location: "West Bend", state: "IA" }, { id: "b", operator: "Acme", location: "Bend", state: "IA" }] });
   assert.equal(d2.fill.get("wb")?.phone, "515-555-0101");
+  assert.equal(d2.fill.get("b")?.phone, "515-555-0102");
 });
 
 test("a bot check is a no on any status, and Cloudflare's passive script is not one", async () => {
