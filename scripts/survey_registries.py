@@ -40,7 +40,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 OUT = ROOT / "data" / "registry-survey.json"
 PAGES = ROOT / "debug" / "registries" / "survey"
-UA = "AGSIST/1.0 agsist-bidreader (+https://agsist.com; sig@farmers1st.com)"
+UA = "AGSIST/1.0 agsist-bidreader (+https://agsist.com)"
 
 # THE DENOMINATOR OF REGISTRIES, 2026-09-04.
 #
