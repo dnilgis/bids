@@ -622,13 +622,34 @@ def carried_pin(prev, rid, address):
     return float(e["lat"]), float(e["lon"])
 
 
+# A LISTING-ONLY BOARD KEEPS THE PIN ITS OWN MANIFEST STATES -- 2026-12-22.
+# The 157 boards the owner stopped reading (platform "not-read", keepListed) are
+# disabled, so the loop below skips them, and this daily build dropped the pins
+# they were given (#62): ADM Abilene's licence-list point went missing from
+# places.json the next morning. Their manifest carries the pin and says where it
+# came from (pinFrom); that is the whole answer, and nothing is looked up.
+NO_PIN_WHY = ("no point on file: the stopped board's location list is no longer used, "
+              "and no other source places this town")
+
+
+def listed_only_place(s):
+    """(entry, None) for a listing-only manifest with a pin, (None, why) without one."""
+    lat, lon, pf = s.get("lat"), s.get("lon"), s.get("pinFrom") or ""
+    if not isinstance(lat, (int, float)) or not isinstance(lon, (int, float)):
+        return None, NO_PIN_WHY
+    via = ("licence-list" if pf.startswith("Pinned at the state licence list")
+           else "zip-centroid" if pf.startswith("Pinned at the centre of")
+           else "source-file")
+    return {"lat": lat, "lon": lon, "precision": s.get("latPrecision") or "town", "via": via}, None
+
+
 def main():
     use_census = os.environ.get("NO_CENSUS", "") != "1"
     towns, boxes, counties, zips = build_tables()
     print("ZIP table: %d town keys, %d state boxes, %d counties"
           % (len(towns), len(boxes), len(counties)))
 
-    srcs = []
+    srcs, listed_only = [], []
     for f in sorted(SOURCES.glob("*.json")):
         try:
             s = json.loads(f.read_text())
@@ -636,6 +657,8 @@ def main():
             print("  skip %s (%s)" % (f.name, type(ex).__name__))
             continue
         if s.get("enabled") is False:
+            if s.get("keepListed") is True:
+                listed_only.append(s)
             continue
         srcs.append(s)
 
@@ -708,6 +731,13 @@ def main():
                        "precision": prec, "via": via}
         if note:
             places[sid]["resolvedFrom"] = note
+
+    for s in listed_only:
+        entry, why = listed_only_place(s)
+        if entry:
+            places[s["id"]] = entry
+        else:
+            unplaced.append((s, why))
 
     # ── the ones we only know about ────────────────────────────────────────
     # Same guards, same table, same two precisions. A grey pin that is in the
