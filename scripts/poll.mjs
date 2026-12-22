@@ -44,6 +44,8 @@ import { fileURLToPath } from "node:url";
 import { createHash } from "node:crypto";
 import { buildFile, Refused, serialise, isRefusal } from "../lib/board.mjs";
 import { decide, movedSources } from "../lib/decide.mjs";
+import { publicBoardFile, scrubDeep, scrubText } from "../lib/ds45.mjs";
+import { rowsFromCapture, residualCents } from "../lib/rounding.mjs";
 import { pasteOf, stoppedOf } from "../lib/sources.mjs";
 import { dueNow, isScheduled, nextSlot } from "../lib/schedule.mjs";
 import { loadSources, toConfig, urlsFor, wireOf, transportOf, captureOf, methodOf, paceOf, pacedIn, acceptOf,
@@ -60,6 +62,16 @@ import { readShared, describeQuotes, sharedWarnings } from "../lib/quotes.mjs";
 import { WITHDRAW_H, withdrawHFor } from "../lib/freshness.mjs";
 import { planLanes, drain } from "../lib/lanes.mjs";
 import { HostGate, gateKey } from "../lib/hostgate.mjs";
+
+/* THE RUN LOG IS PUBLIC TOO. This repository's Actions logs can be read by
+   anyone, so a refusal, an unreconciled row or a quote disagreement printed
+   here goes out without its futures figures, like the same sentence in
+   data/index.json (CME DS-45, lib/ds45.mjs). Only a line about futures with a
+   figure in it changes. */
+for (const k of ["log", "error", "warn"]) {
+  const raw = console[k].bind(console);
+  console[k] = (...a) => raw(...a.map((x) => (typeof x === "string" ? scrubText(x) : x)));
+}
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const DATA = join(ROOT, "data");
@@ -829,6 +841,8 @@ const nowFlag = fixtures.size ? flag("--now") : null;
 const now = nowFlag && Number.isFinite(Date.parse(nowFlag))
   ? new Date(nowFlag).toISOString() : new Date().toISOString();
 const results = [];
+/* source id -> this pass's rounding residuals (cents), for rounding_audit.mjs. */
+const roundingToday = {};
 
 let skippedForTime = 0;
 /* PACED PLATFORMS: which of their sources this pass asks. See PLATFORM_PACE. */
@@ -981,6 +995,21 @@ async function readOne(s) {
        pricedAt from that, not from when a number last moved. lib/decide.mjs. */
     /* attemptedAt: this pass's attempt, which a price is aged against (a
        pasted board's checkedAt is the paste and never moves). lib/decide.mjs. */
+    /* WHAT IS WRITTEN IS THE PUBLIC FILE, AND WHAT IS COMPARED IS TOO (CME DS-45,
+       2026-12-21; lib/ds45.mjs). The board was checked against its futures
+       column above; the file keeps every row and its cash and basis, with
+       futuresPriceCents null. Both sides of the comparison are projected the
+       same way, so a futures column that moved under an unchanged cash and
+       basis is not a price change, and a file committed before this rule
+       (which still carries the column) is not one either: pricedAt is not
+       restamped by the rule itself. */
+    /* What the board's rows say about its rounding, measured before the
+       futures column is withheld; scripts/rounding_audit.mjs reads it from a
+       file that is never committed (TODAY_FILE). */
+    const residuals = rowsFromCapture(built.file).map(residualCents);
+    if (residuals.length) roundingToday[s.id] = residuals;
+    built.file = publicBoardFile(built.file);
+    if (prev) prev = publicBoardFile(prev);
     const verdict = decide(prev, built.file, { postedAt: built.postedAt ?? null, attemptedAt: now });
     r.health = "live";
     outcomeOf.set(s.id, "live");
@@ -1243,7 +1272,9 @@ function withCarried(rows) {
       ...(s.portal ? { portal: s.portal } : {}),
       inMerge: s.inMerge !== false, platform: s.platform ?? null,
       url: s.url ?? null,
-      status: b.status ?? "ok", health: b.status === "ok" ? "live" : (b.status ?? "unknown"),
+      /* "held" is a board read fine whose rows are not a bid (lib/ds45.mjs): carried as ok. */
+      status: b.status === "held" ? "ok" : (b.status ?? "ok"),
+      health: b.status === "ok" || b.status === "held" ? "live" : (b.status ?? "unknown"),
       checkedAt: b.checkedAt ?? null, pricedAt: b.pricedAt ?? null, ...maxAgeOf(s),
       rows: b.count ?? (Array.isArray(b.bids) ? b.bids.length : null),
       fails: prevFails.get(s.id) ?? 0, attemptedAt: null,
@@ -1273,6 +1304,10 @@ const index = {
   lanes: laneStats,
   sources: withCarried(results.map(({ wrote, ...keep }) => keep)),
 };
+/* No futures figure in what the index says about a source (a refusal quoting
+   the contract, an unreconciled row, a withheld crop): CME DS-45, lib/ds45.mjs.
+   The status page and the directory are built from these sentences. */
+scrubDeep(index.sources);
 if (!dryRun) {
   mkdirSync(DATA, { recursive: true });
   writeFileSync(join(DATA, "index.json"), JSON.stringify(index, null, 1) + "\n");
@@ -1284,6 +1319,10 @@ if (!dryRun) {
    reason nothing else is. */
 const moved = movedSources(results);
 if (!dryRun) writeFileSync(join(ROOT, ".changed-sources"), moved.join("\n") + (moved.length ? "\n" : ""));
+/* Never committed (.gitignore): residuals beside the public cash and basis
+   would give the withheld futures price back. */
+if (!dryRun) writeFileSync(join(ROOT, ".rounding-today.json"),
+  JSON.stringify({ generated: now, sources: roundingToday }) + "\n");
 
 const wrote = results.filter((r) => r.wrote);
 const summary = `${ok.length} ok, ${index.counts.refused - index.counts.emptyBoard} refused, `

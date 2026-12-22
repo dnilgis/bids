@@ -258,6 +258,18 @@ stage "phone column"
 skip_list=$(mktemp)
 timeout 60s node scripts/phone_column_guard.mjs --skip-list "$skip_list" \
   || echo "::warning title=phone column::the phone column guard did not finish; committing the prices without it"
+# NO EXCHANGE FUTURES PRICE IN WHAT IS COMMITTED, 2026-12-21 (CME DS-45,
+# lib/ds45.mjs). poll.mjs and the merge already write their files that way; this
+# step catches a file kept from before the rule or from a writer that failed.
+# Same contract as the phone column: it closes per file, never on the prices;
+# an output it cannot read goes back to its last commit and is checked again,
+# or is left out of this commit (same skip list). If it dies, the pass warns
+# and commits the prices. Local files only, about a second.
+stage "futures column"
+timeout 60s node scripts/futures_column_guard.mjs --skip-list "$skip_list.futures" \
+  || echo "::warning title=futures column::the futures column guard did not finish; committing the prices without it"
+[ -s "$skip_list.futures" ] && cat "$skip_list.futures" >> "$skip_list"
+rm -f "$skip_list.futures"
 git add data/ index.html
 if [ -s "$skip_list" ]; then
   echo "::warning title=phone column::files the guard could not read are left out of this commit"

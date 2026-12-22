@@ -114,9 +114,14 @@ jobs:
           # Never holds the commit back: a guard that dies is a warning.
           node scripts/phone_column_guard.mjs --skip-list "$RUNNER_TEMP/phone-skip" \
             || echo "::warning title=phone column::the phone column guard did not finish; committing without it"
+          # No exchange futures price (scripts/futures_column_guard.mjs, CME DS-45).
+          # Never holds the commit back either.
+          node scripts/futures_column_guard.mjs --skip-list "$RUNNER_TEMP/futures-skip" \
+            || echo "::warning title=futures column::the futures column guard did not finish; committing without it"
           git add -A data/
           # A file the guard could not read stays out of this commit.
           [ -s "$RUNNER_TEMP/phone-skip" ] && xargs -r -d '\n' git reset -q -- < "$RUNNER_TEMP/phone-skip" || true
+          [ -s "$RUNNER_TEMP/futures-skip" ] && xargs -r -d '\n' git reset -q -- < "$RUNNER_TEMP/futures-skip" || true
           if git diff --cached --quiet; then
             echo "nothing to commit — the tree was already tidy"
             exit 0

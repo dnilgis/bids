@@ -49,6 +49,7 @@ import { centralMonth } from "../lib/central.mjs";
 import { feedVerdict, WITHDRAW_H, withdrawHFor, agingStamp } from "../lib/freshness.mjs";
 import { resolveCurrency, countryOfCurrency } from "../lib/currency.mjs";
 import { yardLosers } from "../lib/same-yard.mjs";
+import { withholdRows } from "../lib/ds45.mjs";
 
 /* --root, SO THE MERGE CAN BE RUN END TO END AGAINST A SCRATCH TREE.
  *
@@ -878,6 +879,12 @@ function readScraped(index, places, tally, nowMs, withdrawn = [], files = source
  * program nobody has confirmed, so it is not ranked as the best plain bid. */
 export const FUTURES_ONLY_WHY = "cash equals futures on every row of this board (basis exactly 0 on all crops): "
   + "that is the futures price, not a bid. Held until the board posts a basis that differs.";
+/** Cash null on every row held as a futures panel (FUTURES_ONLY_WHY), in place. How many. */
+export function withholdPanelCash(rows) {
+  let n = 0;
+  for (const r of rows ?? []) if (r && r.heldWhy === FUTURES_ONLY_WHY && r.cash != null) { r.cash = null; n++; }
+  return n;
+}
 export function holdNotRealBids(rows, files) {
   const bySource = new Map();
   for (const r of rows) {
@@ -1405,6 +1412,15 @@ function main() {
 
   const { rows: kept, collisions, sameFeed, endedWindows } = dedupe(rows, nowMs);
   console.log(`\ndedupe: ${rows.length} -> ${kept.length}`);
+  /* NO FUTURES PRICE IN THE FEED (CME DS-45, 2026-12-21; lib/ds45.mjs). Every
+     row keeps its cash, basis and futuresMonth; futuresCents is written null,
+     whatever the board file still carries. After every check above that reads it. */
+  const withheldFutures = withholdRows(kept);
+  if (withheldFutures) console.log(`  futures price withheld on ${withheldFutures} row(s) (exchange display rule)`);
+  /* A board held because its "cash" is the futures price publishes no price
+     for those rows (owner, 2026-12-22): the rows, the place and heldWhy stay. */
+  const panelRows = withholdPanelCash(kept);
+  if (panelRows) console.log(`  no price on ${panelRows} row(s) of boards whose cash is the futures price`);
   if (endedWindows.length) {
     console.log(`  ${endedWindows.length} week or half-month row(s) of this month dropped as ended, e.g.`);
     for (const e of endedWindows.slice(0, 5)) console.log(`     ${e.place} ${e.crop} "${e.delivery}" ${e.cash}`);

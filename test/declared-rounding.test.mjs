@@ -131,8 +131,13 @@ test("a capture's futuresPriceCents is read as-is, NOT scaled a second time", ()
      that declare `dollars` as the worst boards in the repository. */
   const s = JSON.parse(readFileSync(join(ROOT, "sources/hillsdaleelevator-clinton.json"), "utf8"));
   assert.equal(s.futuresUnits, "dollars", "the fixture for this test must be a dollars board");
+  /* The capture as committed on 2026-09-08, the day this trap was measured,
+     kept as a fixture because data/<id>.json no longer carries the futures
+     column (CME DS-45, lib/ds45.mjs). Its shape, units and basis are that
+     day's; the futures and cash figures are synthetic (cash - basis = futures
+     as on the board), so no exchange price is committed with it. */
   const rows = rowsFromCapture(
-    JSON.parse(readFileSync(join(ROOT, "data/hillsdaleelevator-clinton.json"), "utf8")));
+    JSON.parse(readFileSync(join(ROOT, "test/fixtures/hillsdaleelevator-clinton-2026-09-08.json"), "utf8")));
   assert.ok(rows.length, "the committed capture has rows");
   for (const r of rows)
     assert.ok(Math.abs(r.futuresPrice - (r.cash - r.basis) * 100) < 1,
