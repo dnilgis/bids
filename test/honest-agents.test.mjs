@@ -84,8 +84,12 @@ test("the browser lane passes the shared label, and no reader imports a label of
     const s = fs.readFileSync(path.join(ROOT, f), "utf8");
     assert.ok(/from "\.\.\/lib\/(ua|cdp)\.mjs"/.test(s), `${f} does not take the shared label`);
   }
-  assert.equal(fs.existsSync(path.join(ROOT, "scripts/marketplace-probe.mjs")), false,
-    "the probe that replayed a browser's headers and session token is back");
+  /* The probe that replayed a browser's headers and session token is a stub that asks nothing. It stays
+     tracked so the engine's older copy is never overlaid in its place. */
+  const mp = fs.readFileSync(path.join(ROOT, "scripts/marketplace-probe.mjs"), "utf8");
+  assert.match(mp, /RETIRED 2026-12-22/);
+  assert.doesNotMatch(mp, /fetch\(|https?:\/\//, "the retired probe asks something again");
+  assert.equal(fs.existsSync(path.join(ROOT, ".github/workflows/marketplace-probe.yml")), false);
 });
 
 test("the guard itself catches the strings it is for (planted cases)", () => {
