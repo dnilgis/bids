@@ -112,7 +112,7 @@ jobs:
         run: |
           [ -z "$IN_PARTNER" ] || printf '%s' "$IN_PARTNER" | grep -Eq '^(adm|poet)$' || { echo "::error::input partner has an unexpected format"; exit 1; }
           node scripts/gradable_boards.mjs --partner "$IN_PARTNER" \
-            --rehearse fixtures/gradable-poet-bigstonecity.json
+            --rehearse test/fixtures/gradable-min/poet-bigstonecity-board.json
 
       - name: Read the boards
         env:

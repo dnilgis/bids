@@ -26,9 +26,9 @@ import {
 } from "../scripts/gradable_boards.mjs";
 import { marketsFrom } from "../lib/adapters/gradable.mjs";
 
-const BOARD = readFileSync(new URL("../fixtures/gradable-poet-bigstonecity.json", import.meta.url), "utf8");
-const ADM = readFileSync(new URL("../fixtures/gradable-adm-bootstrap.json", import.meta.url), "utf8");
-const POET = readFileSync(new URL("../fixtures/gradable-poet-bootstrap.json", import.meta.url), "utf8");
+const BOARD = readFileSync(new URL("../test/fixtures/gradable-min/poet-bigstonecity-board.json", import.meta.url), "utf8");
+const ADM = readFileSync(new URL("../test/fixtures/gradable-min/adm-bootstrap.json", import.meta.url), "utf8");
+const POET = readFileSync(new URL("../test/fixtures/gradable-min/poet-bootstrap.json", import.meta.url), "utf8");
 
 const MARKET = {
   marketId: 331845223, displayName: "Big Stone City, SD", city: "Big Stone City",
@@ -214,7 +214,7 @@ test("the partner is a menu because it reaches two filenames", () => {
   assert.ok(refusalFor({ partner: "../../etc/passwd", read: 1, attempted: 1 }));
   for (const p of PARTNERS) {
     assert.match(p, /^[a-z]+$/);
-    assert.equal(fixturePathFor(p), `fixtures/gradable-${p}-bootstrap.json`);
+    assert.equal(fixturePathFor(p), `test/fixtures/gradable-min/${p}-bootstrap.json`);
   }
 });
 
@@ -277,7 +277,7 @@ test("and says so plainly when every crop is banded", () => {
 
 test("THE WORKFLOW REHEARSES BEFORE IT ASKS ANYBODY'S SITE", () => {
   const y = readFileSync(new URL("../.github/workflows/gradable-boards.yml", import.meta.url), "utf8");
-  assert.match(y, /--rehearse fixtures\/gradable-poet-bigstonecity\.json/,
+  assert.match(y, /--rehearse test\/fixtures\/gradable-min\/poet-bigstonecity-board\.json/,
     "the offline rehearsal was dropped, so a broken walk is found by 136 live requests");
   assert.match(y, /node scripts\/gradable_boards\.mjs --selftest/);
   assert.match(y, /permissions:\s*\n\s*contents: write/);

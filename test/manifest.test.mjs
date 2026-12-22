@@ -176,6 +176,8 @@ test("every shipped browser source names a page, and every other source does not
   const dir = new URL("../sources/", import.meta.url);
   for (const f of readdirSync(dir).filter((n) => n.endsWith(".json"))) {
     const s = JSON.parse(readFileSync(new URL(f, dir), "utf8"));
+    /* A listing-only record (keepListed, 2026-12-22) is never read: no page. */
+    if (s.keepListed === true && s.enabled === false) { assert.equal(s.browserPage, undefined, f); continue; }
     /* ASK THE RULE, DO NOT NAME THE PLATFORM. This said `=== "dtn-cs"` and
        went red the day Bushel became the second browser platform — for the
        same reason dtn-cs is one, which is the point. transportOf IS the

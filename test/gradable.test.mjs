@@ -8,6 +8,13 @@
  * bootstrap's staff contact lists were emptied and the phone numbers and
  * addresses in its announcement text blanked (see redactContacts in
  * scripts/gradable_bootstrap.mjs); nothing here reads them.
+ *
+ * 2026-12-21: READS OF gradable.com STOPPED and those captures left the
+ * repository. The tests now read reduced
+ * copies in test/fixtures/gradable-min/: the same markets, ids, codes,
+ * addresses, coordinates and rounding settings the code reads, and nothing
+ * else. Every contact, phone, email, announcement and office-hours field is
+ * gone. The byte counts above describe the originals.
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -25,8 +32,8 @@ import { toConfig, validateSource, PLATFORMS, transportOf } from "../lib/sources
 import { adapterFor } from "../lib/adapters/index.mjs";
 import { checkIdentity } from "../lib/parse.mjs";
 
-const BOARD = readFileSync(new URL("../fixtures/gradable-poet-bigstonecity.json", import.meta.url), "utf8");
-const BOOT  = readFileSync(new URL("../fixtures/gradable-poet-bootstrap.json", import.meta.url), "utf8");
+const BOARD = readFileSync(new URL("../test/fixtures/gradable-min/poet-bigstonecity-board.json", import.meta.url), "utf8");
+const BOOT  = readFileSync(new URL("../test/fixtures/gradable-min/poet-bootstrap.json", import.meta.url), "utf8");
 const URL_ = "https://poet.gradable.com/api/commodities/v2/merchandising/instruments/market/331845223?offer_type=public";
 
 /* --- the board --------------------------------------------------------- */
@@ -169,26 +176,26 @@ test("only a mode that has been SEEN on a board is enabled", () => {
     assert.ok(!s._pending, `${s.id} is enabled and still carries a _pending`);
 });
 
-test("every POET manifest carries a coordinate and a corn band, and no guess", () => {
+test("every POET manifest is a listing-only record with a pin of its own, and no guess", () => {
+  /* Until 2026-12-22 every POET manifest carried their coordinate to the last
+     digit, a corn band and their rounding. The boards are no longer read and
+     nothing from their location list stays (keepListed): no street address,
+     no ZIP, no locationId, no band, and a pin from the state licence list or
+     the town centre, stated as such (pinFrom). The town and state still match
+     one of their markets, so no location was renamed on the way. */
   const dir = new URL("../sources/", import.meta.url);
   const poet = readdirSync(dir).filter((f) => f.startsWith("poetgrain-"))
     .map((f) => JSON.parse(readFileSync(new URL(f, dir), "utf8")));
-  const byId = new Map(marketsFrom(BOOT).map((m) => [String(m.marketId), m]));
+  assert.equal(poet.length, 35);
+  const towns = new Set(marketsFrom(BOOT).map((m) => `${m.city}|${m.state}`));
   for (const s of poet) {
     assert.deepEqual(validateSource(s), [], s.id);
-    /* bands is corn alone because commodity_settings names crop_id 1 and no
-       other, and their own table maps crop 1 to CN. Not a guess about what an
-       ethanol plant buys. */
-    assert.deepEqual(Object.keys(s.bands), ["corn"], s.id);
-    const m = byId.get(s.locationId);
-    assert.ok(m, `${s.id} names a market id not in their bootstrap`);
-    /* THEIRS, TO THE LAST DIGIT. A coordinate that has been rounded, nudged or
-       re-geocoded is no longer the measurement it claims to be. */
-    assert.equal(s.lat, m.lat, s.id);
-    assert.equal(s.lon, m.lon, s.id);
-    assert.equal(s.location, m.city, `${s.id} town must be their normalised city`);
-    assert.equal(s.state, m.state, s.id);
-    assert.equal(s.cashRounding ?? null, m.cashRounding, `${s.id} mode must be their declaration`);
+    assert.equal(s.keepListed, true, s.id);
+    assert.equal(s.address, null, s.id);
+    assert.equal(s.zip, null, s.id);
+    for (const k of ["locationId", "bands", "cashRounding", "url", "browserPage"]) assert.ok(!(k in s), `${s.id} carries ${k}`);
+    assert.match(s.pinFrom ?? "", /^(Pinned at|No pin:)/, s.id);
+    assert.ok(towns.has(`${s.location}|${s.state}`), `${s.id}: ${s.location}, ${s.state} is not one of their towns`);
   }
 });
 
@@ -267,7 +274,7 @@ const SOURCE = {
   locationId: "331845223", bands: { corn: [2.0, 12.0] },
   cadence: "grain-day", provenance: "scraped", enabled: true,
   cashRounding: "floor-cent", cashRoundingCents: 0,
-  lat: 45.29914855957031, lon: -96.51194763183594, zip: "57216",
+  lat: 45.3, lon: -96.5, zip: "57216",
   website: "https://poet.gradable.com/market/Big-Stone-City--SD",
   note: "test", publicNote: "test", inMerge: true,
 };
@@ -356,7 +363,7 @@ test("the board URL is built from the market id, not typed", () => {
  * below. Both are the same shape: a field POET happens to carry on every one
  * of its 36 markets, read as if it were guaranteed.
  */
-const ADM = readFileSync(new URL("../fixtures/gradable-adm-bootstrap.json", import.meta.url), "utf8");
+const ADM = readFileSync(new URL("../test/fixtures/gradable-min/adm-bootstrap.json", import.meta.url), "utf8");
 
 test("ADM: THE ADDRESS IS NOT ONLY IN fbn_normalized, and 129 markets proved it", () => {
   const ms = marketsFrom(ADM);
@@ -394,15 +401,17 @@ test("THE STATE IS THE TWO-LETTER CODE, never the spelled-out name", () => {
 });
 
 test("POET'S VALUES DO NOT MOVE. The fallbacks are additive or they are a rewrite", () => {
-  /* 35 POET manifests are committed with these bytes in them. A fallback that
-     changed the order would silently rewrite files a person has already read. */
+  /* A fallback that changed the order would silently rewrite files a person
+     has already read. The fixture's street lines and coordinates are synthetic
+     since 2026-12-22 (N Example Rd, coordinates to one decimal): the fields and
+     their order are what is tested, not the place. */
   const m = marketsFrom(BOOT).find((x) => x.marketId === 331845223);
   assert.equal(m.city, "Big Stone City");
   assert.equal(m.state, "SD");
   assert.equal(m.zip, "57216");
-  assert.equal(m.address, "48416 144th Street");
-  assert.equal(m.lat, 45.29914855957031);
-  assert.equal(m.lon, -96.51194763183594);
+  assert.equal(m.address, "5 EXAMPLE RD");
+  assert.equal(m.lat, 45.3);
+  assert.equal(m.lon, -96.5);
 });
 
 test("ADM DECLARES NO ROUNDING AT ALL, and nothing may assume one", () => {
@@ -464,7 +473,7 @@ const ADM_CODES_SEEN = ["01", "02", "11", "16", "37", "73", "MW", "31",
                         "12", "28", "49", "U9", "59", "R5", "1B", "PB"];
 
 test("EVERY CODE THE ADM RUN SAW IS NAMED BY ADM'S OWN BOOTSTRAP", () => {
-  const names = commoditiesFrom(readFileSync(new URL("../fixtures/gradable-adm-bootstrap.json", import.meta.url), "utf8"));
+  const names = commoditiesFrom(readFileSync(new URL("../test/fixtures/gradable-min/adm-bootstrap.json", import.meta.url), "utf8"));
   assert.ok(Object.keys(names).length >= 42, `${Object.keys(names).length} entries`);
   for (const c of ADM_CODES_SEEN)
     assert.ok(names[c], `code ${c} — seen on a real board — is not in their dictionary`);
@@ -488,7 +497,7 @@ test("AND FIFTEEN OF THE SIXTEEN BAND. Before this, zero did.", () => {
 });
 
 test("the board's rows resolve through the PARTNER IN THEIR OWN URL", () => {
-  const proto = parseBody(readFileSync(new URL("../fixtures/gradable-poet-bigstonecity.json", import.meta.url), "utf8")).instruments[0];
+  const proto = parseBody(readFileSync(new URL("../test/fixtures/gradable-min/poet-bigstonecity-board.json", import.meta.url), "utf8")).instruments[0];
   const body = JSON.stringify({
     instruments: ADM_CODES_SEEN.map((c) => ({ ...proto, ext_commodity_id: c, market_id: 331844986 })),
   });
@@ -521,7 +530,7 @@ test("POET'S PUBLISHED WORDS DO NOT MOVE", () => {
   assert.equal(poet.CN, "Corn");
   assert.equal(poet.SB, "Soybeans");
   const rows = extract(
-    readFileSync(new URL("../fixtures/gradable-poet-bigstonecity.json", import.meta.url), "utf8"),
+    readFileSync(new URL("../test/fixtures/gradable-min/poet-bigstonecity-board.json", import.meta.url), "utf8"),
     boardUrl(331845223, "poet"));
   assert.deepEqual([...new Set(rows.map((r) => r.commodity))], ["Corn"]);
 });
@@ -548,7 +557,7 @@ test("THE TWO DICTIONARIES ARE NEVER MERGED", () => {
   assert.deepEqual(Object.keys(poet).filter((k) => k in adm), [],
     "the two dictionaries now share a key, so per-partner lookup is load-bearing");
   /* An ADM code must mean nothing on a POET board. */
-  const proto = parseBody(readFileSync(new URL("../fixtures/gradable-poet-bigstonecity.json", import.meta.url), "utf8")).instruments[0];
+  const proto = parseBody(readFileSync(new URL("../test/fixtures/gradable-min/poet-bigstonecity-board.json", import.meta.url), "utf8")).instruments[0];
   const body = JSON.stringify({ instruments: [{ ...proto, ext_commodity_id: "02", market_id: 331845223 }] });
   assert.equal(extract(body, boardUrl(331845223, "poet"))[0].commodity, "02",
     "POET's board named an ADM code, so the dictionaries are being merged");
@@ -557,19 +566,24 @@ test("THE TWO DICTIONARIES ARE NEVER MERGED", () => {
 test("the caller may hand in its own dictionary", () => {
   /* The boards reader already has the bootstrap open; making the adapter
      re-read the same 783 KB file would be a second copy of one fact. */
-  const proto = parseBody(readFileSync(new URL("../fixtures/gradable-poet-bigstonecity.json", import.meta.url), "utf8")).instruments[0];
+  const proto = parseBody(readFileSync(new URL("../test/fixtures/gradable-min/poet-bigstonecity-board.json", import.meta.url), "utf8")).instruments[0];
   const body = JSON.stringify({ instruments: [{ ...proto, ext_commodity_id: "ZZ", market_id: 1 }] });
   assert.equal(extract(body, boardUrl(1, "adm"), { names: { ZZ: "Turnips" } })[0].commodity, "Turnips");
 });
 
 test("the code is kept on the row and NEVER reaches the published file", () => {
   const rows = extract(
-    readFileSync(new URL("../fixtures/gradable-poet-bigstonecity.json", import.meta.url), "utf8"),
+    readFileSync(new URL("../test/fixtures/gradable-min/poet-bigstonecity-board.json", import.meta.url), "utf8"),
     boardUrl(331845223, "poet"));
   assert.equal(rows[0].commodityCode, "CN");
-  const src = readFileSync(new URL("../data/poetgrain-bigstonecity.json", import.meta.url), "utf8");
-  assert.doesNotMatch(src, /commodityCode/,
-    "the raw code leaked into a published board file");
+  /* The published POET file this read went with the Gradable stop
+     (2026-12-21), so every board file in data/ is checked instead. */
+  const dir = new URL("../data/", import.meta.url);
+  const boards = readdirSync(dir).filter((f) => f.endsWith(".json"));
+  assert.ok(boards.length > 100, `only ${boards.length} board files in data/`);
+  for (const f of boards)
+    assert.doesNotMatch(readFileSync(new URL(f, dir), "utf8"), /"commodityCode"/,
+      `the raw code leaked into a published board file (${f})`);
 });
 
 /* ---------------------------------------------------------------------------
@@ -582,10 +596,10 @@ test("the code is kept on the row and NEVER reaches the published file", () => {
  * --------------------------------------------------------------------------- */
 
 const boardOf = (rows) => JSON.stringify({ instruments: rows });
-const PROTO = parseBody(readFileSync(new URL("../fixtures/gradable-poet-bigstonecity.json", import.meta.url), "utf8")).instruments[0];
+const PROTO = parseBody(readFileSync(new URL("../test/fixtures/gradable-min/poet-bigstonecity-board.json", import.meta.url), "utf8")).instruments[0];
 
 test("THE ROW'S OWN CURRENCY IS READ, and it reaches resolveCurrency as payload", () => {
-  const rows = extract(readFileSync(new URL("../fixtures/gradable-poet-bigstonecity.json", import.meta.url), "utf8"),
+  const rows = extract(readFileSync(new URL("../test/fixtures/gradable-min/poet-bigstonecity-board.json", import.meta.url), "utf8"),
                        boardUrl(331845223, "poet"));
   assert.equal(rows[0].currency, "USD");
   /* The tier that matters: "the feed said so, per row, and every row agreed". */
@@ -667,7 +681,7 @@ test("POET'S PUBLISHED NUMBERS DO NOT MOVE — only the provenance sharpens", ()
   /* The committed POET files say currencyVia "province". Reading the payload
      makes the same USD a fact instead of an inference. If any PRICE moved, 35
      live boards just changed. */
-  const rows = extract(readFileSync(new URL("../fixtures/gradable-poet-bigstonecity.json", import.meta.url), "utf8"),
+  const rows = extract(readFileSync(new URL("../test/fixtures/gradable-min/poet-bigstonecity-board.json", import.meta.url), "utf8"),
                        boardUrl(331845223, "poet"));
   assert.equal(rows.length, 5);
   /* THESE FIVE ARE MEASURED off fixtures/gradable-poet-bigstonecity.json, not
