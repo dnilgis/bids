@@ -129,10 +129,25 @@ export function findings(f, src, { code, literals }) {
   const c = code.replace(/\b(fetchImpl|fetchFn|impl)(\s*=\s*)globalThis\.fetch(?![\w$])/g, (m, a, b) => `${a}${b}${" ".repeat("globalThis.fetch".length)}`);
   const each = (re, why, ok = () => false) => { for (const m of c.matchAll(re)) if (!ok(m)) say(m.index, why); };
   const devtools = (m) => f === "lib/cdp.mjs" && literals.some((l) => l.at === m.index + m[0].length + 1 && l.value.startsWith("http://127.0.0.1:"));
-  each(/(?<![\w.$])(?<!async\s+)fetch\s*\(/g, "calls fetch() directly", devtools);
-  each(/(?<![\w.$])(fetchImpl|fetchFn|impl)\s*\(/g, "calls an injected fetch directly");
+  /* Every way to call a fetch: f(u), f?.(u), f.call/apply/bind(...), bare or as a
+     member (deps.fetchImpl(u), opts.fetch(u)). A member `.fetch(` is a fetch it was
+     handed, except a mail client's (imap.fetch(uid) reads a message by its number);
+     globalThis.fetch(u) and its kin are reported once, below, as the global fetch. */
+  for (const m of c.matchAll(/(?<![\w$])(fetch|fetchImpl|fetchFn|impl)\s*(?:\?\.\s*)?(\(|\.\s*(?:call|apply|bind)(?![\w$]))/g)) {
+    const member = before(c, m.index).match(/([\w$]*)\s*(\?\.|\.)\s*$/);
+    const at = m.index;
+    if (m[1] !== "fetch") { say(at, "calls an injected fetch directly"); continue; }
+    if (member) {
+      if (/^(globalThis|window|self|global)$/.test(member[1]) || /^imap$/i.test(member[1])) continue;
+      say(at, "calls a fetch it was handed");
+      continue;
+    }
+    if (/\basync\s*$/.test(before(c, at)) || /^fetch\s*\([^()]*\)\s*\{/.test(c.slice(at, at + 200))) continue;   /* a method named fetch */
+    if (m[2] === "(" && devtools({ index: at, 0: m[0] })) continue;
+    say(at, "calls fetch() directly");
+  }
   each(/\b(globalThis|window|self|global)\s*(\?\.|\.)\s*fetch(?![\w$])/g, "reaches for the global fetch");
-  each(/(\?\?|\|\||&&|[=:,(\[?]|\breturn|=>)\s*fetch(?![\w$(]|\s*:)/g, "hands the bare fetch to something");
+  each(/(\?\?|\|\||&&|[=:,(\[?]|\breturn|=>)\s*fetch(?![\w$(]|\s*:|\s*\?\.|\s*\.)/g, "hands the bare fetch to something");
   each(/\{[^{}]*\bfetch\b[^{}]*\}\s*=\s*(globalThis|window|self|global)\b/g, "takes fetch out of the global object");
   if (f !== "lib/cdp.mjs") each(/\bWebSocket\b/g, "opens a WebSocket");
   each(/\bimport\s*\(\s*(?![`"'\s])/g, "imports something it does not name", () => DYNAMIC_IMPORT_OK.has(f));
@@ -145,6 +160,14 @@ export function findings(f, src, { code, literals }) {
     if (/\[\s*$/.test(pre) && l.value === "fetch") say(l.at, "reaches for fetch by name");
     if (/(^|[\s;|&(])(curl|wget)(\s|$)/.test(l.value) && /\b(exec|execSync|execFile|execFileSync|spawn|spawnSync|fork)\s*\(\s*$/.test(pre))
       say(l.at, "runs curl or wget");
+    /* Text a page will run (a Runtime.evaluate expression, a script handed to a
+       browser) that asks the network: any fetch( in template text, and in a plain
+       string a fetch( that reads as code (after await, return, =, (, ;, {, ",", =>,
+       or called with a quoted address). Only lib/cdp.mjs drives a page. */
+    if (f !== "lib/cdp.mjs" && (l.kind === "template"
+          ? /(?<![\w$])fetch\s*(\?\.\s*)?\(|\bXMLHttpRequest\b|\bsendBeacon\s*\(|\bnew\s+(EventSource|WebSocket)\b/.test(l.value)
+          : /(\bawait|\breturn|=>|[=(;{,])\s*fetch\s*(\?\.\s*)?\(|(?<![\w$])fetch\s*\(\s*\\?['"`]|\bnew\s+XMLHttpRequest\b|\bsendBeacon\s*\(/.test(l.value)))
+      say(l.at, "puts a network call in text a page will run");
     if (f !== "lib/cdp.mjs" && (/^(Page\.navigate|Target\.(createTarget|attachToTarget|setAutoAttach))$/.test(l.value) || /--remote-debugging/.test(l.value)))
       say(l.at, "drives a browser outside lib/cdp.mjs");
   }
@@ -187,12 +210,29 @@ test("every way around the door is found, and the real tree has none", () => {
     'execFileSync(`wget -q ${u}`);': "runs curl or wget",
     'const m = await import(name);': "imports something it does not name",
     'send("Page.navigate", { url });': "drives a browser outside lib/cdp.mjs",
+    'const r = await deps.fetchImpl(u);': "calls an injected fetch directly",
+    'const r = await ctx.fetchFn?.(u);': "calls an injected fetch directly",
+    'const r = await fetchImpl.call(null, u);': "calls an injected fetch directly",
+    'const r = await opts.fetch(u);': "calls a fetch it was handed",
+    'const r = await opts?.fetch?.(u);': "calls a fetch it was handed",
+    'const r = await this.fetch(u);': "calls a fetch it was handed",
+    'const r = await fetch?.(u);': "calls fetch() directly",
+    'const r = await fetch.call(globalThis, u);': "calls fetch() directly",
+    'const r = await fetch.apply(null, [u]);': "calls fetch() directly",
+    'const get = fetch.bind(globalThis);': "calls fetch() directly",
+    'await send("Runtime.evaluate", { expression: `fetch(${JSON.stringify(u)}).then((r) => r.text())` });': "puts a network call in text a page will run",
+    'const js = `(async () => { const r = await fetch(u); return r.status; })()`;': "puts a network call in text a page will run",
+    'const js = `new XMLHttpRequest()`;': "puts a network call in text a page will run",
+    'const js = "fetch(\'https://x.example/\').then(r => r.text())";': "puts a network call in text a page will run",
+    'const js = "(async () => (await fetch(u)).status)()";': "puts a network call in text a page will run",
   };
   for (const [src, why] of Object.entries(cases)) assert.deepEqual(check(src), [why], src);
   /* And what is not a way around it. */
   for (const src of ['const r = await safeFetch(u, o, fetchImpl);', 'export async function run({ fetchImpl = globalThis.fetch } = {}) {}',
                      'const msg = "fetch(u) failed: " + e;', '/* fetch(u) */ go();', 'const o = { fetch: 1 };', 'async fetch(uid) { return 1; }',
-                     'imap.fetch(3);', 'const re = /fetch\\(/;'])
+                     'imap.fetch(3);', 'const re = /fetch\\(/;', 'const m = await imap.fetch(uid);', 'fetch(uid) { return 1; }',
+                     'const r = await safeFetch(u, { fetch: 1 });', 'log(`fetch failed for ${u}`);', 'const msg = `could not fetch ${u}`;',
+                     'const a = deps.fetchImplName;', 'const n = fetchCount(3);', 'note("the fetch (if any) ran");'])
     assert.deepEqual(check(src), [], src);
 
   assert.ok(FILES.length > 100 && FILES.includes("scripts/poll.mjs") && FILES.includes("lib/robots.mjs"), `${FILES.length} files`);
