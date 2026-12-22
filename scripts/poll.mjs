@@ -53,7 +53,8 @@ import { fetchWithin, deadlineFrom, shareOf, SOURCE_FETCH_MS_DEFAULT,
 import { capture, captureRendered, captureFetched } from "../lib/cdp.mjs";
 import { Breaker, Backoff, Skipped, isSkip, nextStreak, carriesStreak, botCheckMarks,
          botCheckWaiting as waitingOutBotCheck, refusalHolds, refusalWaiting as waitingOutRefusal,
-         holdUntilFor, HostHold, isRefusalStatus } from "../lib/breaker.mjs";
+         holdUntilFor, HostHold, isRefusalStatus, nextRefusedRuns, offNoteFor, turnedOff,
+         REFUSALS_TO_STOP } from "../lib/breaker.mjs";
 import { adapterFor, optionsFor, withPageContext, SHARED_PAGES } from "../lib/adapters/index.mjs";
 import { readShared, describeQuotes, sharedWarnings } from "../lib/quotes.mjs";
 import { WITHDRAW_H, withdrawHFor } from "../lib/freshness.mjs";
@@ -251,15 +252,18 @@ try {
    actually shorten the line, so a row without one keeps its key set. */
 const maxAgeOf = (s) => withdrawHFor(s) < WITHDRAW_H ? { maxAgeH: withdrawHFor(s) } : {};
 
-/* ---------- FOUR READS A TRADING DAY FOR THE COMMERCIAL PLATFORMS ----------
+/* ---------- TWO READS A TRADING DAY FOR EVERY BOARD ----------
  *
- * 2026-12-21 (lib/schedule.mjs). A source on a scheduled platform is read only
- * on the first pass after one of its slots (08:35, 10:30, 12:30, 13:25 Central,
- * session days), once per slot whatever the answer. On every other pass it is
- * left out: not asked, not "skipped", nothing known to be wrong. withCarried
- * below keeps its last row exactly as it was, and lib/freshness.mjs holds its
- * price to the scheduled line. A run for one source (--only) or a fixture run
- * reads what it is told; READ_ALL=1 does the same for a person's manual run. */
+ * 2026-12-22 (lib/schedule.mjs; owner: "slow the reading down"). A source is
+ * read only after one of its slots (09:00 and 13:45 Central, session days), once
+ * per slot whatever the answer, inside the slot's window. A source the pass did
+ * not reach (the host gate's ten seconds, the pass budget) is still due on the
+ * next pass. On every other pass it is left out: not asked, not "skipped",
+ * nothing known to be wrong. withCarried below keeps its last row exactly as it
+ * was, and lib/freshness.mjs holds its price to the scheduled line. The partner
+ * feeds and our own (UNSCHEDULED_PLATFORMS) keep every pass. A run for one
+ * source (--only) or a fixture run reads what it is told; READ_ALL=1 does the
+ * same for a person's manual run. */
 const scheduleApplies = !only && !fixtures.size && process.env.READ_ALL !== "1";
 const scheduleNowMs = Date.now();
 const notDue = scheduleApplies
@@ -268,7 +272,7 @@ const notDue = scheduleApplies
 const toRead = todo.filter((s) => !notDue.has(s.id));
 if (notDue.size) {
   const next = nextSlot(scheduleNowMs);
-  console.log(`schedule: ${notDue.size} source(s) on the four-read platforms are not due this pass`
+  console.log(`schedule: ${notDue.size} source(s) are not due this pass (two reads a trading day)`
     + (next ? ` (next slot ${new Date(next).toISOString().slice(0, 16)}Z)` : "")
     + `; ${todo.filter((s) => isScheduled(s.platform)).length - notDue.size} scheduled source(s) are read now`);
 }
@@ -438,6 +442,12 @@ async function getPage(s) {
   if (stopped)
     throw new Skipped(`not asked: ${stopped} Its last good file is untouched and still published while it is `
       + `inside the withdrawal window.`);
+  /* A SOURCE THAT SAID NO THREE RUNS IN A ROW (lib/breaker.mjs REFUSALS_TO_STOP)
+     is turned off and not asked again until a person clears it. */
+  const off = turnedOff(prevRow.get(s.id), s);
+  if (off)
+    throw Object.assign(new Skipped(`not asked: ${off.why} Its last good file is untouched and still published `
+      + `while it is inside the withdrawal window.`), { turnedOff: true });
   const pace = paceOf(s.platform);
   if (pace && !PACED_IN.has(s.id))
     throw new Skipped(`not asked this pass: ${s.platform} is paced at ${pace.perPass} source(s) a pass, least `
@@ -763,7 +773,24 @@ const results = [];
 
 let skippedForTime = 0;
 /* PACED PLATFORMS: which of their sources this pass asks. See PLATFORM_PACE. */
-const PACED_IN = pacedIn(todo, prevSeen);
+const PACED_IN = pacedIn(toRead, prevSeen);   /* only what is due this pass */
+/* A RUN THAT SAID NO, COUNTED; THE THIRD IN A ROW TURNS THE SOURCE OFF (lib/breaker.mjs
+   REFUSALS_TO_STOP). A refusal is a page that answered 401, 403 or 429 on every address,
+   or a bot check. A skip carries the count; any other answer clears it. */
+function countRefusal(r, e) {
+  const refused = Boolean(e?.refusalHold) || e?.botCheck === true;
+  const outcome = refused ? "refused" : isSkip(e) ? "skipped" : "answered";
+  const runs = nextRefusedRuns(r.refusedRuns, outcome);
+  if (runs > 0) r.refusedRuns = runs; else delete r.refusedRuns;
+  if (refused && runs >= REFUSALS_TO_STOP && !r.offSince) {
+    const how = e?.botCheck === true ? "a bot check" : (String(e?.message ?? "").match(/HTTP (401|403|429)/g) ?? ["HTTP 403 or 429"])
+      .filter((v, i, a) => a.indexOf(v) === i).join(", ");
+    r.offSince = now.slice(0, 10);
+    r.offWhy = offNoteFor(runs, how, r.offSince);
+    console.error(`::warning title=${r.id} turned off::${r.offWhy}`);
+  }
+}
+
 async function readOne(s) {
   const out = join(DATA, `${s.id}.json`);
   /* THE BUDGET IS CHECKED BEFORE EACH SOURCE, NOT AFTER. Checking afterwards
@@ -836,6 +863,10 @@ async function readOne(s) {
               ...(prevRow.get(s.id)?.botCheckAt ? { botCheckAt: prevRow.get(s.id).botCheckAt } : {}),
               /* When this page may next be asked after refusing us; see REFUSAL_HOLD_H. */
               ...(prevRow.get(s.id)?.holdUntil ? { holdUntil: prevRow.get(s.id).holdUntil } : {}),
+              /* Refusals in a row, and the day it was turned off for them; see REFUSALS_TO_STOP. */
+              ...(prevRow.get(s.id)?.refusedRuns ? { refusedRuns: prevRow.get(s.id).refusedRuns } : {}),
+              ...(turnedOff(prevRow.get(s.id), s)
+                ? { offSince: prevRow.get(s.id).offSince, offWhy: prevRow.get(s.id).offWhy } : {}),
               rows: prev?.count ?? 0, wrote: false };
   if (prevUnreadable) {
     r.note = `previous file unreadable (${prevUnreadable}); pricedAt will be restamped`;
@@ -885,6 +916,7 @@ async function readOne(s) {
     r.attemptedAt = now;
     delete r.botCheckAt;   /* the board answered: the bot check is over */
     if (!pasted) delete r.holdUntil;   /* and so is any refusal hold */
+    if (!pasted) { delete r.refusedRuns; delete r.offSince; delete r.offWhy; }   /* and any run of refusals */
     if (pasted) {
       /* PUBLISHED FROM THE PASTE, AND SAYS SO. The live read still failed, so
          its streak, its attempt stamp and any bot-check mark are what that read
@@ -897,6 +929,7 @@ async function readOne(s) {
       if (le?.botCheck === true) r.botCheckAt = now;
       else if (prevRow.get(s.id)?.botCheckAt) r.botCheckAt = prevRow.get(s.id).botCheckAt;
       if (le?.refusalHold) r.holdUntil = le.refusalHold;
+      countRefusal(r, le);
       r.pasted = true;
       r.pastedAt = pasted.at;
       if (pasted.source) r.pastedFrom = pasted.source;
@@ -968,6 +1001,7 @@ async function readOne(s) {
        is held until the stamp; see REFUSAL_HOLD_H in lib/breaker.mjs. */
     if (e?.refusalHold) r.holdUntil = e.refusalHold;
     else if (!isSkip(e)) delete r.holdUntil;   /* it was asked and did not refuse */
+    countRefusal(r, e);
     /* THE INDEX GETS A SUMMARY; THE LOG GETS THE WHOLE THING.
        index.json is read by the dashboard and wants a line, so it keeps the
        300-character cut. The console does not: on 2026-08-19 the 300th
@@ -1100,7 +1134,7 @@ function withCarried(rows) {
          the manifest no longer carries (lib/roster-phones.mjs) must not ride
          on a row the pass did not reach. */
       carried.push({ ...rest, phone: s.phone ?? null, ...maxAgeOf(s), ...(s.portal ? { portal: s.portal } : {}), carried: true, carriedAt: now,
-                     /* left out on purpose: its platform is read four times a trading day */
+                     /* left out on purpose: it is read twice a trading day (lib/schedule.mjs) */
                      ...(notDue.has(s.id) ? { notDue: true } : {}) });
       continue;
     }
