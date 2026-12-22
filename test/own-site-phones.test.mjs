@@ -18,7 +18,7 @@ import { notOwnSite, targets, findNumbers, decide, nextPages, ownSiteSourced, is
   restrictedHosts, townWords, namesAnotherCompany, numberHash, askAgain, REASK_DAYS } from "../lib/own-site-phones.mjs";
 import { stoppedOf } from "../lib/sources.mjs";
 import { areaCodeFits, STATE_AREA_CODES } from "../lib/area-codes.mjs";
-import { readSite, run, settle, LEDGER } from "../scripts/own-site-phones.mjs";
+import { readSite, run, settle, hold, LEDGER, REVIEW } from "../scripts/own-site-phones.mjs";
 import { HostGate } from "../lib/hostgate.mjs";
 import { UA } from "../lib/ua.mjs";
 
@@ -307,26 +307,55 @@ test("a site is read for good only once its numbers are committed; if the guard 
     assert.ok(!again.asked.some((a) => /nope\.example/.test(a.url)), "the refusal stands");
     assert.equal(s2.filled, 1);
   } finally { rmSync(t, { recursive: true, force: true }); }
-  /* The guard passed: settle, and the next run asks nobody. */
+  /* The guard passed: the numbers wait on a review branch; while it is open nobody is asked again. */
+  const BR = "own-site-phones/2026-12-22";
   const u = scratch();
   try {
+    const before = readFileSync(join(u, file), "utf8");
     await run({ root: u, fetchImpl: fakeWeb(pages), today: "2026-12-22", read: true, gapMs: 0, log: () => {} });
-    assert.deepEqual(settle({ root: u, log: () => {} }), { settled: 1, dropped: 0 });
-    const rec = JSON.parse(readFileSync(join(u, LEDGER), "utf8"));
+    const rv = JSON.parse(readFileSync(join(u, REVIEW), "utf8"));
+    assert.deepEqual(Object.keys(rv.boards), ["elev-williamston"]);
+    assert.equal(rv.boards["elev-williamston"].url, "https://elev.example/");
+    assert.match(rv.boards["elev-williamston"].line, /Call Us/);
+    assert.ok(Array.isArray(rv.boards["elev-williamston"].before) && Array.isArray(rv.boards["elev-williamston"].headings));
+    assert.deepEqual(hold({ root: u, branch: BR, log: () => {} }), { held: 1, settled: 0 });
+    assert.throws(() => hold({ root: u, branch: "main", log: () => {} }), /own-site-phones\//);
+    /* What main holds meanwhile: the record, the manifest as it was. */
+    const filledText = readFileSync(join(u, file), "utf8");
+    writeFileSync(join(u, file), before);
+    let rec = JSON.parse(readFileSync(join(u, LEDGER), "utf8"));
+    assert.equal(rec.hosts["elev.example"].committed, false);
+    assert.equal(rec.hosts["elev.example"].review, BR);
+    assert.deepEqual(settle({ root: u, open: [BR], log: () => {} }), { settled: 0, dropped: 0, waiting: 1, again: 0 });
+    const open = fakeWeb(pages);
+    await run({ root: u, fetchImpl: open, today: "2026-12-23", read: true, gapMs: 0, log: () => {} });
+    assert.equal(open.asked.length, 0, "a site whose numbers wait on an open review branch is not asked again");
+    /* The branch is merged: the number is on disk, and settle marks the site read for good. */
+    writeFileSync(join(u, file), filledText);
+    assert.deepEqual(settle({ root: u, open: [BR], log: () => {} }), { settled: 1, dropped: 0, waiting: 0, again: 0 });
+    rec = JSON.parse(readFileSync(join(u, LEDGER), "utf8"));
     assert.equal(rec.hosts["elev.example"].committed, undefined);
+    assert.equal(rec.hosts["elev.example"].review, undefined);
+    assert.ok(!existsSync(join(u, REVIEW)), "nothing waits: the review file is gone from main");
     assert.ok(ownSiteSourced(JSON.parse(readFileSync(join(u, file), "utf8")), rec));
     const again = fakeWeb({});
     await run({ root: u, fetchImpl: again, today: "2026-12-23", read: true, gapMs: 0, log: () => {} });
     assert.equal(again.asked.length, 0);
   } finally { rmSync(u, { recursive: true, force: true }); }
-  /* Settle keeps no fingerprint for a number that is not on disk. */
+  /* The branch is closed without merging: the site is asked again. */
   const v = scratch();
   try {
     const before = readFileSync(join(v, file), "utf8");
     await run({ root: v, fetchImpl: fakeWeb(pages), today: "2026-12-22", read: true, gapMs: 0, log: () => {} });
+    hold({ root: v, branch: BR, log: () => {} });
     writeFileSync(join(v, file), before);
-    assert.deepEqual(settle({ root: v, log: () => {} }), { settled: 1, dropped: 1 });
-    assert.deepEqual(JSON.parse(readFileSync(join(v, LEDGER), "utf8")).hosts["elev.example"].filled, {});
+    assert.deepEqual(settle({ root: v, open: [], log: () => {} }), { settled: 0, dropped: 0, waiting: 0, again: 1 });
+    const rec = JSON.parse(readFileSync(join(v, LEDGER), "utf8"));
+    assert.equal(rec.hosts["elev.example"].committed, false);
+    assert.equal(rec.hosts["elev.example"].review, undefined);
+    const again = fakeWeb(pages);
+    await run({ root: v, fetchImpl: again, today: "2026-12-24", read: true, gapMs: 0, log: () => {} });
+    assert.ok(again.asked.some((x) => x.url === "https://elev.example/"), "asked again");
   } finally { rmSync(v, { recursive: true, force: true }); }
 });
 
@@ -706,19 +735,22 @@ test("the workflow runs only by hand, checks these rules before it asks, and com
   assert.match(y, /uses: \.\/\.github\/actions\/engine/);
   assert.match(y, /commit-and-push\.sh/);
   assert.doesNotMatch(y, /gradable/i);
-  /* The guard, then settle and commit the numbers with the record; if that did not
-     happen, the record alone (sources/ put back), whatever failed. */
-  const guardStep = y.indexOf("- name: The roster guard"), nums = y.indexOf("- name: Commit the numbers and the record"),
-    rec = y.indexOf("- name: The record only");
-  assert.ok(guardStep > ask && nums > guardStep && rec > nums, "guard, then numbers with record, then the record alone");
+  /* Settle before asking; the guard; then the numbers to a review branch and the record to main;
+     if that did not happen, the record alone (sources/ put back), whatever failed. */
+  const settleStep = y.indexOf("- name: Settle what a person merged"), guardStep = y.indexOf("- name: The roster guard"),
+    nums = y.indexOf("- name: Numbers to a review branch, the record to main"), rec = y.indexOf("- name: The record only");
+  assert.ok(settleStep > guard && ask > settleStep && guardStep > ask && nums > guardStep && rec > nums);
   const numStep = y.slice(nums, rec), recStep = y.slice(rec);
-  assert.ok(numStep.indexOf("--settle") > 0 && numStep.indexOf("--settle") < numStep.indexOf("git add sources/ data/own-site-phones.json"));
-  assert.doesNotMatch(numStep, /if:/, "the numbers go in only when every step before passed");
+  assert.ok(numStep.indexOf("--hold") > 0 && numStep.indexOf("--hold") < numStep.indexOf("git checkout -- sources/"));
+  assert.ok(numStep.indexOf("git checkout -- sources/") < numStep.indexOf("commit-and-push.sh"), "main gets the record without the numbers");
+  assert.match(numStep, /git push -q origin "\$br"/);
+  assert.doesNotMatch(numStep, /if:/, "the numbers go anywhere only when every step before passed");
   assert.match(recStep, /if: always\(\) && steps\.numbers\.outcome != 'success'/);
   assert.match(recStep, /git checkout -- sources\//);
   assert.match(recStep, /git add data\/own-site-phones\.json/);
   assert.doesNotMatch(recStep, /git add sources/);
-  assert.doesNotMatch(y.slice(0, guardStep), /git add|commit-and-push/, "nothing is committed before the guard");
+  assert.doesNotMatch(y.slice(ask, guardStep), /git add|commit-and-push/, "nothing read is committed before the guard");
+  assert.doesNotMatch(y, /git push[^\n]*\bmain\b|HEAD:main/, "nothing pushes the numbers to main");
 });
 
 /* ── the workflow's two commit steps, run for real ──────────────────────── */
@@ -735,66 +767,107 @@ function stepScript(name) {
   return out.join("\n");
 }
 
-test("the record put back by the workflow keeps committed: false when the numbers lose a rebase to main, and settles when they land", () => {
+test("the workflow: numbers only to a review branch, the record to main; put back when they cannot land; settled once merged", () => {
   const t = mkdtempSync(join(tmpdir(), "own-site-wf-"));
   const git = (cwd, ...a) => execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.invalid", ...a], { cwd, stdio: "pipe" }).toString();
   const step = (cwd, name) => spawnSync("bash", ["-e", "-o", "pipefail", "-c", stepScript(name)],
-    { cwd, env: { ...process.env, RUNNER_TEMP: join(t, "runner-temp"), NET_TIMEOUT: "20", PUSH_TRIES: "2" }, stdio: "pipe" });
+    { cwd, env: { ...process.env, RUNNER_TEMP: join(t, "runner-temp"), NET_TIMEOUT: "20", PUSH_TRIES: "2", GITHUB_REF_NAME: "main",
+      GITHUB_STEP_SUMMARY: join(t, "summary.md") }, stdio: "pipe" });
   const manifest = { id: "a", operator: "Acme Grain", location: "Town", state: "IA", website: "https://a.example/", phone: null };
-  const record = { hosts: {} };
+  const withCode = (dir) => {
+    /* The runner has the code (not committed here: excluded, as the engine checkout is). */
+    cpSync(join(ROOT, "lib"), join(dir, "lib"), { recursive: true });
+    mkdirSync(join(dir, "scripts"));
+    for (const f of ["own-site-phones.mjs", "commit-and-push.sh"]) cpSync(join(ROOT, "scripts", f), join(dir, "scripts", f));
+    appendFileSync(join(dir, ".git/info/exclude"), "lib/\nscripts/\n");
+  };
+  const reviewBranches = (bare) => git(bare, "for-each-ref", "--format=%(refname:short)", "refs/heads/own-site-phones/").split("\n").filter(Boolean);
   try {
-    mkdirSync(join(t, "runner-temp"));
     const scenario = (tag, mainEdits) => {
+      rmSync(join(t, "runner-temp"), { recursive: true, force: true }); mkdirSync(join(t, "runner-temp"));
       const bare = join(t, `${tag}.git`), seed = join(t, `${tag}-seed`), run = join(t, `${tag}-run`), other = join(t, `${tag}-main`);
       execFileSync("git", ["init", "-q", "--bare", "-b", "main", bare]);
       mkdirSync(join(seed, "sources"), { recursive: true }); mkdirSync(join(seed, "data"));
       writeFileSync(join(seed, "sources/a.json"), JSON.stringify(manifest, null, 2) + "\n");
-      writeFileSync(join(seed, "data/own-site-phones.json"), JSON.stringify(record, null, 1) + "\n");
+      writeFileSync(join(seed, "data/own-site-phones.json"), JSON.stringify({ hosts: {} }, null, 1) + "\n");
       git(t, "init", "-q", "-b", "main", seed); git(seed, "add", "."); git(seed, "commit", "-qm", "seed");
       git(seed, "remote", "add", "origin", bare); git(seed, "push", "-q", "-u", "origin", "main");
       git(t, "clone", "-q", bare, run); git(t, "clone", "-q", bare, other);
-      /* The runner has the code (not committed here: excluded, as the engine checkout is). */
-      cpSync(join(ROOT, "lib"), join(run, "lib"), { recursive: true });
-      mkdirSync(join(run, "scripts"));
-      for (const f of ["own-site-phones.mjs", "commit-and-push.sh"]) cpSync(join(ROOT, "scripts", f), join(run, "scripts", f));
-      appendFileSync(join(run, ".git/info/exclude"), "lib/\nscripts/\n");
-      /* What --read left: the number on the manifest, the site read and not yet committed. */
+      withCode(run);
+      /* What --read left: the number on the manifest, the site read and not yet committed, the review file. */
       writeFileSync(join(run, "sources/a.json"), JSON.stringify({ ...manifest, phone: "319-555-0101",
         phoneSource: { kind: KIND, url: "https://a.example/", readOn: "2026-12-22", label: "Phone" } }, null, 2) + "\n");
       writeFileSync(join(run, "data/own-site-phones.json"), JSON.stringify({ hosts: {
         "a.example": { host: "a.example", status: "read", on: "2026-12-22", ids: ["a"], committed: false, filled: { a: numberHash("319-555-0101") } },
+        "n.example": { host: "n.example", status: "read", on: "2026-12-22", ids: ["n"], committed: false, filled: {} },
         "no.example": { host: "no.example", status: "refused", on: "2026-12-22", ids: ["b"] } } }, null, 1) + "\n");
-      /* Main moves while the run works. */
+      writeFileSync(join(run, "data/own-site-review.json"), JSON.stringify({ boards: { a: { url: "https://a.example/", line: "Phone: 319-555-0101" } } }) + "\n");
       if (mainEdits) {
         writeFileSync(join(other, "sources/a.json"), JSON.stringify({ ...manifest, phone: "319-555-0199" }, null, 2) + "\n");
         git(other, "commit", "-qam", "a manifest edited on main mid-run"); git(other, "push", "-q");
       }
-      const numbers = step(run, "Commit the numbers and the record");
-      const after = numbers.status === 0 ? null : step(run, "The record only, when the numbers were not committed");
+      const numbers = step(run, "Numbers to a review branch, the record to main");
+      const after = numbers.status === 0 ? null : step(run, "The record only, when the numbers did not reach their branch");
       const check = join(t, `${tag}-check`);
       git(t, "clone", "-q", bare, check);
-      return { numbers, after, onMain: (p) => JSON.parse(readFileSync(join(check, p), "utf8")), log: git(check, "log", "--format=%s", "--name-only", "-3") };
+      return { bare, check, numbers, after, onMain: (p) => JSON.parse(readFileSync(join(check, p), "utf8")),
+        log: git(check, "log", "--format=%s", "--name-only", "-3") };
     };
 
-    /* The checker's case: main edited the manifest; the rebase conflicts and the numbers step fails. */
+    /* Main edited the manifest mid-run: the numbers cannot land on their branch cleanly; nothing goes anywhere but the record. */
     const lost = scenario("lost", true);
     assert.notEqual(lost.numbers.status, 0, "the numbers step fails on the conflict");
+    assert.match(lost.numbers.stderr.toString(), /patch does not apply|patch failed/, "and fails where the numbers meet main's edit");
     assert.equal(lost.after.status, 0, lost.after.stderr.toString().slice(-400));
     assert.equal(lost.onMain("sources/a.json").phone, "319-555-0199", "main's edit stands; our number is not on main");
-    const rec = lost.onMain("data/own-site-phones.json");
+    assert.ok(!existsSync(join(lost.check, "data/own-site-review.json")), "no review file on main");
+    let rec = lost.onMain("data/own-site-phones.json");
     assert.equal(rec.hosts["a.example"].committed, false, "the site read keeps committed: false, so the next run asks it again");
+    assert.equal(rec.hosts["a.example"].review, undefined, "and waits on no branch");
     assert.equal(rec.hosts["no.example"].status, "refused", "the refusal is on main, never asked again");
     assert.match(lost.log, /numbers not committed/);
-    assert.doesNotMatch(lost.log.split("\n\n")[0], /sources\//, "the record-only commit carries no manifest");
 
-    /* Nothing moved on main: the numbers and the settled record land together. */
-    rmSync(join(t, "runner-temp"), { recursive: true, force: true }); mkdirSync(join(t, "runner-temp"));
+    /* Nothing moved on main: the record to main, the numbers to the review branch only. */
     const ok = scenario("ok", false);
-    assert.equal(ok.numbers.status, 0, ok.numbers.stderr.toString().slice(-400));
-    assert.equal(ok.onMain("sources/a.json").phone, "319-555-0101");
-    const rec2 = ok.onMain("data/own-site-phones.json");
-    assert.equal(rec2.hosts["a.example"].committed, undefined, "settled");
-    assert.equal(rec2.hosts["a.example"].filled.a, numberHash("319-555-0101"));
+    assert.equal(ok.numbers.status, 0, ok.numbers.stderr.toString().slice(-600));
+    assert.equal(ok.onMain("sources/a.json").phone, null, "no number on main");
+    assert.ok(!existsSync(join(ok.check, "data/own-site-review.json")), "no review file on main");
+    rec = ok.onMain("data/own-site-phones.json");
+    const [br, ...more] = reviewBranches(ok.bare);
+    assert.equal(more.length, 0);
+    assert.match(br, /^own-site-phones\/\d{4}-\d{2}-\d{2}$/);
+    assert.equal(rec.hosts["a.example"].committed, false);
+    assert.equal(rec.hosts["a.example"].review, br, "the site read waits on its branch");
+    assert.equal(rec.hosts["n.example"].committed, undefined, "a read with nothing to review is settled at once");
+    git(ok.check, "fetch", "-q", "origin", br);
+    const onBranch = (p) => JSON.parse(git(ok.check, "show", `FETCH_HEAD:${p}`));
+    assert.equal(onBranch("sources/a.json").phone, "319-555-0101", "the number is on the review branch");
+    assert.equal(onBranch("data/own-site-review.json").boards.a.line, "Phone: 319-555-0101");
+    assert.deepEqual(git(ok.check, "diff", "--name-only", "main", "FETCH_HEAD").trim().split("\n").sort(), ["data/own-site-review.json", "sources/a.json"],
+      "the branch carries the numbers and the review file, nothing else");
+    assert.match(readFileSync(join(t, "summary.md"), "utf8"), /Review branch: own-site-phones\//);
+
+    /* Before the merge, a later run's settle leaves it waiting; a person merges by hand; the next settle settles it. */
+    const later = join(t, "later");
+    git(t, "clone", "-q", ok.bare, later); withCode(later);
+    let s = step(later, "Settle what a person merged");
+    assert.equal(s.status, 0, s.stderr.toString().slice(-400));
+    assert.match(s.stdout.toString(), /1 wait on an open review branch/);
+    const person = join(t, "person");
+    git(t, "clone", "-q", ok.bare, person);
+    git(person, "merge", "-q", "--no-ff", "-m", "merge the reviewed numbers", `origin/${br}`);
+    git(person, "push", "-q", "origin", "main");
+    git(later, "pull", "-q", "--ff-only");
+    s = step(later, "Settle what a person merged");
+    assert.equal(s.status, 0, s.stderr.toString().slice(-400));
+    const done = join(t, "done");
+    git(t, "clone", "-q", ok.bare, done);
+    rec = JSON.parse(readFileSync(join(done, "data/own-site-phones.json"), "utf8"));
+    assert.equal(rec.hosts["a.example"].committed, undefined, "settled once merged");
+    assert.equal(rec.hosts["a.example"].review, undefined);
+    assert.equal(rec.hosts["a.example"].filled.a, numberHash("319-555-0101"));
+    assert.equal(JSON.parse(readFileSync(join(done, "sources/a.json"), "utf8")).phone, "319-555-0101");
+    assert.ok(!existsSync(join(done, "data/own-site-review.json")), "the review file leaves main once nothing waits");
   } finally { rmSync(t, { recursive: true, force: true }); }
 });
 
@@ -978,4 +1051,49 @@ test("checker round 5: chrome only as whole phrases, after-hours lines, staff he
   assert.equal(oneOf(`<p>Bring grain to our Parkersburg scale</p><p>Phone: 319-555-0101</p>`, dike), null);
   assert.equal(oneOf(`<p>100 Main St, Parkersburg 50665</p><p>Phone: 319-555-0101</p>`, dike), null);
   assert.equal(oneOf(`<p>100 Main St, Dike 50624</p><p>Phone: 319-555-0101</p>`, dike), "319-555-0101");
+});
+
+test("checker round 6: page-builder wrappers, more after-hours and staff wording, given names with business words, wrong towns", () => {
+  const W = (h, body) => `<div class="elementor-widget-wrap"><div class="elementor-widget"><h2>${h}</h2></div></div>` +
+    `<div class="elementor-widget-wrap"><div class="elementor-widget"><p>${body}</p></div></div>`;
+  /* A heading in its own wrapper governs the numbers after it. */
+  for (const h of ["Location Managers", "Our Team", "After Hours", "Fax"])
+    assert.equal(oneOf(W(h, "Phone: 319-555-0101")), null, h);
+  /* until the next heading of equal or higher rank. */
+  assert.equal(oneOf(W("Our Team", "Lots of people") + W("Grain Office", "Phone: 319-555-0101")), "319-555-0101", "a new h2 ends it");
+  assert.equal(oneOf(`<div><h2>Our Team</h2></div><div><h3>Town</h3></div><div><p>Phone: 319-555-0101</p></div>`), null, "an h3 under it does not");
+  /* A footer number is not governed by a heading in the page body. */
+  assert.equal(oneOf(`<div><h2>Our Team</h2></div><p>People</p><footer><p>Phone: 319-555-0101</p></footer>`), "319-555-0101");
+  /* After-hours wording. */
+  for (const a of ["Nights &amp; Weekends", "After 5pm", "After 5:30 p.m. and other times", "Night line", "Weekend", "Dump Line", "On call", "On-call"])
+    assert.equal(oneOf(`<p>${a}</p><p>Phone: 319-555-0101</p>`), null, a);
+  /* Staff wording as plain paragraphs, governing what follows. */
+  for (const a of ["Location Managers", "Who to call", "Who to Call:"])
+    assert.equal(oneOf(`<p>${a}</p><p>x</p><p>y</p><p>z</p><p>Phone: 319-555-0101</p>`), null, a);
+  /* A given name with a business word is a person. */
+  for (const n of ["Duane Store", "Mary Weather", "Tom Sales", "DUANE SALES", "Sales - Tom Weather"])
+    assert.equal(oneOf(`<p>${n}</p><p>Phone: 319-555-0101</p>`), null, n);
+  /* Wrong town on a one-town board. */
+  const dike = { location: "Dike" };
+  for (const x of [`<p>Located in Parkersburg</p>`, `<h2>Parkersburg Office</h2>`, `<p>100 Main, Parkersburg</p>`,
+    `<div><h2>Parkersburg Office</h2></div>`, `<p>We are located at Lake Mills.</p>`])
+    assert.equal(oneOf(`${x}<p>Phone: 319-555-0101</p>`, dike), null, x);
+  for (const x of [`<p>Located in Dike</p>`, `<h2>Main Office</h2>`, `<p>100 Main, Dike</p>`, `<p>100 Main St, Suite 2</p>`])
+    assert.equal(oneOf(`${x}<p>Phone: 319-555-0101</p>`, dike), "319-555-0101", x);
+  /* Multi-town: Headquarters and Call Us lines never go to a town. */
+  const tg = [{ id: "d", operator: "Acme Grain", location: "Dike", state: "IA" }, { id: "a", operator: "Acme Grain", location: "Allison", state: "IA" }];
+  for (const x of [`<h2>Dike</h2><p>Headquarters</p><p>Phone: 319-555-0101</p>`, `<h2>Dike Headquarters</h2><p>Phone: 319-555-0101</p>`,
+    `<h2>Dike</h2><p>Call Us: 319-555-0101</p>`, `<h2>Headquarters</h2><h3>Dike</h3><p>Phone: 319-555-0101</p>`])
+    assert.equal(ACME(x, {}, tg).fill.size, 0, x);
+  assert.equal(ACME(`<h2>Dike</h2><p>Phone: 319-555-0101</p><h2>Allison</h2><p>Phone: 319-555-0102</p>`, {}, tg).fill.size, 2, "plain town sections still fill");
+});
+
+test("each fill comes with the line, three lines either side and the headings over it, for a person to check", () => {
+  const d = ACME(`<h2>Contact</h2><p>a</p><p>b</p><p>c</p><p>d</p><p>Phone: 319-555-0101</p><p>e</p><p>f</p><p>g</p><h2>Write to us</h2><p>jo@acme.example</p>`);
+  const r = d.review.get("t");
+  assert.equal(r.line, "Phone: 319-555-0101");
+  assert.deepEqual(r.before, ["b", "c", "d"]);
+  assert.deepEqual(r.after, ["e", "f", "g"]);
+  assert.deepEqual(ACME(`<p>Phone: 319-555-0101</p><p>Questions? info@acme.example</p>`).review.get("t").after, ["Questions? [email]@acme.example"], "an address is shown masked");
+  assert.deepEqual(r.headings, ["Acme Grain", "Contact"]);
 });

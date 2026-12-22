@@ -27,9 +27,20 @@
  *
  *   node scripts/own-site-phones.mjs            count the places and sites, ask nothing
  *   node scripts/own-site-phones.mjs --read     ask, and write what was found
- *   node scripts/own-site-phones.mjs --settle   after the guard passed: mark the read sites committed
+ *   node scripts/own-site-phones.mjs --hold <branch>   the numbers go to that review branch: mark the read sites waiting on it
+ *   node scripts/own-site-phones.mjs --settle [--open <branch,branch>]
+ *                                               mark settled each read site whose numbers are on disk (the review
+ *                                               branch was merged); one whose branch is no longer open is asked again
+ *
+ * REVIEW. No number goes on main from the run. The workflow puts the numbers
+ * (sources/) and data/own-site-review.json on a branch own-site-phones/<date>;
+ * the review file shows, per board filled, the page, the label, the number's
+ * line, three lines either side and the headings over it. A person reads it and
+ * merges the branch by hand, or closes it. The record on main marks each read
+ * site waiting on that branch (committed: false, review: <branch>), and no later
+ * run asks it again while the branch is open.
  */
-import { readFileSync, writeFileSync, readdirSync, existsSync, renameSync } from "node:fs";
+import { readFileSync, writeFileSync, readdirSync, existsSync, renameSync, rmSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { UA } from "../lib/ua.mjs";
@@ -42,6 +53,7 @@ import { targets, restrictedHosts, decide, nextPages, notOwnSite, siteHost, inSc
   isLoginPage, numberHash, MAX_PAGES, KIND } from "../lib/own-site-phones.mjs";
 
 export const LEDGER = "data/own-site-phones.json";
+export const REVIEW = "data/own-site-review.json";
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 
 const readJson = (p, dflt) => { try { return JSON.parse(readFileSync(p, "utf8")); } catch { return dflt; } };
@@ -219,6 +231,15 @@ export async function run({ root, fetchImpl = fetch, today, read = false, gapMs 
   const start = now();
   const queue = [...sites];
 
+  const review = { note: "Each number the run read, for a person to check before the branch is merged: the page, the label, " +
+      "the number's line, three lines either side and the headings over it. Merge the branch to publish the numbers, or close it; " +
+      "a board whose manifest change is taken out of the merge is not filled.", on: today, boards: {} };
+  const writeReview = () => {
+    if (!Object.keys(review.boards).length) return;
+    const sorted = { ...review, boards: Object.fromEntries(Object.entries(review.boards).sort(([a], [b]) => a.localeCompare(b))) };
+    writeFileSync(join(root, REVIEW) + ".tmp", JSON.stringify(sorted, null, 1) + "\n");
+    renameSync(join(root, REVIEW) + ".tmp", join(root, REVIEW));
+  };
   const work = async () => {
     for (let site = queue.shift(); site; site = queue.shift()) {
       if (now() - start > budgetMs) { summary.notReached += site.ids.length; continue; }
@@ -249,6 +270,8 @@ export async function run({ root, fetchImpl = fetch, today, read = false, gapMs 
           onDisk.phoneSource = f.phoneSource;
           writeFileSync(m._file, JSON.stringify(onDisk, null, 2) + "\n");
           entry.filled[id] = numberHash(f.phone);
+          review.boards[id] = { host: site.host, url: f.phoneSource.url, label: f.phoneSource.label, phone: f.phone,
+            ...(d.review?.get(id) ?? {}) };
           summary.filled++;
         }
         if (!entry.conflicts.length) delete entry.conflicts;
@@ -256,6 +279,7 @@ export async function run({ root, fetchImpl = fetch, today, read = false, gapMs 
       }
       ledger.hosts[site.key] = entry;
       writeLedger(root, ledger, summary, today);
+      writeReview();
     }
   };
   await Promise.all(Array.from({ length: Math.max(1, Math.min(concurrency, 12)) }, work));
@@ -269,33 +293,68 @@ export async function run({ root, fetchImpl = fetch, today, read = false, gapMs 
   return summary;
 }
 
-/**
- * After the roster guard has passed on what --read wrote: each read site's
- * record keeps only the boards whose manifest on disk carries that very number
- * from that very site, and is marked committed (the workflow commits the
- * numbers and the record together, right after). A site whose numbers were not
- * committed keeps committed: false and is asked again on the next run; the
- * record holds only a fingerprint of each number, never the number, so the
- * run cannot refill a board without reading the page again.
- */
-export function settle({ root, log = console.log }) {
+const loadLedger = (root) => JSON.parse(readFileSync(join(root, LEDGER), "utf8"));
+const saveLedger = (root, ledger) => {
   const p = join(root, LEDGER);
-  if (!existsSync(p)) { log("no record"); return { settled: 0, dropped: 0 }; }
-  const ledger = JSON.parse(readFileSync(p, "utf8"));
-  let settled = 0, dropped = 0;
-  for (const e of Object.values(ledger.hosts ?? {})) {
-    if (e?.status !== "read" || e.committed !== false) continue;
-    for (const [id, hash] of Object.entries(e.filled ?? {})) {
-      const m = readJson(join(root, "sources", `${id}.json`), null);
-      if (m?.phoneSource?.kind === KIND && m.phoneSource.readOn === e.on && numberHash(m.phone) === hash) continue;
-      delete e.filled[id]; dropped++;
-    }
-    delete e.committed; settled++;
-  }
   writeFileSync(p + ".tmp", JSON.stringify(ledger, null, 1) + "\n");
   renameSync(p + ".tmp", p);
-  log(`settled ${settled} sites; ${dropped} fingerprints dropped for numbers not on disk`);
-  return { settled, dropped };
+};
+/* Is this board's number, from this read, on disk? */
+const onDisk = (root, id, e, hash) => {
+  const m = readJson(join(root, "sources", `${id}.json`), null);
+  return m?.phoneSource?.kind === KIND && m.phoneSource.readOn === e.on && numberHash(m.phone) === hash;
+};
+
+/**
+ * After the roster guard has passed on what --read wrote, before the numbers
+ * go to the review branch: each site read this time that filled a board waits
+ * on that branch (committed: false, review: branch); one that filled nothing
+ * has nothing to review and is settled now.
+ */
+export function hold({ root, branch, log = console.log }) {
+  if (!/^own-site-phones\/[\w.-]+$/.test(String(branch ?? ""))) throw new Error("branch must be own-site-phones/<name>");
+  if (!existsSync(join(root, LEDGER))) { log("no record"); return { held: 0, settled: 0 }; }
+  const ledger = loadLedger(root);
+  let held = 0, settled = 0;
+  for (const e of Object.values(ledger.hosts ?? {})) {
+    if (e?.status !== "read" || e.committed !== false || e.review) continue;
+    if (Object.keys(e.filled ?? {}).length) { e.review = branch; held++; }
+    else { delete e.committed; settled++; }
+  }
+  saveLedger(root, ledger);
+  log(`${held} sites wait on the review branch; ${settled} read with nothing to review`);
+  return { held, settled };
+}
+
+/**
+ * Before a run asks anybody, and by hand after a review branch is merged or
+ * closed. For each site read and not yet settled:
+ *   - any of its numbers on disk (the branch was merged): settled, keeping a
+ *     fingerprint only for the numbers that are there (a board a person took
+ *     out of the merge is not filled, and not asked for again);
+ *   - none on disk, its branch still open: left waiting, not asked again;
+ *   - none on disk, its branch closed or never pushed: asked again next run.
+ * With nothing left waiting, the review file is removed.
+ */
+export function settle({ root, open = [], log = console.log }) {
+  if (!existsSync(join(root, LEDGER))) { log("no record"); return { settled: 0, dropped: 0, waiting: 0, again: 0 }; }
+  const openSet = new Set(open);
+  const ledger = loadLedger(root);
+  let settled = 0, dropped = 0, waiting = 0, again = 0;
+  for (const e of Object.values(ledger.hosts ?? {})) {
+    if (e?.status !== "read" || e.committed !== false) continue;
+    const fills = Object.entries(e.filled ?? {});
+    const here = fills.filter(([id, h]) => onDisk(root, id, e, h));
+    if (!fills.length || here.length) {
+      for (const [id] of fills) if (!here.some(([x]) => x === id)) { delete e.filled[id]; dropped++; }
+      delete e.committed; delete e.review; settled++;
+    } else if (e.review && openSet.has(e.review)) waiting++;
+    else { delete e.review; again++; }
+  }
+  saveLedger(root, ledger);
+  if (!waiting && existsSync(join(root, REVIEW))) rmSync(join(root, REVIEW));
+  log(`settled ${settled} sites (${dropped} fingerprints dropped for numbers not on disk); ${waiting} wait on an open review branch; ${again} to ask again`);
+  return { settled, dropped, waiting, again };
 }
 
 const isMain = process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url);
@@ -304,7 +363,10 @@ if (isMain) {
   const arg = (k, d) => { const i = args.indexOf(k); return i >= 0 ? args[i + 1] : d; };
   const root = resolve(fileURLToPath(new URL("..", import.meta.url)));
   const today = arg("--today", new Date().toLocaleDateString("en-CA", { timeZone: "America/Chicago" }));
-  if (args.includes("--settle")) { settle({ root }); process.exit(0); }
+  if (args.includes("--settle")) {
+    settle({ root, open: String(arg("--open", "") ?? "").split(/[\s,]+/).filter(Boolean) }); process.exit(0);
+  }
+  if (args.includes("--hold")) { hold({ root, branch: arg("--hold") }); process.exit(0); }
   run({ root, today, read: args.includes("--read"), concurrency: Number(arg("--concurrency", "6")),
         budgetMs: Number(arg("--budget", "6000")) * 1000 })
     .catch((e) => { console.error(`own-site phones: ${String(e?.message ?? e).slice(0, 200)}`); process.exit(1); });
