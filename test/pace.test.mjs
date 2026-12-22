@@ -2,6 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { pacedIn, paceOf, PLATFORM_PACE, captureOf, transportOf } from "../lib/sources.mjs";
+import { READ_WINDOW_MIN } from "../lib/schedule.mjs";
 import { captureFetched } from "../lib/cdp.mjs";
 
 const src = (id, platform = "landus") => ({ id, platform });
@@ -26,8 +27,10 @@ test("over a full rotation every location is asked once before any is asked twic
   assert.equal(new Set(asked).size, 12);
 });
 
-test("Landus is paced at five a pass and read with a plain request (no in-page fetch since 2026-12-21)", () => {
-  assert.deepEqual(PLATFORM_PACE.landus, { perPass: 5 });
+test("Landus is paced at ten a pass, fits its two-hour window, and is read with a plain request (2026-12-22)", () => {
+  assert.deepEqual(PLATFORM_PACE.landus, { perPass: 10 });
+  /* 51 locations, ten a pass, a pass every ten minutes: inside READ_WINDOW_MIN with passes to spare. */
+  assert.ok(Math.ceil(51 / PLATFORM_PACE.landus.perPass) * 10 <= READ_WINDOW_MIN - 30);
   assert.equal(paceOf("dtn-cs"), null);
   assert.equal(captureOf("landus"), "response");
   assert.equal(transportOf("landus"), "fetch");
