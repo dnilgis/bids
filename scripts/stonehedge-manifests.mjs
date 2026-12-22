@@ -21,6 +21,7 @@
 import { readFileSync, writeFileSync, readdirSync } from "node:fs";
 import { operatorKey, operatorWords } from "../lib/orgkey.mjs";
 import { fileURLToPath } from "node:url";
+import { keepOwnSite } from "../lib/own-site-keep.mjs";
 import { parseDocument, layoutOf, VERIFIED_NAMED, VERIFIED_FIT, WIDGET_URL } from "../lib/adapters/stonehedge.mjs";
 
 const ROOT = fileURLToPath(new URL("../", import.meta.url));
@@ -338,6 +339,7 @@ export function build() {
     const b = x.place?.captured ? buyerOf(x.manifest.location) : null;
     if (b) x.manifest.deliveryPoint = b;
   }
+  for (const x of manifests) x.manifest = keepOwnSite(x.manifest, ROOT);
   return { manifests, skipped };
 }
 

@@ -36,6 +36,7 @@ import { readFileSync, writeFileSync, readdirSync, existsSync } from "node:fs";
 import { join, dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { buildGroups, digits10, ownPhoneCited, rosterPhoneCited, stripContact, operatorPublishes } from "../lib/roster-phones.mjs";
+import { ownSiteSourced } from "../lib/own-site-phones.mjs";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const DRY = process.argv.includes("--dry");
@@ -92,6 +93,7 @@ for (const m of manifests) {
 }
 const isManifest = (j) => j && typeof j === "object" && !Array.isArray(j) && typeof j.id === "string" && "operator" in j && "platform" in j;
 const PUBLISHED = existsSync(P("geocodes/agricharts-published.json")) ? readJ(P("geocodes/agricharts-published.json")) : null;
+const OWN_SITE = existsSync(P("data/own-site-phones.json")) ? readJ(P("data/own-site-phones.json")) : { hosts: {} };
 const leaving = new Set();
 const sourcePhone = new Map();
 for (const m of manifests) {
@@ -103,7 +105,9 @@ for (const m of manifests) {
   const rollNumber = [].concat(m.j.registryId ?? [],
     [...String(m.j.note ?? "").matchAll(/registry\["([^"]+)"\]/g)].map((x) => x[1])).some((r) =>
     digits10(places.registry?.[String(r).replace(/^reg:/, "")]?.phone) === d);
-  const ownList = operatorPublishes(m.j, PUBLISHED);
+  /* Read on the elevator's own website (scripts/own-site-phones.mjs), and the
+     run's record backs it: that site, that day, this board, this number. */
+  const ownList = operatorPublishes(m.j, PUBLISHED) || ownSiteSourced(m.j, OWN_SITE);
   m.withhold = Boolean(d && rosterDigits.has(d) && !ownPhoneCited(m.j.note) && !rollNumber && !ownList);
   /* The note says the phone is the roster's: withheld even where the roster
      has since dropped or changed that row. */

@@ -9,6 +9,7 @@
  * coordinate are copied from that row; nothing is looked up or derived. */
 import { readFileSync, writeFileSync, existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
+import { keepOwnSite } from "../lib/own-site-keep.mjs";
 import { scriptUrl, VERIFIED_BY } from "../lib/adapters/qtmarket.mjs";
 
 const ROOT = fileURLToPath(new URL("../", import.meta.url));
@@ -96,7 +97,7 @@ export function build() {
       phone: (x.registryId ? k.phone : x.phone) ?? null, email: null, website: x.website, inMerge: true,
       ...(x.knownId ? { sameAsKnown: [x.knownId] } : {}),
     };
-  });
+  }).map((m) => keepOwnSite(m, ROOT));
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {

@@ -26,6 +26,7 @@
  * looked up. Rounding is measured per location on the capture. */
 import { readFileSync, writeFileSync, existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
+import { keepOwnSite } from "../lib/own-site-keep.mjs";
 import { extract as newcoop, BOARD_URL as NEWCOOP_URL } from "../lib/adapters/newcoop.mjs";
 import { extract as nexus, BOARD_URL as NEXUS_URL } from "../lib/adapters/nexus.mjs";
 import { bidsUrl as landusUrl, VERIFIED_BY as LANDUS_VERIFIED } from "../lib/adapters/landus.mjs";
@@ -291,7 +292,7 @@ export function buildLandus() {
 
 export function build() {
   const r = buildRaw();
-  return { ...r, manifests: r.manifests.map((x) => ({ ...x, manifest: withLocated(withDecisions(x.manifest)) })) };
+  return { ...r, manifests: r.manifests.map((x) => ({ ...x, manifest: keepOwnSite(withLocated(withDecisions(x.manifest)), ROOT) })) };
 }
 
 /* WHERE A YARD IS, WHEN THE EVIDENCE ABOVE DOES NOT SAY. Added 2026-10-08.
