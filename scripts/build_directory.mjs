@@ -142,7 +142,8 @@ const elevators = sources
       location: s.location || null,
       state: (s.state || "").toUpperCase() || null,
       status: stateOf(s, l, NOW_MS),
-      platform: s.platform || null,
+      /* A board we stopped reading names no platform: "not-read", never the host. */
+      platform: s.keepListed === true ? "not-read" : (s.platform || null),
       website: websiteOf(s),
       commodities: l?.commodities ?? null,
       rows: l?.rows ?? null,
