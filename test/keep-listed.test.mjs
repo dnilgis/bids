@@ -93,7 +93,10 @@ test("the daily geocode build keeps a listing-only board's own pin (it dropped a
      manifests. The stopped boards are disabled, so the registries run of Dec 22
      dropped the pins #62 gave them and the test above failed on main. The build
      now carries each listing-only manifest's own pin, and says why when it has none. */
-  const py = `import sys, json; sys.path.insert(0, "scripts"); import build_geocodes as B
+  /* The ZIP table (pip zipcodes) is only read by the build itself; the test job has no
+     pip step, so an empty module stands in for it here and nothing of it is used. */
+  const py = `import sys, json, types; sys.modules.setdefault("zipcodes", types.ModuleType("zipcodes"))
+sys.path.insert(0, "scripts"); import build_geocodes as B
 for f in sys.argv[1:]:
     print(json.dumps(B.listed_only_place(json.load(open(f)))))`;
   const ids = ["adm-abileneks", ...stopped.filter((x) => x.lat == null).slice(0, 1).map((x) => x.id)];
