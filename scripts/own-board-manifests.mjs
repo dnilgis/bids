@@ -146,11 +146,11 @@ function rawEvidence(names) {
   const want = new Set(names.map(norm));
   const known = JSON.parse(rd("data/known-elevators.json")).elevators
     .filter((e) => want.has(norm(e.facility || e.company)) && e.state)
-    .map((e) => ({ src: "known", branch: tidy(e.branch), city: tidy(e.city), state: e.state, zip: e.zip || null, phone: e.phone || null }));
+    .map((e) => ({ src: "known", branch: tidy(e.branch), city: tidy(e.city), state: e.state, zip: e.zip || null, phone: null }));
   const roster = JSON.parse(rd("data/roster/barchart-roster-2026-09-24.json")).facilities
     .filter((f) => want.has(norm(f.operator)))
     .map((f) => ({ src: "roster", branch: tidy(f.branch), city: tidy(f.city), state: f.state, zip: f.zip || null,
-                   phone: f.phone || null, lat: f.lat ?? null, lon: f.lon ?? null, precision: f.coord_precision ?? null }));
+                   phone: null, lat: f.lat ?? null, lon: f.lon ?? null, precision: f.coord_precision ?? null }));
   const reg = JSON.parse(rd("data/registries.json")).businesses
     .filter((b) => want.has(norm(b.name)) && b.state && b.city)
     .map((b) => ({ src: `registry (${b.source})`, branch: null, city: title(b.city), state: b.state, county: b.county || null, zip: b.zip || null, phone: b.phone || null }));
@@ -260,14 +260,13 @@ export function buildLandus() {
       identityAlternative: LANDUS_VERIFIED,
       bands: { corn: [2, 12], soybean: [6, 32], wheat: [3, 20] },
       cadence: "grain-day", provenance: "scraped",
-      /* READ THROUGH THEIR OWN PAGE, FIVE A PASS. The first live poll (run
-         36964162657) asked all 50 with a plain request and www.landus.ag
-         answered all 100 attempts HTTP 429, the first included: it refuses
-         non-browser clients. Their page loads in a real browser, but asks for
-         location 109 whatever its URL says, so lib/cdp.mjs captureFetched loads
-         the page and fetches this location from inside it (PLATFORM_CAPTURE).
+      /* A PLAIN REQUEST, FIVE A PASS. The first live poll (run 36964162657)
+         asked all 50 with a plain request and www.landus.ag answered all 100
+         attempts HTTP 429. From 2026-10-02 to 2026-12-21 the reader loaded
+         their page in a browser and fetched from inside it to get past that.
+         A 429 is the site saying no, so since 2026-12-21 it is a plain request
+         again and a 429 ends that run (lib/breaker.mjs refusal hold).
          PLATFORM_PACE limits a pass to five Landus locations. */
-      browserPage: LANDUS_PAGE,
       enabled: true,
       note: null,
       publicNote: "Their publicly posted cash board, read from the feed their own website reads. Cash and basis are their own commercial numbers. "
@@ -282,8 +281,9 @@ export function buildLandus() {
       + (coord ? coordText(coord, p) : `NO COORDINATE: ${coordWhy}. Read and published, kept off the distance map. `)
       + `IDENTITY: the board names its basis month and prints no futures price, so it publishes on identityAlternative "${LANDUS_VERIFIED}": `
       + `each row's cash - basis must land within 5c of the CBOT quote for the contract it names, from the shared quote pages. `
-      + `TRANSPORT: read by loading ${LANDUS_PAGE} in a browser and fetching this location's /api/cash-bids from inside the page, the request their own location picker makes; `
-      + `a plain server request is refused (HTTP 429 to all 100 attempts of the first poll, 2026-10-02). Five Landus locations are asked a pass, least recently asked first.`;
+      + `TRANSPORT: a plain request for this location's /api/cash-bids, the request their own page at ${LANDUS_PAGE} makes. `
+      + `Their server answered plain requests HTTP 429 (all 100 attempts of the first poll, 2026-10-02); a 429 is taken as a no for that run, `
+      + `and nothing is done to get past it. Five Landus locations are asked a pass, least recently asked first.`;
     manifests.push({ site: "landus", manifest: m, coordWhy });
   }
   return { manifests, skipped };
@@ -325,8 +325,8 @@ export const LOCATED = {
   "newcoop-langdon": { address: "2980 253rd Ave, Spencer, IA 51301", zip: "51301",
     why: "NEW Cooperative's own Langdon page (newcoop.com/locations/langdon) gives 2980 253rd Ave., Langdon, IA 51301, 712-262-3102; its locations list gives the same street and ZIP under Spencer, the post office for 51301." },
   "newcoop-rands": { address: "2784 320th Street, Rockwell City, IA 50579", zip: "50579",
-    why: "data/known-elevators.json has the Barchart row for NEW Cooperative's \"Rands\" branch at Rockwell City, IA 50579, 712-297-7579, and the Farmbucks directory lists Rands at 2784 320th Street, Rockwell City, IA 50579 with the same phone." },
-  "nexus-oaklandmn": { address: "89096 Oakland Avenue, Oakland, MN 56007", zip: "56007",
+    why: "data/known-elevators.json has the Barchart row for NEW Cooperative's \"Rands\" branch at Rockwell City, IA 50579, (phone withheld), and the Farmbucks directory lists Rands at 2784 320th Street, Rockwell City, IA 50579 with the same phone." },
+  "nexus-oaklandmn": { phone: "507-437-3219", address: "89096 Oakland Avenue, Oakland, MN 56007", zip: "56007",
     why: "the ZIP that was on file, 56076, came from the Barchart row and is not a ZIP in the USPS table (geocodes/zip-towns.json, data/zips). Nexus Cooperative's own locations page (nexus.coop/locations) gives 89096 Oakland Avenue, Oakland, MN 56007, 507-437-3219 -- this board's phone -- and the USPS city table lists Oakland as a place name of ZIP 56007 (Albert Lea)." },
   "nexus-agpeaglegroveia": { address: "601-699 Eagle Ave, Eagle Grove, IA 50533", zip: "50533",
     why: "AGP's Eagle Grove plant. Four Barchart rows in data/known-elevators.json file this plant at Eagle Grove, IA 50533 (AGP's own, Gold-Eagle's, Innovative Ag's and Pro Cooperative's, the last with the street 601-699 Eagle Ave). Nexus's own row files it under its Charles City office, which is why no ZIP was taken before." },
@@ -337,14 +337,15 @@ export const LOCATED = {
   "nexus-cargilliowafallsia": { address: null, zip: "50126",
     why: "Cargill's Iowa Falls plant. Barchart rows in data/known-elevators.json from Cargill itself (\"Iowa Falls, GOS\"), Buckingham Coop, Key Cooperative and Mid-Iowa Cooperative all file it at Iowa Falls, IA 50126. No street address was found." },
   "nexus-poetfairbankia": { address: null, zip: "50629",
-    why: "POET's Fairbank biorefinery. POET's own Barchart row in data/known-elevators.json (\"POET Biorefining\", Fairbank, IA 50629, (319) 326-0600), and those of Farmers Win, Innovative Ag and Mid-Iowa Cooperative, file it at Fairbank, IA 50629. No street address was found." },
+    why: "POET's Fairbank biorefinery. POET's own Barchart row in data/known-elevators.json (\"POET Biorefining\", Fairbank, IA 50629, (phone withheld)), and those of Farmers Win, Innovative Ag and Mid-Iowa Cooperative, file it at Fairbank, IA 50629. No street address was found." },
   "nexus-valerocharlescityia": { address: null, zip: "50616",
     why: "Valero's Charles City ethanol plant. Farmers Win Coop's Barchart row in data/known-elevators.json files it at Charles City, IA 50616 (Five Star's row prints 50516, a transposition: 50516 is Badger, IA). No street address was found." },
 };
 export function withLocated(m) {
   const x = LOCATED[m.id];
   if (!x) return m;
-  return { ...m, address: x.address ?? m.address, zip: x.zip,
+  /* phone: only a number the operator's own page gives (2026-12-21: the roster's is not published). */
+  return { ...m, address: x.address ?? m.address, zip: x.zip, ...(x.phone ? { phone: x.phone } : {}),
     note: `${m.note}\n\nLOCATED (${x.on ?? LOCATED_ON}): ${x.why[0].toUpperCase()}${x.why.slice(1)}` };
 }
 /* BUYER PLANTS A LABEL NAMES BY THE BUYER ALONE, placed at the buyer's own town. */

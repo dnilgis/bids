@@ -135,11 +135,11 @@ export function evidence(site) {
     .filter((f) => f.operator === cfg.roster)
     .map((f) => ({ src: "roster", id: f.id, branch: tidy(f.branch), city: tidy(f.city), state: f.state,
                    zip: f.zip || null, lat: f.lat ?? null, lon: f.lon ?? null,
-                   precision: f.coord_precision ?? null, phone: f.phone || null, website: f.website || null }));
+                   precision: f.coord_precision ?? null, phone: null, website: f.website || null }));
   const known = JSON.parse(rd("data/known-elevators.json")).elevators
     .filter((e) => (e.facility === cfg.known || e.company === cfg.known) && e.state)
     .map((e) => ({ src: "known", branch: tidy(e.branch), city: tidy(e.city), state: e.state,
-                   zip: e.zip || null, phone: e.phone || null }));
+                   zip: e.zip || null, phone: null }));
   return { rows: [...roster, ...known] };
 }
 
@@ -170,7 +170,7 @@ export function registryEvidence(cfg) {
     const e = knownIds.get(kid);
     if (!e || v.operator !== cfg.known || v.state !== e.state) continue;
     rows.push({ src: "known", kid, branch: tidy(v.location), city: tidy(e.city), state: e.state,
-                zip: e.zip || null, phone: e.phone || null, coord: coord(v) });
+                zip: e.zip || null, phone: null, coord: coord(v) });
   }
   return { rows };
 }

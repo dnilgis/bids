@@ -130,7 +130,13 @@ jobs:
           git config user.email "bids@users.noreply.github.com"
           # -A over the paths that exist: there is no data/barchart.json to
           # add, and `git add` on a missing path fails.
+          # No phone its manifest does not carry (scripts/phone_column_guard.mjs).
+          # Never holds the commit back: a guard that dies is a warning.
+          node scripts/phone_column_guard.mjs --skip-list "$RUNNER_TEMP/phone-skip" \
+            || echo "::warning title=phone column::the phone column guard did not finish; committing without it"
           git add -A data/ geocodes/places.json
+          # A file the guard could not read stays out of this commit.
+          [ -s "$RUNNER_TEMP/phone-skip" ] && xargs -r -d '\n' git reset -q -- < "$RUNNER_TEMP/phone-skip" || true
           # `bash`, not a bare path — see tidy.yml. This had the same defect and
           # would have failed on its first run, at the commit, after spending 116
           # API calls.

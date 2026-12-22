@@ -44,6 +44,8 @@ import { assignIds, readLedger, writeLedger } from "../lib/elevid.mjs";
 import { decideMerges, loadAliases, fillEmpty } from "../lib/dup-merge.mjs";
 import { loadCounties, fipsFor } from "../lib/county.mjs";
 import { directoryPoint, manifestCoordWhy } from "../lib/directory-point.mjs";
+import { loadGroups, phoneKeys, isGroupKey } from "../lib/roster-phones.mjs";
+import { licenceNumbers, publishedNumbers, rollPhone, rosterPinPhones } from "../lib/clean-phones.mjs";
 import { readFileSync, writeFileSync, readdirSync, existsSync } from "node:fs";
 import { join, dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -103,7 +105,8 @@ const stateOf = (s, l, nowMs) => {
   /* The manifest's maxAgeH (Flash Grain: 2h) and the feed's own observedAt,
      so the map says "down" at the same moment the merge withdraws the price. */
   return MAP_STATUS[uiState({ health: h, checkedAt: l.checkedAt, observedAt: l.observedAt,
-                              maxAgeH: s.maxAgeH ?? l.maxAgeH }, nowMs)];
+                              maxAgeH: s.maxAgeH ?? l.maxAgeH, platform: s.platform ?? l.platform,
+                              pasted: l.pasted === true }, nowMs)];
 };
 const KNOWN_HEALTH = new Set(["live", "refused", "broken", "skipped"]);
 const unknownHealth = new Map();
@@ -180,7 +183,18 @@ if (yardGone.size)
    grey out one we are reading, and either way the map would lie about the work
    left to do. When in doubt, do not match: a duplicate pin is visible and
    fixable, a silent merge is neither. */
-const digits = (p) => String(p || "").replace(/\D/g, "").slice(-10);
+/* THE ROSTER'S NUMBERS ARE NOT ON DISK ANY MORE (2026-12-21, lib/roster-phones.mjs).
+   geocodes/roster-phone-groups.json says which ids shared each one, and a
+   group compares as one opaque key: a roster row gets its group's key below,
+   a manifest or licence row in a group answers with it, and a number a group
+   member still publishes answers with it too. Every other number is its ten
+   digits, exactly as before. */
+const PHONE_KEYS = phoneKeys(loadGroups(join(ROOT, "geocodes", "roster-phone-groups.json")),
+                             { sources: sourcesAll, registry: geoFile.registry || {} });
+const digits = (p) => PHONE_KEYS.digits(p);
+/* The phones as published, before the group keys replace them: lib/clean-phones.mjs asks whose number a widget row prints. */
+const PUBLISHED_PHONES = new Map(sourcesAll.map((s) => [s.id, s.phone]));
+for (const s of sourcesAll) { const k = PHONE_KEYS.keyOf("src:" + s.id); if (k) s.phone = k; }
 const townKey = (st, town) => (st || "").toUpperCase() + "|" +
   String(town || "").toLowerCase().replace(/[^a-z]/g, "");
 
@@ -206,8 +220,8 @@ const ourTowns = new Set(active.map((s) => townKey(s.state, s.location)));
 /* A MAP, NOT A SET, AND THE VALUE IS THE PHONES.
    The key merges on state, town and operator, and an operator can hold two
    things in one town: The Andersons' head office at 1947 Briarfield Blvd,
-   Maumee, Ohio (419-482-5009) and The Andersons' elevator in Maumee
-   (419-893-5050). Same state, same town, same name — and two different phone
+   Maumee, Ohio and The Andersons' elevator in Maumee,
+   each on its own number. Same state, same town, same name — and two different phone
    numbers, which is this project's strongest evidence that two rows are two
    things. Sixteen rows on the 2026-09-09 data say that, and the first version
    of this merge dropped every one of them.
@@ -225,6 +239,8 @@ const addOrg = (state, location, operator, phone) => {
 for (const s of active) addOrg(s.state, s.location, s.operator, s.phone);
 
 const knownRaw = geoFile.known || {};
+/* In memory only: a roster row's phone is its group's key, never written out. */
+for (const [kid, k] of Object.entries(knownRaw)) { const g = PHONE_KEYS.keyOf("known:" + kid); if (g) k.phone = g; else delete k.phone; }
 
 /* ── DECLARED THE SAME, BY A PERSON, IN THE MANIFEST ──────────────────────
    The rule above is right to refuse a match on name and town: "a town can
@@ -232,7 +248,7 @@ const knownRaw = geoFile.known || {};
    Grain Supply at Wheeler and Midwest Commodity Service at Baldwin publish
    their own feed, read here since 2026-09-21, and Barchart lists both under
    telephone numbers that are not the one office number their sites print
-   (715.632.2319 x3 and 715-246-5573, against 715-704-0548). No phone will
+   (two numbers, not republished here, against 715-704-0548). No phone will
    ever match, so each elevator drew one live pin and one grey
    "may be the same yard" pin beside it, for good.
 
@@ -291,6 +307,9 @@ const known = Object.entries(knownRaw).filter(([kid]) => {
     placed: true, lat: k.lat, lon: k.lon, precision: k.precision,
     branch: k.branch || null,
     address: k.address || null,
+    /* No phone: the roster's numbers are not published (2026-12-21). The
+       group key rides along for the dup-merge below and is dropped before
+       the file is written. */
     phone: k.phone || null,
     suspect: k.suspect || undefined,
     knownFrom: k.source,
@@ -467,14 +486,15 @@ elevators.push(...registry);
 const ALIASES = loadAliases(join(ROOT, "data", "operator-aliases.json"));
 const suspectsBefore = elevators.filter((e) => e.duplicateSuspect);
 const boardsForMerge = elevators.filter((e) => e.status !== "known")
-  .map((e) => ({ ...e, phone: byIdSrc.get(e.id)?.phone ?? null }));
-const dup = decideMerges(suspectsBefore, boardsForMerge, ALIASES);
+  .map((e) => ({ ...e, phone: digits(byIdSrc.get(e.id)?.phone) || null }));
+const dup = decideMerges(suspectsBefore.map((e) => ({ ...e, phone: digits(e.phone) || null })), boardsForMerge, ALIASES);
 const foldedInto = new Map();            // suspect key -> { board, state, operator, location }
 {
   const byId = new Map(elevators.map((e) => [e.id, e]));
   for (const [sid, m] of dup.merges) {
     const board = byId.get(m.board), row = byId.get(sid);
-    fillEmpty(board, row);
+    /* A roster row's group key is not a phone and fills nothing. */
+    fillEmpty(board, isGroupKey(row.phone) ? { ...row, phone: null } : row);
     (board.mergedFrom ||= []).push({ id: sid, rule: m.rule, why: m.reason });
     foldedInto.set(sid, { board: m.board, rule: m.rule, state: row.state, operator: row.operator, location: row.location });
   }
@@ -509,6 +529,38 @@ const foldedInto = new Map();            // suspect key -> { board, state, opera
     if ((board.mergedFrom ||= []).some((m) => m.id === id)) continue;
     board.mergedFrom.push({ id, rule: "declared", why: `dup-merge: declared, the same yard (sources/${sid}.json sameAsKnown names this Barchart row)` });
   }
+}
+/* A group key is never a phone: off every row (a roster row's own, or one a
+   fold handed to its board) before anything is written. */
+for (const e of elevators) if (isGroupKey(e.phone) || String(e.id).startsWith("known:")) delete e.phone;
+/* ── A GREY PIN'S NUMBER, FROM A CLEAN SOURCE ONLY (2026-12-21, lib/clean-phones.mjs) ──
+   After every fold and drop above, so no pin moves: a licence row's pin takes
+   its own roll's number, a roster pin takes the number a licence roll or the
+   operator's own bid page publishes for the same business in the same town.
+   Each says where it came from in phoneSource; lib/phone-column.mjs keeps it
+   only while that source still prints it. */
+const REGISTRIES = read(join(ROOT, "data", "registries.json"), {});
+const LICENCE = licenceNumbers(REGISTRIES);
+const PUBLISHED_OWN = publishedNumbers(read(join(ROOT, "geocodes", "agricharts-published.json"), {}),
+  sourcesAll.map((s) => ({ ...s, phone: PUBLISHED_PHONES.get(s.id) })), REGISTRIES).rows;
+const knownOnMap = elevators.filter((e) => String(e.id).startsWith("known:"));
+const greyFill = rosterPinPhones({
+  known: knownOnMap.map((e) => [e.id.slice(6), knownRaw[e.id.slice(6)] ?? {}]),
+  registry: Object.entries(regRaw), licence: LICENCE, published: PUBLISHED_OWN,
+  keyOf: (kid) => PHONE_KEYS.keyOf("known:" + kid), phoneKey: digits,
+});
+const greyPhones = { known: greyFill.counts, registry: { pins: 0, filled: 0, notClean: 0 } };
+for (const e of knownOnMap) {
+  const f = greyFill.fill.get(e.id.slice(6));
+  if (f) { e.phone = f.phone; e.phoneSource = f.phoneSource; }
+}
+for (const e of elevators) {
+  if (!String(e.id).startsWith("reg:")) continue;
+  delete e.phone; delete e.phoneSource;
+  greyPhones.registry.pins++;
+  const p = rollPhone(regRaw[e.id.slice(4)], LICENCE);
+  if (p.phone) { e.phone = p.phone; e.phoneSource = p.phoneSource; greyPhones.registry.filled++; }
+  else if (p.why === "notClean") greyPhones.registry.notClean++;
 }
 const knownLeft = known.filter((e) => !foldedInto.has(e.id)).length;
 const registryLeft = registry.filter((e) => !foldedInto.has(e.id)).length;
@@ -609,6 +661,8 @@ const counts = {
      read, and the ones kept because their phone says otherwise. */
   knownMergedByName,
   knownKeptOnADifferentPhone,
+  /* Grey pins given a number from a clean source (lib/clean-phones.mjs). */
+  greyPhones,
   operators: new Set(elevators.map((e) => e.operator)).size,
   /* elevId: every row has one. kept = key already in the ledger. */
   elevIds: idsOut.counts,
@@ -647,6 +701,10 @@ console.log("  known-only: %d (%d in a town we already read — flagged, not hid
 console.log("  dup-merge:  %d of %d flagged rows folded into their board (%s); %d ambiguous; %d still flagged",
   counts.dupMerge.merged, counts.dupMerge.suspects, JSON.stringify(counts.dupMerge.byRule),
   counts.dupMerge.ambiguous, counts.dupMerge.stillFlagged);
+console.log("  grey phones: %d licence pins from their own roll; %d roster pins (%d licence, %d own page), " +
+  "%d ambiguous, %d vetoed by a different number, %d with no clean source",
+  greyPhones.registry.filled, greyPhones.known.filled, greyPhones.known.licence, greyPhones.known.ownPage,
+  greyPhones.known.ambiguous, greyPhones.known.vetoed, greyPhones.known.none);
 console.log("  barchart:   %d dropped as the same operator in the same town as a board we read, " +
   "%d kept because their phone differs", counts.knownMergedByName, counts.knownKeptOnADifferentPhone);
 console.log("  registries: %d added, %d dropped as the same elevator by phone, " +

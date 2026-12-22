@@ -85,7 +85,9 @@ test("a slow browser lane does not hold up the fetch lane, and the reverse", asy
 
 test("poll.mjs runs both lanes at once against the one wall, and records what each did", () => {
   const src = readFileSync(new URL("../scripts/poll.mjs", import.meta.url), "utf8");
-  assert.match(src, /const lanes = planLanes\(todo, \{ transportOf \}\);/);
+  /* toRead is todo less the scheduled sources not due this pass (lib/schedule.mjs). */
+  assert.match(src, /const lanes = planLanes\(toRead, \{ transportOf \}\);/);
+  assert.match(src, /const toRead = todo\.filter\(\(s\) => !notDue\.has\(s\.id\)\);/);
   assert.match(src, /await Promise\.all\(\[\n  drain\(lanes\.browser, READ_CONCURRENCY, readOne\),\n  drain\(lanes\.fetch, FETCH_CONCURRENCY, readOne\),\n\]\)/);
   assert.match(src, /const FETCH_CONCURRENCY = Math\.max\(1, Number\(process\.env\.FETCH_CONCURRENCY \?\? 3\)\)/);
   assert.match(src, /lanes: laneStats,/, "index.json carries each lane's numbers");

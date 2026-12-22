@@ -44,7 +44,8 @@ import { fileURLToPath } from "node:url";
 import { createHash } from "node:crypto";
 import { buildFile, Refused, serialise, isRefusal } from "../lib/board.mjs";
 import { decide, movedSources } from "../lib/decide.mjs";
-import { pasteOf } from "../lib/sources.mjs";
+import { pasteOf, stoppedOf } from "../lib/sources.mjs";
+import { dueNow, isScheduled, nextSlot } from "../lib/schedule.mjs";
 import { loadSources, toConfig, urlsFor, wireOf, transportOf, captureOf, methodOf, paceOf, pacedIn, acceptOf,
          localPathOf, awaitingFirstFile, keepOf } from "../lib/sources.mjs";
 import { fetchWithin, deadlineFrom, shareOf, SOURCE_FETCH_MS_DEFAULT,
@@ -250,6 +251,28 @@ try {
    actually shorten the line, so a row without one keeps its key set. */
 const maxAgeOf = (s) => withdrawHFor(s) < WITHDRAW_H ? { maxAgeH: withdrawHFor(s) } : {};
 
+/* ---------- FOUR READS A TRADING DAY FOR THE COMMERCIAL PLATFORMS ----------
+ *
+ * 2026-12-21 (lib/schedule.mjs). A source on a scheduled platform is read only
+ * on the first pass after one of its slots (08:35, 10:30, 12:30, 13:25 Central,
+ * session days), once per slot whatever the answer. On every other pass it is
+ * left out: not asked, not "skipped", nothing known to be wrong. withCarried
+ * below keeps its last row exactly as it was, and lib/freshness.mjs holds its
+ * price to the scheduled line. A run for one source (--only) or a fixture run
+ * reads what it is told; READ_ALL=1 does the same for a person's manual run. */
+const scheduleApplies = !only && !fixtures.size && process.env.READ_ALL !== "1";
+const scheduleNowMs = Date.now();
+const notDue = scheduleApplies
+  ? new Set(todo.filter((s) => !dueNow(s.platform, prevSeen.get(s.id), scheduleNowMs)).map((s) => s.id))
+  : new Set();
+const toRead = todo.filter((s) => !notDue.has(s.id));
+if (notDue.size) {
+  const next = nextSlot(scheduleNowMs);
+  console.log(`schedule: ${notDue.size} source(s) on the four-read platforms are not due this pass`
+    + (next ? ` (next slot ${new Date(next).toISOString().slice(0, 16)}Z)` : "")
+    + `; ${todo.filter((s) => isScheduled(s.platform)).length - notDue.size} scheduled source(s) are read now`);
+}
+
 const operatorOf = (s) => s.operator || String(s.id).split("-")[0];
 
 /* THE PENALTY IS PER PAGE, AND THE PAGE IS WHAT getPage() ALREADY CACHES ON.
@@ -408,6 +431,13 @@ async function getPage(s) {
         + `the mailbox once BIDS_IMAP_USER and BIDS_IMAP_PASSWORD are set (email bids: not set up yet).`);
     return { html: readFileSync(join(ROOT, local), "utf8"), url: s.url };
   }
+  /* A PLATFORM THE OWNER STOPPED (lib/sources.mjs PLATFORM_STOPPED) is never
+     asked. Its last good file is held on the usual rule, and a board pasted
+     by hand (PLATFORM_PASTE) is still used. */
+  const stopped = stoppedOf(s.platform);
+  if (stopped)
+    throw new Skipped(`not asked: ${stopped} Its last good file is untouched and still published while it is `
+      + `inside the withdrawal window.`);
   const pace = paceOf(s.platform);
   if (pace && !PACED_IN.has(s.id))
     throw new Skipped(`not asked this pass: ${s.platform} is paced at ${pace.perPass} source(s) a pass, least `
@@ -994,7 +1024,7 @@ const READ_CONCURRENCY = Math.max(1, Number(process.env.READ_CONCURRENCY ?? 3));
  * own FETCH_CONCURRENCY workers, one host at a time, against the same wall.
  * Within each lane the order above is kept. */
 const FETCH_CONCURRENCY = Math.max(1, Number(process.env.FETCH_CONCURRENCY ?? 3));
-const lanes = planLanes(todo, { transportOf });
+const lanes = planLanes(toRead, { transportOf });
 const [browserLane, fetchLane] = await Promise.all([
   drain(lanes.browser, READ_CONCURRENCY, readOne),
   drain(lanes.fetch, FETCH_CONCURRENCY, readOne),
@@ -1002,7 +1032,7 @@ const [browserLane, fetchLane] = await Promise.all([
 /* WHAT EACH LANE COST, ON EVERY PASS, so the next change to this is made from
    a measurement: written to the log and to index.json `lanes`. */
 const laneStat = (lane, l, workers, browser) => {
-  const mine = todo.filter((s) => (transportOf(s.platform) === "browser") === browser);
+  const mine = toRead.filter((s) => (transportOf(s.platform) === "browser") === browser);
   const reached = results.filter((r) => (transportOf(r.platform) === "browser") === browser).length;
   return { lane, workers, jobs: l.jobs, sources: mine.length, reached, idleAtS: Math.round(l.ms / 1000) };
 };
@@ -1066,7 +1096,12 @@ function withCarried(rows) {
       /* The line comes from the manifest as it stands now, not from the row:
          a maxAgeH added or removed since that pass must take effect. */
       const { maxAgeH: _was, ...rest } = prev;
-      carried.push({ ...rest, ...maxAgeOf(s), ...(s.portal ? { portal: s.portal } : {}), carried: true, carriedAt: now });
+      /* The phone comes from the manifest too, never the old row: a number
+         the manifest no longer carries (lib/roster-phones.mjs) must not ride
+         on a row the pass did not reach. */
+      carried.push({ ...rest, phone: s.phone ?? null, ...maxAgeOf(s), ...(s.portal ? { portal: s.portal } : {}), carried: true, carriedAt: now,
+                     /* left out on purpose: its platform is read four times a trading day */
+                     ...(notDue.has(s.id) ? { notDue: true } : {}) });
       continue;
     }
     /* NO PREVIOUS ROW, BUT THERE MAY STILL BE A BOARD. Once a source has

@@ -69,6 +69,13 @@ jobs:
       - name: Fetch the directory from agsist
         run: python scripts/sync_known.py
 
+      # agsist's copy still carries the roster's phone numbers, and none of them
+      # is published here (2026-12-21). This takes them out before anything
+      # reads the file, and records which ids shared a number so the map keeps
+      # its folds (lib/roster-phones.mjs). Counts only in the log.
+      - name: Take the roster's phone numbers out
+        run: node scripts/strip_roster_phones.mjs
+
       # zipcodes carries the ZIP and town centroids offline, which is what
       # places anything the directory did not come with a coordinate for, and
       # what the state boxes and the self-consistency checks are built from.
@@ -121,6 +128,6 @@ jobs:
       # minutes and this job runs for several. A bare push throws the work away.
       - name: Commit
         run: |
-          git add data/known-elevators.json data/directory.json data/elevator-ids.jsonl geocodes/places.json sources
+          git add data/known-elevators.json data/directory.json data/elevator-ids.jsonl geocodes/places.json geocodes/roster-phone-groups.json sources
           n=$(node -e "process.stdout.write(String(require('./data/directory.json').counts.total))")
           bash scripts/commit-and-push.sh "directory: $n elevators known [skip ci]"

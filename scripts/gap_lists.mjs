@@ -173,7 +173,8 @@ for (const e of known) {
        same file two comments long. The old keys are kept behind it because a
        shape that changed once will change again. */
     name: e.facility || e.company || e.location || "", city: e.city, state: e.state || "",
-    county: e.county || "", phone: e.phone || "", address: e.address || "",
+    /* The roster's phone is not published (2026-12-21, lib/roster-phones.mjs). */
+    county: e.county || "", phone: "", address: e.address || "",
     licences: "", capacity: "", licensedBy: "", outOfState: "",
     source: "barchart",
   });
@@ -190,7 +191,7 @@ for (const [url, v] of Object.entries(platforms)) {
     operator: facilities[0]?.company || "",
     city: facilities[0]?.city || "",
     state: facilities[0]?.state || "",
-    phone: facilities[0]?.phone || "",
+    phone: "",
     facilities: facilities.length,
     boardPageTried: (v.triedBoardPages || []).join(" | "),
     /* The hosts the page did serve. This is the evidence for whether it is a

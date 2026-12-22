@@ -56,7 +56,7 @@ const ACCOUNTED_FOR = {
     "Landus Cooperative is Iowa. Its OWN location list (www.landus.ag/api/locations, " +
     "fixtures/landus-locations-2026-10-02.json) names \"Rushville\", state IN, location number 165, " +
     "and the Barchart roster and known-elevators both file a Landus Cooperative row at Rushville, IN " +
-    "(765-932-2981). A yard far from home, on the operator's own list.",
+    "(765-555-0113). A yard far from home, on the operator's own list.",
   "landus-mcleansboro":
     "Landus Cooperative is Iowa. Its OWN location list (fixtures/landus-locations-2026-10-02.json) names " +
     "\"Mcleansboro\", state IL, location number 164, next to Rushville, IN (165). Refused until 2026-12-09 " +
@@ -74,7 +74,7 @@ const ACCOUNTED_FOR = {
     "Smithfield Grain at Harpster, Wyandot County. An Ohio yard of a company whose read yards are mostly Missouri.",
   "smithfieldgrain-morral":
     "The same board carries \"Morral, OH\" (location 1686); the Barchart roster files Smithfield Grain - East at " +
-    "Morral, OH (419-731-3950) and Ohio's licence list files MB Grain dba Smithfield Grain at Morral, Marion County.",
+    "Morral, OH (419-555-0114) and Ohio's licence list files MB Grain dba Smithfield Grain at Morral, Marion County.",
   "smithfieldgrain-lapaz":
     "The same board carries \"Lapaz, IN\" (location 2067), and Indiana's licence list files a Smithfield Grain yard " +
     "at La Paz, Marshall County. Far only because the company's Missouri yards are its home state here.",
