@@ -10,6 +10,7 @@ import assert from "node:assert/strict";
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
+import { createServer } from "node:http";
 import { safeFetch, StoppedHostError } from "../lib/safe-fetch.mjs";
 import { fetchWithin } from "../lib/deadline.mjs";
 
@@ -261,6 +262,70 @@ test("the caller's own redirect choice, method, headers and signal reach the req
 test("more than twenty hops fails as fetch does", async () => {
   let n = 0;
   const impl = async () => reply(302, { location: `https://loop.example/${++n}` });
-  await assert.rejects(safeFetch("https://loop.example/0", {}, impl), /more than 20 redirects/);
+  await assert.rejects(safeFetch("https://loop.example/0", {}, impl),
+    (e) => e instanceof TypeError && e.message === "fetch failed" && e.cause?.message === "redirect count exceeded");
   assert.equal(n, 21);
+});
+
+/* ---- the same answers as fetch, on a real server ---------------------------
+   Each case is asked twice of one local server: once with Node's own fetch
+   following, once with safeFetch following by hand. The status, the final url,
+   `redirected`, the body, the error (if any) and every request the server saw
+   (method, path, content-type, authorization, body) must be the same. */
+test("safeFetch follows exactly as fetch does, case by case", async () => {
+  const seen = [];
+  const srv = createServer((req, res) => {
+    let body = "";
+    req.on("data", (d) => { body += d; });
+    req.on("end", () => {
+      seen.push([req.method, req.url, req.headers["content-type"] ?? null, req.headers.authorization ?? null, body]);
+      const u = new URL(req.url, "http://x");
+      const loc = u.searchParams.get("loc"), st = Number(u.searchParams.get("st") || 0);
+      if (u.pathname === "/raw") { res.writeHead(302, { location: Buffer.from("/caf\u00e9?x=1", "utf8").toString("latin1") }); return res.end(); }
+      if (u.pathname === "/empty") { res.writeHead(302, { location: "" }); return res.end(); }
+      if (st) { res.writeHead(st, loc !== null ? { location: loc } : {}); return res.end("redirect body"); }
+      res.writeHead(200, { "content-type": "text/plain" });
+      res.end(`final ${req.method} ${req.url}`);
+    });
+  });
+  await new Promise((r) => srv.listen(0, "127.0.0.1", r));
+  const B = `http://127.0.0.1:${srv.address().port}`;
+  const L = B.replace("127.0.0.1", "localhost");
+  const post = { method: "POST", body: "x=1", headers: { "content-type": "text/x", authorization: "Bearer t" } };
+  const CASES = [
+    ["a 300 is not followed", `${B}/a?st=300&loc=/f`, {}],
+    ["a 302 with no Location is handed back", `${B}/a?st=302`, {}],
+    ["301", `${B}/a?st=301&loc=/f`, {}],
+    ["308 to another path", `${B}/a?st=308&loc=/g/h?q=1`, {}],
+    ["a non-http Location fails", `${B}/a?st=302&loc=${encodeURIComponent("ftp://x.example/")}`, {}],
+    ["a data: Location fails", `${B}/a?st=302&loc=${encodeURIComponent("data:text/plain,hi")}`, {}],
+    ["the final url has no #fragment", `${B}/a?st=302&loc=${encodeURIComponent("/f#frag")}`, {}],
+    ["a raw UTF-8 Location is read as UTF-8", `${B}/raw`, {}],
+    ["an empty Location loops to the limit", `${B}/empty`, {}],
+    ["303 after GET keeps content-type", `${B}/a?st=303&loc=/f`, { headers: { "content-type": "text/x" } }],
+    ["303 after HEAD stays HEAD", `${B}/a?st=303&loc=/f`, { method: "HEAD", headers: { "content-type": "text/x" } }],
+    ["303 after POST is a bare GET", `${B}/a?st=303&loc=/f`, post],
+    ["301 after POST is a bare GET", `${B}/a?st=301&loc=/f`, post],
+    ["302 after POST is a bare GET", `${B}/a?st=302&loc=/f`, post],
+    ["307 keeps the POST and its body", `${B}/a?st=307&loc=/f`, post],
+    ["308 keeps the POST and its body", `${B}/a?st=308&loc=/f`, post],
+    ["another origin loses Authorization", `${B}/a?st=302&loc=${encodeURIComponent(`${L}/f`)}`, { headers: { authorization: "Bearer t" } }],
+    ["a relative chain", `${B}/a?st=302&loc=${encodeURIComponent(`/b?st=307&loc=${encodeURIComponent("../c")}`)}`, {}],
+  ];
+  const outcome = async (f) => {
+    seen.length = 0;
+    try {
+      const r = await f();
+      return { status: r.status, url: r.url, redirected: r.redirected, body: await r.text(), seen: [...seen] };
+    } catch (e) {
+      return { error: `${e.name}: ${e.message} / ${e.cause?.message ?? ""}`, seen: [...seen] };
+    }
+  };
+  try {
+    for (const [name, url, opts] of CASES) {
+      const native = await outcome(() => fetch(url, opts));
+      const ours = await outcome(() => safeFetch(url, opts));
+      assert.deepEqual(ours, native, name);
+    }
+  } finally { srv.close(); }
 });

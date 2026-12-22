@@ -342,8 +342,8 @@ export function fillFromReading(skel, reading, { enable = false, failure = null 
 
 /* THE OWNER STOPPED READING gradable.com -- 2026-12-21. A hand run refuses here,
    first thing, before any file is read or any page is asked: lib/sources.mjs keeps
-   the platform in PLATFORM_STOPPED, and this is that rule applied to the manifest builder. --selftest
-   stays (offline; test/script-selftests.test.mjs runs it). Exit 3, nothing written. */
+   the platform in PLATFORM_STOPPED, and this is that rule applied to the manifest builder. This
+   script has no --selftest; its tests import its functions. Exit 3, nothing written. */
 export function refuseIfStopped(log = console.error, exit = process.exit) {
   const why = stoppedOf("gradable");
   if (!why) return false;

@@ -50,7 +50,7 @@
  * only the text goes in the digest.
  */
 import { mkdirSync, writeFileSync, readFileSync } from "node:fs";
-import { safeFetch } from "../lib/safe-fetch.mjs";   /* no stopped host, no redirect to one */
+import { safeFetch, StoppedHostError } from "../lib/safe-fetch.mjs";   /* no stopped host, no redirect to one */
 import { join } from "node:path";
 import { captureAll, findBrowser } from "../lib/cdp.mjs";
 import { redactBody } from "./discover.mjs";
@@ -106,7 +106,11 @@ export async function robotsFor(origin, cache, fetchImpl = globalThis.fetch) {
     const res = await safeFetch(origin + "/robots.txt", { headers: { "user-agent": UA }, redirect: "follow",
                                                            signal: AbortSignal.timeout(15000) }, fetchImpl);
     r = { text: res.ok ? (await res.text()).slice(0, 200000) : "", status: res.status, unreachable: res.status >= 500 };
-  } catch (e) { r = { text: "", status: 0, unreachable: false, error: String(e?.message ?? e).slice(0, 200) }; }
+  } catch (e) {
+    /* A robots.txt on, or redirecting to, a host we stopped reading closes the
+       site, as lib/robots.mjs does; any other failure allows, as before. */
+    r = { text: "", status: 0, unreachable: e instanceof StoppedHostError, error: String(e?.message ?? e).slice(0, 200) };
+  }
   cache.set(origin, r);
   return r;
 }
