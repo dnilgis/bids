@@ -31,27 +31,40 @@ for (const f of files) {
     assert.ok(s.id.length, "id is the filename contract and the data/<id>.json path");
     assert.equal(`${s.id}.json`, f, "the id and the filename must agree or data/ and sources/ drift");
 
-    for (const k of ["operator", "location", "platform", "url"])
+    /* A LISTING-ONLY RECORD (2026-12-22, keepListed with enabled false): a
+       board we stopped reading that stays listed carries NOTHING that reads it.
+       It must not carry a url, browserPage, locationId, bands or rounding, and
+       the loader's own validator must take it as it is. Everything else here
+       (name, town, coordinate, note) is checked as for any manifest. */
+    const listing = s.keepListed === true && s.enabled === false;
+    if (listing) {
+      for (const k of ["url", "browserPage", "locationId", "bands", "cashRounding", "cashRoundingCents", "currency", "foreignQuote"])
+        assert.ok(!(k in s), `${f}: a listing-only record carries ${k}`);
+      assert.deepEqual(validateSource(s), [], `${f}: the validator refuses a listing-only record`);
+    }
+    for (const k of listing ? ["operator", "location", "platform"] : ["operator", "location", "platform", "url"])
       assert.equal(typeof s[k], "string", `${k} must be a string`);
     assert.ok(s.platform in ADAPTERS, `no adapter for platform "${s.platform}"`);
-    assert.match(s.url, /^https:\/\//, "http would put a cash board on an unauthenticated wire");
+    if (!listing) {
+      assert.match(s.url, /^https:\/\//, "http would put a cash board on an unauthenticated wire");
 
-    /* THE ONE THAT BIT. `null` is allowed and means "this page carries one
-       location and does not key its rows"; missing is not allowed, because a
-       missing key used to match every row on the page. */
-    assert.ok("locationId" in s, "locationId must be present, even if it is null");
-    assert.doesNotThrow(() => normLocationId(s.locationId));
+      /* THE ONE THAT BIT. `null` is allowed and means "this page carries one
+         location and does not key its rows"; missing is not allowed, because a
+         missing key used to match every row on the page. */
+      assert.ok("locationId" in s, "locationId must be present, even if it is null");
+      assert.doesNotThrow(() => normLocationId(s.locationId));
 
-    /* A band that is not a pair of numbers disables the level check in silence. */
-    assert.ok(s.bands && typeof s.bands === "object" && !Array.isArray(s.bands),
-      "bands must be an object of commodity -> [floor, ceiling]");
-    for (const [name, range] of Object.entries(s.bands))
-      assert.doesNotThrow(() => validBand(range, `${f} ${name}`), `${f}: band ${name}`);
+      /* A band that is not a pair of numbers disables the level check in silence. */
+      assert.ok(s.bands && typeof s.bands === "object" && !Array.isArray(s.bands),
+        "bands must be an object of commodity -> [floor, ceiling]");
+      for (const [name, range] of Object.entries(s.bands))
+        assert.doesNotThrow(() => validBand(range, `${f} ${name}`), `${f}: band ${name}`);
 
-    /* Declared knobs have to be knobs this code knows. */
-    assert.doesNotThrow(() => roundingRule(s), `${f}: cashRounding`);
-    assert.doesNotThrow(() => futuresScale(s), `${f}: futuresUnits`);
-    assert.ok(Number.isFinite(Number(s.cashRoundingCents ?? 0)), "cashRoundingCents must be a number");
+      /* Declared knobs have to be knobs this code knows. */
+      assert.doesNotThrow(() => roundingRule(s), `${f}: cashRounding`);
+      assert.doesNotThrow(() => futuresScale(s), `${f}: futuresUnits`);
+      assert.ok(Number.isFinite(Number(s.cashRoundingCents ?? 0)), "cashRoundingCents must be a number");
+    }
 
     /* A coordinate is either a real pair or an honest pair of nulls. Half a
        coordinate puts a pin in the Gulf of Guinea. */
@@ -92,6 +105,7 @@ test("no two sources claim the same platform, url and locationId", () => {
   const seen = new Map();
   for (const f of files) {
     const s = load(f);
+    if (s.keepListed === true && s.enabled === false) continue;   // reads no rows at all
     const key = `${s.platform}|${s.url}|${normLocationId(s.locationId)}`;
     if (seen.has(key)) {
       const [g, o] = seen.get(key);
@@ -136,11 +150,11 @@ const coordErrs = (over) => validateSource(coordSrc(over)).filter((e) => /is not
 test("THE US BOX IS THE UNITED STATES AND NOTHING WIDER", () => {
   assert.deepEqual(COORD_BOX.US.lat, [24, 50]);
   assert.deepEqual(COORD_BOX.US.lon, [-125, -66]);
-  assert.deepEqual(coordErrs({ state: "KS", lat: 38.917, lon: -97.212 }), []);
+  assert.deepEqual(coordErrs({ state: "KS", lat: 38.937, lon: -97.206 }), []);
   /* Calgary's latitude on a Kansas source is a bad coordinate, not a border. */
   assert.equal(coordErrs({ state: "KS", lat: 51.02, lon: -114.02 }).length, 1,
     "a US source now accepts a Canadian latitude — the box has been widened");
-  assert.equal(coordErrs({ state: "KS", lat: 38.917, lon: 97.212 }).length, 1, "eastern hemisphere");
+  assert.equal(coordErrs({ state: "KS", lat: 38.937, lon: 97.206 }).length, 1, "eastern hemisphere");
 });
 
 test("and Canada gets Canada's, because this feed already publishes Ontario", () => {
@@ -155,7 +169,7 @@ test("A TRANSPOSED PAIR IS STILL CAUGHT, in both countries", () => {
   /* The whole point of the box. Swapping Calgary gives a latitude of -114,
      which is not a latitude at all. */
   assert.equal(coordErrs({ state: "AB", lat: -114.01999, lon: 51.02041 }).length, 1);
-  assert.equal(coordErrs({ state: "KS", lat: -97.212, lon: 38.917 }).length, 1);
+  assert.equal(coordErrs({ state: "KS", lat: -97.206, lon: 38.937 }).length, 1);
   assert.equal(coordErrs({ state: "KS", lat: 0, lon: 0 }).length, 1, "null island");
 });
 

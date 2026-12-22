@@ -1277,6 +1277,17 @@ export function listedLocations({ index, kept, files, places, idsOf = new Map(),
     if (index.sources.some((s) => s.id === id)) continue;
     add(id, { id, operator: f.operator, location: f.location, usState: f.state, zip: f.zip, lat: f.lat, lon: f.lon }, "not-read-yet");
   }
+  /* A BOARD WE STOPPED READING STAYS LISTED (2026-12-21). The owner stopped
+     reading every board on one host (#61: 157 ADM, POET Grain and Bacres Grain
+     sources, enabled false) and kept every location on the site. A source
+     switched off with keepListed: true is listed "not-read" from its own
+     manifest, with NO lastPricedAt: nothing read from that board is carried,
+     not even when it last posted. Its leftover board file is still dropped
+     (retiredSourceIds), so no old price reaches the feed. */
+  for (const [id, f] of files) {
+    if (f.enabled !== false || f.keepListed !== true || f.retired || seen.has(id) || priced.has(id)) continue;
+    add(id, { id, operator: f.operator, location: f.location, usState: f.state, zip: f.zip, lat: f.lat, lon: f.lon }, "not-read");
+  }
   return out.sort((a, b) => a.source.localeCompare(b.source));
 }
 

@@ -66,7 +66,7 @@ export const PARTNERS = ["poet", "adm"];
 export const BOOTSTRAP_PATH = "/api/commodities/merchandising/bootstrap";
 
 export const pageUrlFor = (partner) => `https://${partner}.gradable.com/market`;
-export const fixturePathFor = (partner) => `fixtures/gradable-${partner}-bootstrap.json`;
+export const fixturePathFor = (partner) => `test/fixtures/gradable-min/${partner}-bootstrap.json`;
 
 /* MATCHED ON ORIGIN AND PATH, NEVER ON A SUBSTRING. `includes("bootstrap")`
    would accept a bootstrap.css from a CDN and, worse, would accept
@@ -271,15 +271,15 @@ function selftest() {
   t("and a real ceiling is honoured", maxBodyFrom("2000000") === 2000000);
   t("the default ceiling clears POET's measured 5,619 bytes/market by 100 markets", maxBodyFrom("") / 5619 > 200);
 
-  t("the fixture path is the partner's own", fixturePathFor("adm") === "fixtures/gradable-adm-bootstrap.json");
+  t("the fixture path is the partner's own", fixturePathFor("adm") === "test/fixtures/gradable-min/adm-bootstrap.json");
   {
     const withStaff = `while(1);${JSON.stringify({ intent: "adm", markets: [
-      { id: 1, display_name: "A, KS", contacts: [{ firstname: "Jo", email: "jo@adm.com", phone_number: "+15551234567" }],
-        emails: [{ email: "office@adm.com" }],
-        announcements: [{ content: { value: "<p>call Jo @ (517) 294-7681 or jo@adm.com</p>" } }],
+      { id: 1, display_name: "A, KS", contacts: [{ firstname: "Jo", email: "buyer@example.com", phone_number: "+15551234567" }],
+        emails: [{ email: "buyer@example.com" }],
+        announcements: [{ content: { value: "<p>call Jo @ (555) 010-0100 or buyer@example.com</p>" } }],
         phone_numbers: [{ name: "Office", phone_number: "+15559876543" }] }] })}`;
     const r = redactContacts(withStaff);
-    t("STAFF CONTACTS ARE EMPTIED before the fixture is written", !/jo@adm\.com|office@adm\.com|5551234567|294-7681|"Jo"/.test(r));
+    t("STAFF CONTACTS ARE EMPTIED before the fixture is written", !/buyer@example\.com|5551234567|010-0100|"Jo"/.test(r));
     t("the prefix, the market and the office line survive", r.startsWith("while(1);") && marketCount(r) === 1 && r.includes("+15559876543"));
     t("an unparseable body is returned as it came", redactContacts("<html>") === "<html>");
   }
