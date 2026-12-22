@@ -54,11 +54,12 @@ import { capture, captureRendered, captureFetched } from "../lib/cdp.mjs";
 import { Breaker, Backoff, Skipped, isSkip, nextStreak, carriesStreak, botCheckMarks,
          botCheckWaiting as waitingOutBotCheck, refusalHolds, refusalWaiting as waitingOutRefusal,
          holdUntilFor, HostHold, isRefusalStatus, nextRefusedRuns, offNoteFor, turnedOff,
-         REFUSALS_TO_STOP } from "../lib/breaker.mjs";
+         REFUSALS_TO_STOP, offCleared } from "../lib/breaker.mjs";
 import { adapterFor, optionsFor, withPageContext, SHARED_PAGES } from "../lib/adapters/index.mjs";
 import { readShared, describeQuotes, sharedWarnings } from "../lib/quotes.mjs";
 import { WITHDRAW_H, withdrawHFor } from "../lib/freshness.mjs";
 import { planLanes, drain } from "../lib/lanes.mjs";
+import { HostGate } from "../lib/hostgate.mjs";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const DATA = join(ROOT, "data");
@@ -347,6 +348,8 @@ const botCheckWaiting = (k, at = Date.now()) => waitingOutBotCheck(botCheckSeen,
 const refusalHeld = refusalHolds(todo, prevRow, pageKeyOf);
 const refusalWaiting = (k, at = Date.now()) => waitingOutRefusal(refusalHeld, k, at);
 const hostHold = new HostHold();
+/* One request at a time per host, ten seconds apart (lib/hostgate.mjs). */
+const hostGate = new HostGate();
 
 /* ---------- THE WAY BACK ----------
  *
@@ -525,12 +528,19 @@ async function getPage(s) {
            and returning the rendered document; every other browser platform
            returns the body of one response. See PLATFORM_CAPTURE. */
         const how = captureOf(s.platform);
-        got = how === "rendered"
-          ? await captureRendered({ pageUrl: s.browserPage, target: s.url, timeoutMs: browserMs, keep: keepOf(s.platform) })
-          : how === "fetched"
-            ? await captureFetched({ pageUrl: s.browserPage, target: s.url, timeoutMs: browserMs })
-            : await capture({ pageUrl: s.browserPage, target: s.url, timeoutMs: browserMs, accept: acceptOf(s.platform) });
+        /* One page load at a time per host, ten seconds apart: the page's host
+           and the host its board comes from (lib/hostgate.mjs). The clock is
+           taken after the gate's wait. */
+        got = await hostGate.run([s.browserPage, s.url], () => {
+          const waited = Math.min(browserMs, Math.max(0, budgetLeftMs()));
+          return how === "rendered"
+            ? captureRendered({ pageUrl: s.browserPage, target: s.url, timeoutMs: waited, keep: keepOf(s.platform) })
+            : how === "fetched"
+              ? captureFetched({ pageUrl: s.browserPage, target: s.url, timeoutMs: waited })
+              : capture({ pageUrl: s.browserPage, target: s.url, timeoutMs: waited, accept: acceptOf(s.platform) });
+        }, { budgetLeftMs, floorMs: BROWSER_FLOOR_MS });
       } catch (e) {
+        if (isSkip(e)) throw e;   /* the host gate had no time left: not asked */
         /* A BOT CHECK IS THE SITE SAYING NO -- 2026-10-02. newcoop.com started
            answering our browser with a Cloudflare challenge page every time.
            We do not try to get past a site's bot check. The pass is recorded as
@@ -609,7 +619,9 @@ async function getPage(s) {
         + `that platform is left for the next pass. Its last good file is untouched and still `
         + `published while it is inside the withdrawal window. Nothing about this source is `
         + `known to be wrong.`);
-    const deadline = fetchDeadline();
+    /* The deadline starts when the first request is made, not before the host
+       gate's wait (lib/hostgate.mjs). */
+    let deadline = null;
     const urls = urlsFor(s);
     let refusals = 0, refusal = null, answeredOther = false;
     for (const [i, url] of urls.entries()) {
@@ -620,8 +632,11 @@ async function getPage(s) {
         continue;
       }
       try {
-        const res = await fetchWithin(url, { method: methodOf(s.platform), headers, redirect: "follow" },
-                                      shareOf(deadline, urls.length - i));
+        const res = await hostGate.run([url], () => {
+          deadline ??= fetchDeadline();
+          return fetchWithin(url, { method: methodOf(s.platform), headers, redirect: "follow" },
+                             shareOf(deadline, urls.length - i));
+        }, { budgetLeftMs });
         if (!res.ok) {
           problems.push(`${url} -> HTTP ${res.status}`);
           let host = url; try { host = new URL(url).host; } catch {}
@@ -651,7 +666,11 @@ async function getPage(s) {
         }
         if (!html.length) { problems.push(`${url} -> empty response`); continue; }
         return { html, url };
-      } catch (e) { problems.push(`${url} -> ${e.message}`); }
+      } catch (e) {
+        /* The host gate had no time left for its wait: not asked, so a skip. */
+        if (isSkip(e) && !problems.length) throw e;
+        problems.push(`${url} -> ${e.message}`);
+      }
     }
     const err = new Error(`could not read their page. ${problems.join("; ")}`);
     /* EVERY ADDRESS THAT ANSWERED SAID NO: hold the page (lib/breaker.mjs
@@ -711,8 +730,8 @@ function sharedFor(platform) {
      the pass than there was left. */
   const get = async (u) => {
     try {
-      const res = await fetchWithin(u, { headers: { "User-Agent": UA, Accept: "text/html" },
-                                       redirect: "follow" }, fetchDeadline());
+      const res = await hostGate.run([u], () => fetchWithin(u, { headers: { "User-Agent": UA, Accept: "text/html" },
+                                       redirect: "follow" }, fetchDeadline()), { budgetLeftMs });
       if (!res.ok) return { ok: false, error: `HTTP ${res.status}` };
       return { ok: true, body: await res.text() };
     } catch (e) { return { ok: false, error: e.message }; }
@@ -777,7 +796,7 @@ const PACED_IN = pacedIn(toRead, prevSeen);   /* only what is due this pass */
 /* A RUN THAT SAID NO, COUNTED; THE THIRD IN A ROW TURNS THE SOURCE OFF (lib/breaker.mjs
    REFUSALS_TO_STOP). A refusal is a page that answered 401, 403 or 429 on every address,
    or a bot check. A skip carries the count; any other answer clears it. */
-function countRefusal(r, e) {
+function countRefusal(r, e, s) {
   const refused = Boolean(e?.refusalHold) || e?.botCheck === true;
   const outcome = refused ? "refused" : isSkip(e) ? "skipped" : "answered";
   const runs = nextRefusedRuns(r.refusedRuns, outcome);
@@ -787,6 +806,7 @@ function countRefusal(r, e) {
       .filter((v, i, a) => a.indexOf(v) === i).join(", ");
     r.offSince = now.slice(0, 10);
     r.offWhy = offNoteFor(runs, how, r.offSince);
+    if (s?.refusalsClearedOn) r.offClearedBy = s.refusalsClearedOn;
     console.error(`::warning title=${r.id} turned off::${r.offWhy}`);
   }
 }
@@ -864,9 +884,11 @@ async function readOne(s) {
               /* When this page may next be asked after refusing us; see REFUSAL_HOLD_H. */
               ...(prevRow.get(s.id)?.holdUntil ? { holdUntil: prevRow.get(s.id).holdUntil } : {}),
               /* Refusals in a row, and the day it was turned off for them; see REFUSALS_TO_STOP. */
-              ...(prevRow.get(s.id)?.refusedRuns ? { refusedRuns: prevRow.get(s.id).refusedRuns } : {}),
+              ...(prevRow.get(s.id)?.refusedRuns && !offCleared(prevRow.get(s.id), s)
+                ? { refusedRuns: prevRow.get(s.id).refusedRuns } : {}),
               ...(turnedOff(prevRow.get(s.id), s)
-                ? { offSince: prevRow.get(s.id).offSince, offWhy: prevRow.get(s.id).offWhy } : {}),
+                ? { offSince: prevRow.get(s.id).offSince, offWhy: prevRow.get(s.id).offWhy,
+                    ...(prevRow.get(s.id).offClearedBy ? { offClearedBy: prevRow.get(s.id).offClearedBy } : {}) } : {}),
               rows: prev?.count ?? 0, wrote: false };
   if (prevUnreadable) {
     r.note = `previous file unreadable (${prevUnreadable}); pricedAt will be restamped`;
@@ -916,7 +938,7 @@ async function readOne(s) {
     r.attemptedAt = now;
     delete r.botCheckAt;   /* the board answered: the bot check is over */
     if (!pasted) delete r.holdUntil;   /* and so is any refusal hold */
-    if (!pasted) { delete r.refusedRuns; delete r.offSince; delete r.offWhy; }   /* and any run of refusals */
+    if (!pasted) { delete r.refusedRuns; delete r.offSince; delete r.offWhy; delete r.offClearedBy; }   /* and any run of refusals */
     if (pasted) {
       /* PUBLISHED FROM THE PASTE, AND SAYS SO. The live read still failed, so
          its streak, its attempt stamp and any bot-check mark are what that read
@@ -929,7 +951,7 @@ async function readOne(s) {
       if (le?.botCheck === true) r.botCheckAt = now;
       else if (prevRow.get(s.id)?.botCheckAt) r.botCheckAt = prevRow.get(s.id).botCheckAt;
       if (le?.refusalHold) r.holdUntil = le.refusalHold;
-      countRefusal(r, le);
+      countRefusal(r, le, s);
       r.pasted = true;
       r.pastedAt = pasted.at;
       if (pasted.source) r.pastedFrom = pasted.source;
@@ -1001,7 +1023,7 @@ async function readOne(s) {
        is held until the stamp; see REFUSAL_HOLD_H in lib/breaker.mjs. */
     if (e?.refusalHold) r.holdUntil = e.refusalHold;
     else if (!isSkip(e)) delete r.holdUntil;   /* it was asked and did not refuse */
-    countRefusal(r, e);
+    countRefusal(r, e, s);
     /* THE INDEX GETS A SUMMARY; THE LOG GETS THE WHOLE THING.
        index.json is read by the dashboard and wants a line, so it keeps the
        300-character cut. The console does not: on 2026-08-19 the 300th

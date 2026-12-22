@@ -15,7 +15,8 @@ import { fileURLToPath } from "node:url";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { spawn } from "node:child_process";
-import { retryAfterMs, holdUntilFor, refusalHolds, refusalWaiting, HostHold, REFUSAL_HOLD_H, MAX_RETRY_AFTER_H, isSkip, Skipped } from "../lib/breaker.mjs";
+import { retryAfterMs, holdUntilFor, refusalHolds, refusalWaiting, HostHold, REFUSAL_HOLD_H, MAX_RETRY_AFTER_H, isSkip, Skipped,
+         nextRefusedRuns, offNoteFor, turnedOff, REFUSALS_TO_STOP, isRefusalStatus } from "../lib/breaker.mjs";
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
 const poll = readFileSync(join(ROOT, "scripts/poll.mjs"), "utf8");
@@ -68,7 +69,9 @@ test("the poller checks the hold before the page cache, skips (streak untouched)
 /* ---- end to end: two passes against a board that answers 403, then 200 ---- */
 function runPoll(T) {
   return new Promise((res) => {
-    const c = spawn(process.execPath, ["scripts/poll.mjs"], { cwd: T, env: { ...process.env, BOT_CHECK_BACKOFF_H: "3" } });
+    /* READ_ALL=1: every source is asked whatever the clock (lib/schedule.mjs), so the
+       hold, not the two-a-day schedule, is what this measures. */
+    const c = spawn(process.execPath, ["scripts/poll.mjs"], { cwd: T, env: { ...process.env, BOT_CHECK_BACKOFF_H: "3", READ_ALL: "1" } });
     let out = "";
     c.stdout.on("data", (d) => { out += d; }); c.stderr.on("data", (d) => { out += d; });
     const t = setTimeout(() => c.kill("SIGKILL"), 100000);
@@ -123,4 +126,99 @@ test("poll.mjs end to end: a 403 board is held after one ask, not asked on the n
     assert.equal(seen.length, 2, "asked again once the hold ran out");
     assert.equal(row3.holdUntil, undefined, "a page that answered other than 403/429 carries no hold");
   } finally { srv.close(); }
+});
+
+/* ---- THREE NOES IN A ROW TURN A SOURCE OFF -- 2026-12-22 ------------------
+ * Five Star refused every read for weeks and Landus answered 429 to about 750
+ * asks a day, each asked again after every hold. Three attempted runs that
+ * refused in a row turn the source off with a dated note; it stays listed and is
+ * not asked again until its manifest says a person cleared it. */
+test("poll.mjs end to end: the third refusal in a row turns the source off, and only a person turns it back on",
+  { timeout: 300000 }, async () => {
+  const seen = [];
+  const srv = createServer((req, res) => {
+    seen.push(req.url);
+    res.writeHead(403, { "content-type": "text/html" });
+    res.end("<html><body>Forbidden</body></html>");
+  });
+  const port = await new Promise((r) => srv.listen(0, "127.0.0.1", () => r(srv.address().port)));
+  const T = mkdtempSync(join(tmpdir(), "refusal-off-"));
+  const rowOf = () => JSON.parse(readFileSync(join(T, "data/index.json"), "utf8")).sources.find((x) => x.id === m.id);
+  const unhold = () => {
+    const idx = JSON.parse(readFileSync(join(T, "data/index.json"), "utf8"));
+    idx.sources.find((x) => x.id === m.id).holdUntil = new Date(Date.now() - 60_000).toISOString();
+    writeFileSync(join(T, "data/index.json"), JSON.stringify(idx));
+  };
+  let m;
+  try {
+    for (const d of ["scripts", "sources", "data"]) mkdirSync(join(T, d));
+    copyFileSync(join(ROOT, "scripts/poll.mjs"), join(T, "scripts/poll.mjs"));
+    symlinkSync(join(ROOT, "lib"), join(T, "lib"));
+    if (existsSync(join(ROOT, "package.json"))) copyFileSync(join(ROOT, "package.json"), join(T, "package.json"));
+    m = JSON.parse(readFileSync(join(ROOT, "sources/adellcoop-adell.json"), "utf8"));
+    m.url = `http://127.0.0.1:${port}/cashbidssingle-1`;
+    delete m.altUrls;
+    writeFileSync(join(T, "sources", `${m.id}.json`), JSON.stringify(m, null, 2));
+
+    for (const n of [1, 2]) {
+      await runPoll(T);
+      const r = rowOf();
+      assert.equal(seen.length, n);
+      assert.equal(r.refusedRuns, n, `refusal ${n} counted`);
+      assert.equal(r.offSince, undefined, `not off after ${n}`);
+      unhold();
+    }
+    const p3 = await runPoll(T);
+    const r3 = rowOf();
+    assert.equal(seen.length, 3);
+    assert.equal(r3.refusedRuns, 3);
+    assert.match(r3.offSince ?? "", /^\d{4}-\d\d-\d\d$/, p3.out.slice(-1500));
+    assert.match(r3.offWhy, /^turned off \d{4}-\d\d-\d\d: it refused us 3 runs in a row \(HTTP 403\)/);
+    assert.match(p3.out, /turned off/);
+    assert.equal(REFUSALS_TO_STOP, 3);
+
+    /* the hold runs out, and still nobody asks: it is off, and it stays listed */
+    unhold();
+    const p4 = await runPoll(T);
+    const r4 = rowOf();
+    assert.equal(seen.length, 3, "a source that is off was asked again");
+    assert.ok(r4, "a source that is off fell out of the index: never drop a place");
+    assert.equal(r4.status, "skipped", p4.out.slice(-1500));
+    assert.match(r4.error, /not asked: turned off/);
+    assert.equal(r4.offSince, r3.offSince, "the day it was turned off rides on the row");
+    assert.equal(r4.lat, m.lat ?? r4.lat);
+
+    /* a person clears it in the manifest: asked once more */
+    m.refusalsClearedOn = r3.offSince;
+    writeFileSync(join(T, "sources", `${m.id}.json`), JSON.stringify(m, null, 2));
+    unhold();
+    await runPoll(T);
+    assert.equal(seen.length, 4, "cleared by a person, it is asked again");
+    const r5 = rowOf();
+    assert.equal(r5.refusedRuns, 1, "the count starts again from nothing after a clearing");
+    assert.equal(r5.offSince, undefined, "and it is not off until it earns another three");
+    /* the same clearing does not clear the next off: two more refusals and it is off again, for good */
+    for (const n of [5, 6]) { unhold(); await runPoll(T); assert.equal(seen.length, n); }
+    assert.equal(rowOf().refusedRuns, 3);
+    assert.ok(rowOf().offSince, "off again after three more");
+    unhold();
+    await runPoll(T);
+    assert.equal(seen.length, 6, "the clearing already used does not turn it back on");
+  } finally { srv.close(); }
+});
+
+test("the refusal count: a refusal adds, an answer clears, a skip carries; the note is dated", () => {
+  assert.equal(nextRefusedRuns(undefined, "refused"), 1);
+  assert.equal(nextRefusedRuns(2, "refused"), 3);
+  assert.equal(nextRefusedRuns(2, "skipped"), 2);
+  assert.equal(nextRefusedRuns(2, "answered"), 0);
+  assert.match(offNoteFor(3, "HTTP 429", "2026-12-22"), /^turned off 2026-12-22: it refused us 3 runs in a row \(HTTP 429\)\. A refusal is a no/);
+  assert.equal(turnedOff({}), null);
+  assert.deepEqual(turnedOff({ offSince: "2026-12-22", offWhy: "x" }), { since: "2026-12-22", why: "x" });
+  assert.equal(turnedOff({ offSince: "2026-12-22", offWhy: "x" }, { refusalsClearedOn: "2026-12-22" }), null);
+  assert.ok(turnedOff({ offSince: "2026-12-22", offWhy: "x" }, { refusalsClearedOn: "2026-12-21" }), "an older clearing does not clear a newer off");
+  assert.ok(turnedOff({ offSince: "2026-12-22", offWhy: "x", offClearedBy: "2026-12-22" }, { refusalsClearedOn: "2026-12-22" }),
+    "a clearing counts once");
+  for (const s of [401, 403, 429]) assert.equal(isRefusalStatus(s), true, String(s));
+  for (const s of [404, 500, 200]) assert.equal(isRefusalStatus(s), false, String(s));
 });
