@@ -50,6 +50,7 @@
  * only the text goes in the digest.
  */
 import { mkdirSync, writeFileSync, readFileSync } from "node:fs";
+import { safeFetch } from "../lib/safe-fetch.mjs";   /* no stopped host, no redirect to one */
 import { join } from "node:path";
 import { captureAll, findBrowser } from "../lib/cdp.mjs";
 import { redactBody } from "./discover.mjs";
@@ -98,12 +99,12 @@ export function urlsFromList(text) {
 /* robots.txt, once per origin. A robots file that cannot be fetched or is not
    served (404, 5xx, timeout) allows everything, as RFC 9309 says for 4xx; for
    5xx it says to assume disallowed, so 5xx is treated as "skip this site". */
-export async function robotsFor(origin, cache, fetchImpl = fetch) {
+export async function robotsFor(origin, cache, fetchImpl = globalThis.fetch) {
   if (cache.has(origin)) return cache.get(origin);
   let r = { text: "", status: 0, unreachable: false };
   try {
-    const res = await fetchImpl(origin + "/robots.txt", { headers: { "user-agent": UA }, redirect: "follow",
-                                                           signal: AbortSignal.timeout(15000) });
+    const res = await safeFetch(origin + "/robots.txt", { headers: { "user-agent": UA }, redirect: "follow",
+                                                           signal: AbortSignal.timeout(15000) }, fetchImpl);
     r = { text: res.ok ? (await res.text()).slice(0, 200000) : "", status: res.status, unreachable: res.status >= 500 };
   } catch (e) { r = { text: "", status: 0, unreachable: false, error: String(e?.message ?? e).slice(0, 200) }; }
   cache.set(origin, r);
@@ -118,9 +119,9 @@ export function allowedBy(robots, url) {
 
 /* A picked PDF: one plain GET (robots and the pause already applied by the
    caller), at most 8 MB, text by pdftotext -layout when it is installed. */
-async function pdfText(url, timeoutMs, fetchImpl = fetch) {
+async function pdfText(url, timeoutMs, fetchImpl = globalThis.fetch) {
   try {
-    const res = await fetchImpl(url, { headers: { "user-agent": UA }, redirect: "follow", signal: AbortSignal.timeout(timeoutMs) });
+    const res = await safeFetch(url, { headers: { "user-agent": UA }, redirect: "follow", signal: AbortSignal.timeout(timeoutMs) }, fetchImpl);
     if (!res.ok) return { status: res.status, error: `HTTP ${res.status}` };
     const buf = Buffer.from(await res.arrayBuffer());
     if (buf.length > 8_000_000) return { status: res.status, error: `PDF over 8 MB (${buf.length} bytes)` };

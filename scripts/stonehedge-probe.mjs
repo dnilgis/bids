@@ -68,6 +68,7 @@
  * site could be asked at all (no network, no browser AND no plain response).
  */
 import { readFileSync, writeFileSync, mkdirSync, existsSync, readdirSync } from "node:fs";
+import { safeFetch } from "../lib/safe-fetch.mjs";   /* no stopped host, no redirect to one */
 import { createHash } from "node:crypto";
 import { captureAll, redactUrl } from "../lib/cdp.mjs";
 import { redactBody, FALLBACK_PATHS } from "./discover.mjs";
@@ -250,7 +251,7 @@ const h8 = (s) => createHash("sha1").update(s).digest("hex").slice(0, 8);
 
 /* ---------- the polite fetch ---------- */
 
-export function makeFetcher({ fetchFn = fetch, sleep = (ms) => new Promise((r) => setTimeout(r, ms)),
+export function makeFetcher({ fetchFn = globalThis.fetch, sleep = (ms) => new Promise((r) => setTimeout(r, ms)),
                               delayMs = 2500, now = Date.now } = {}) {
   const st = { delayMs, last: 0, refusals: 0 };
   const wait = async () => {
@@ -261,8 +262,8 @@ export function makeFetcher({ fetchFn = fetch, sleep = (ms) => new Promise((r) =
     await wait();
     st.last = now();
     try {
-      const res = await fetchFn(url, { headers: { "user-agent": UA, accept: "text/html,application/xhtml+xml,*/*;q=0.8" },
-                                       redirect: "follow", signal: AbortSignal.timeout(20000) });
+      const res = await safeFetch(url, { headers: { "user-agent": UA, accept: "text/html,application/xhtml+xml,*/*;q=0.8" },
+                                       redirect: "follow", signal: AbortSignal.timeout(20000) }, fetchFn);
       const buf = Buffer.from(await res.arrayBuffer());
       return { ok: true, status: res.status, finalUrl: res.url || url, type: res.headers.get("content-type") || "",
                bytes: buf.length, body: buf.toString("utf8"), retryAfter: res.headers.get("retry-after") };

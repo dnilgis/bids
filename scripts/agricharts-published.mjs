@@ -21,6 +21,7 @@
  *
  * One request per host per run, one at a time, 400 ms apart. */
 import { readFileSync, writeFileSync, readdirSync, existsSync } from "node:fs";
+import { safeFetch } from "../lib/safe-fetch.mjs";   /* no stopped host, no redirect to one */
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { platformHost, publishedUrl, parsePublished, plausible } from "../lib/agricharts-published.mjs";
@@ -72,7 +73,7 @@ async function get(url) {
   const ac = new AbortController();
   const t = setTimeout(() => ac.abort(), 20000);
   try {
-    const res = await fetch(url, { headers: { "User-Agent": UA, Accept: "text/html" }, signal: ac.signal });
+    const res = await safeFetch(url, { headers: { "User-Agent": UA, Accept: "text/html" }, signal: ac.signal });
     return { status: res.status, body: res.ok ? await res.text() : "" };
   } catch (e) { return { status: 0, error: e.message }; }
   finally { clearTimeout(t); }

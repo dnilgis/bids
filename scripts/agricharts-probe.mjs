@@ -68,6 +68,7 @@
  */
 
 import { writeFileSync, mkdirSync, readFileSync, existsSync } from "node:fs";
+import { safeFetch } from "../lib/safe-fetch.mjs";   /* no stopped host, no redirect to one */
 import { join } from "node:path";
 import { UA } from "../lib/ua.mjs";   /* AGSIST/1.0, one label for every reader (B16) */
 
@@ -236,7 +237,7 @@ async function ask(url, headers, timeoutMs) {
   const timer = setTimeout(() => ac.abort(), timeoutMs);
   const t0 = Date.now();
   try {
-    const res = await fetch(url, { headers, redirect: "follow", signal: ac.signal });
+    const res = await safeFetch(url, { headers, redirect: "follow", signal: ac.signal });
     const body = await res.text();
     return { ok: true, status: res.status, finalUrl: res.url, ms: Date.now() - t0,
              bytes: Buffer.byteLength(body), body,

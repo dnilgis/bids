@@ -49,6 +49,7 @@
  *   node scripts/gradable_boards.mjs --selftest
  */
 import { readFileSync, writeFileSync, existsSync, mkdirSync, appendFileSync } from "node:fs";
+import { safeFetch } from "../lib/safe-fetch.mjs";   /* no stopped host, no redirect to one */
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
 import { marketsFrom, boardUrl, extract, describe, GradableRefused, roundingFor }
@@ -202,13 +203,13 @@ import { UA } from "../lib/ua.mjs";   /* AGSIST/1.0, one label for every reader 
 import { stoppedOf } from "../lib/sources.mjs";
 export { UA };
 
-export async function fetchBoard(url, fetchImpl = fetch) {
+export async function fetchBoard(url, fetchImpl = globalThis.fetch) {
   let res;
   try {
-    res = await fetchImpl(url, {
+    res = await safeFetch(url, {
       headers: { "User-Agent": UA, Accept: "application/json" },
       redirect: "follow",
-    });
+    }, fetchImpl);
   } catch (e) {
     /* No HTTP response at all: DNS, TCP, TLS, a refused CONNECT. Nothing here
        is evidence about their host. */
@@ -261,7 +262,7 @@ export function isEnvironmentBlock(res, body) {
     .test(text);
 }
 
-export async function probeFetch(markets, partner, fetchImpl = fetch, sample = 3) {
+export async function probeFetch(markets, partner, fetchImpl = globalThis.fetch, sample = 3) {
   const tried = [];
   for (const m of markets.slice(0, sample)) {
     const url = boardUrl(m.marketId, partner);
@@ -526,7 +527,7 @@ REHEARSAL — nothing written, and --write is refused in this mode.`);
     return;
   }
   if (want === "fetch" || want === "auto") {
-    const probe = await probeFetch(boards, partner, fetch, Math.min(3, boards.length));
+    const probe = await probeFetch(boards, partner, undefined, Math.min(3, boards.length));
     for (const t of probe.tried)
       console.log(`  probe market ${t.marketId}: ` +
         (t.ok ? `OK, ${t.rows} row(s)`
@@ -574,7 +575,7 @@ REHEARSAL — nothing written, and --write is refused in this mode.`);
   for (const m of boards) {
     const url = boardUrl(m.marketId, partner);
     try {
-      const body = await fetchBoard(url, fetch);
+      const body = await fetchBoard(url);
       readings.push(readingFor(m, body, url));
     } catch (e) {
       failures.push({

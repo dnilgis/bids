@@ -31,6 +31,7 @@
  *   node scripts/portal-sources.mjs --dry-run        say what would change
  */
 import { readFileSync, writeFileSync, readdirSync, existsSync } from "node:fs";
+import { safeFetch } from "../lib/safe-fetch.mjs";   /* no stopped host, no redirect to one */
 import { join, dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { FEED_URL, VERIFIED_BY, PORTAL_BANDS, SOURCE_PREFIX, sourceIdOf,
@@ -178,7 +179,7 @@ async function fetchFeed() {
   const ac = new AbortController();
   const t = setTimeout(() => ac.abort(), FETCH_MS);
   try {
-    const res = await fetch(FEED_URL, { headers: { "User-Agent": UA, Accept: "application/json" }, signal: ac.signal });
+    const res = await safeFetch(FEED_URL, { headers: { "User-Agent": UA, Accept: "application/json" }, signal: ac.signal });
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     return await res.text();
   } finally { clearTimeout(t); }

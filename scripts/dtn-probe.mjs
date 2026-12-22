@@ -43,6 +43,7 @@
  * judged by it. That file carries the measurement and the evidence.
  */
 import { readFileSync } from "node:fs";
+import { safeFetch } from "../lib/safe-fetch.mjs";   /* no stopped host, no redirect to one */
 import { extract } from "../lib/adapters/dtn-cs.mjs";
 import { capture, captureAll } from "../lib/cdp.mjs";
 import { roundingEvidence, describeEvidence } from "../lib/rounding.mjs";
@@ -143,7 +144,7 @@ export async function ask(path, { key, base = BASE } = {}) {
   const headers = { accept: "application/json", "user-agent": UA };
   if (key) headers.apikey = key;
   try {
-    const res = await fetch(url, { headers });
+    const res = await safeFetch(url, { headers });
     const body = await res.text();
     return { url, status: res.status, ok: res.ok, body };
   } catch (e) {
