@@ -142,9 +142,9 @@ test("a source with a key uses an env name, never the key itself", () => {
  * --------------------------------------------------------------------------- */
 const coordSrc = (over) => ({
   id: "t", operator: "O", location: "L", platform: "gradable",
-  url: "https://adm.gradable.com/a", browserPage: "https://adm.gradable.com/b",
+  url: "https://board.example/a", browserPage: "https://board.example/b",
   locationId: "1", bands: { corn: [2, 12] }, cadence: "grain-day",
-  provenance: "scraped", enabled: false, website: "https://adm.gradable.com/b",
+  provenance: "scraped", enabled: false, website: "https://board.example/b",
   inMerge: true, zip: "1", address: "a", phone: null, email: null, ...over,
 });
 const coordErrs = (over) => validateSource(coordSrc(over)).filter((e) => /is not in/.test(e));

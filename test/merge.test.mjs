@@ -654,7 +654,7 @@ test("deliveryMonth maps each key the way the comment says", () => {
 });
 
 /* ── OLD CROP IS THE HARVEST YEAR, INSIDE ITS CROP YEAR ────────────────────
-   2026-10-06: ADM Plains KS posted "Old Crop Wheat (2026-12)" at $6.75 and
+   2026-10-06: ADM Plains KS posted an "Old Crop Wheat (2026-12)" row and
    the old rule ("current until YYYY-09") dropped it as expired. Wheat's crop
    year starts June 1, corn's September 1; YYYY is the year it was harvested
    (see the comment on deliveryMonth for the boards that show it). */
@@ -686,11 +686,11 @@ test("an old crop not yet harvested is placed at its crop year's first month", (
 
 test("ADM Plains KS, 2026-10-06: old-crop wheat is today's wheat again", () => {
   const got = nearestOpen([
-    B("wheat", "oldcrop-2026", 6.7475, false, "Old Crop Wheat (2026-12)"),
-    B("wheat", "2027-07", 6.9325, false, "2027 HRW Wheat (2027-07)"),
+    B("wheat", "oldcrop-2026", 5.8125, false, "Old Crop Wheat (2026-12)"),
+    B("wheat", "2027-07", 6.0125, false, "2027 HRW Wheat (2027-07)"),
   ], "2026-10-06");
   assert.equal(got.wheat.period, "oldcrop-2026");
-  assert.equal(got.wheat.cash, 6.7475);
+  assert.equal(got.wheat.cash, 5.8125);
 });
 
 test("a real start/end on the row beats the season key", () => {
@@ -746,12 +746,13 @@ test("Adell Cooperative WI: Harvest 2027 is not `now`; it is nowLater", () => {
 });
 test("ADM Ledbetter KY: yellow corn is `now`, white corn is nowSpecial; the wheat classes stay plain", () => {
   const side = { special: {}, later: {} };
-  const got = nearestOpen([R("corn", "2026-11", "Corn", 4.345), R("corn", "2026-11", "Corn (White)", 5.055),
-    R("corn", "2026-12", "Corn", 4.465), R("wheat", "2026-12", "Wheat (Soft Red Winter)", 5.69)], NOV20, side);
+  /* The shape of ADM Ledbetter KY's board; the prices are made up (that board is no longer read). */
+  const got = nearestOpen([R("corn", "2026-11", "Corn", 4.115), R("corn", "2026-11", "Corn (White)", 4.905),
+    R("corn", "2026-12", "Corn", 4.235), R("wheat", "2026-12", "Wheat (Soft Red Winter)", 5.41)], NOV20, side);
   assert.equal(got.corn.commodity, "Corn");
-  assert.equal(got.corn.cash, 4.345);
+  assert.equal(got.corn.cash, 4.115);
   assert.equal(side.special.corn.commodity, "Corn (White)");
-  assert.equal(got.wheat.cash, 5.69);
+  assert.equal(got.wheat.cash, 5.41);
   assert.equal(nearestOpen([R("wheat", "2026-12", "Spring Wheat, HRS 14%", 5.9)], NOV20).wheat.cash, 5.9, "spring wheat is a class, not a premium");
   assert.equal(nearestOpen([R("wheat", "2026-12", "Organic Spring Wheat", 9.9)], NOV20).wheat, undefined, "organic is a premium in any class");
   for (const c of ["HCP Corn", "Badger State Ethanol Corn", "Gmo Beans"]) assert.equal(isPremium({ crop: "corn", commodity: c }), false, c);
@@ -770,10 +771,11 @@ test("the word list is agsist's (components/bid-filter.js), character for charac
   assert.equal(NOW_MAX_MONTHS, 2);
 });
 test("best is the top PLAIN row; a premium top is bestSpecial (ADM Ledbetter KY, Nov 20, 2026)", () => {
-  const { best, bestSpecial } = bestOf([R("corn", "2026-11", "Corn", 4.345), R("corn", "2027-03", "Corn", 4.6),
-    R("corn", "2027-01/2027-03", "Corn (White)", 5.2975), R("soybeans", "2027-03", "Soybeans", 12.4875)]);
+  /* The shape of ADM Ledbetter KY's board; the prices are made up (that board is no longer read). */
+  const { best, bestSpecial } = bestOf([R("corn", "2026-11", "Corn", 4.115), R("corn", "2027-03", "Corn", 4.38),
+    R("corn", "2027-01/2027-03", "Corn (White)", 5.0875), R("soybeans", "2027-03", "Soybeans", 11.6125)]);
   assert.equal(best.corn.commodity, "Corn");
-  assert.equal(best.corn.cash, 4.6);
+  assert.equal(best.corn.cash, 4.38);
   assert.equal(bestSpecial.corn.commodity, "Corn (White)");
   assert.equal(bestSpecial.soybeans, undefined, "no premium soybeans");
   assert.deepEqual(bestOf([R("corn", "2026-11", "White Corn", 5)]).best, {}, "a premium-only board has no plain best");
@@ -810,21 +812,22 @@ test("the delivery month is read in Central time too: 20:00 CST on Nov 30 keeps 
   assert.equal(nearestOpen(rows, DEC1).soybeans.cash, 11.05, "spot is December now: one month, the better price wins");
 });
 
-/* ADM Attica IN's own rows as committed Nov 24, 2026 04:17 UTC (a sample of its 26). */
+/* Rows in the shape of ADM Attica IN's board on Nov 24, 2026 (a sample of its 26); the prices are made up
+   (that board is no longer read). */
 const NOV24 = "2026-11-24T04:25:59Z";
 test("the index keeps nowLater only for a crop with no current bid (ADM Attica IN, Adell Cooperative WI, Nov 24, 2026)", () => {
   const side = { special: {}, later: {} };
   const now = nearestOpen([
-    R("corn", "2026-11", "Corn", 4.3475), R("corn", "2027-02", "Corn", 4.445), R("corn", "newcrop-2027", "Corn", 4.44),
-    R("soybeans", "2026-11", "Soybeans", 12.08), R("soybeans", "2027-02", "Soybeans", 12.1775),
-    R("wheat", "2027-06/2027-07", "Wheat (Soft Red Winter)", 5.455), R("wheat", "2027-08", "Wheat (Soft Red Winter)", 5.5925),
+    R("corn", "2026-11", "Corn", 4.1225), R("corn", "2027-02", "Corn", 4.235), R("corn", "newcrop-2027", "Corn", 4.23),
+    R("soybeans", "2026-11", "Soybeans", 11.46), R("soybeans", "2027-02", "Soybeans", 11.5525),
+    R("wheat", "2027-06/2027-07", "Wheat (Soft Red Winter)", 5.215), R("wheat", "2027-08", "Wheat (Soft Red Winter)", 5.3525),
   ], NOV24, side);
   assert.deepEqual(Object.keys(now).sort(), ["corn", "soybeans"]);
   assert.deepEqual(Object.keys(side.later).sort(), ["corn", "soybeans", "wheat"], "nearestOpen still fills every crop");
   const kept = laterOnly(now, side.later);
   assert.deepEqual(Object.keys(kept), ["wheat"], "November corn and beans are current: their February rows stay in the shard");
   assert.equal(kept.wheat.period, "2027-06/2027-07");
-  assert.equal(kept.wheat.cash, 5.455);
+  assert.equal(kept.wheat.cash, 5.215);
   const aSide = { special: {}, later: {} };
   const aNow = nearestOpen([R("corn", "newcrop-2027", "Corn", 4.27), R("soybeans", "newcrop-2027", "Soybeans", 10.82),
     R("wheat", "newcrop-2027", "Wheat", 5)], NOV24, aSide);
@@ -841,17 +844,17 @@ test("nearestOpen copes with nothing at all", () => {
 /* ── DIFFERENT FACILITIES, ONE TOWN, NO LABEL ──────────────────────────────
    2026-10-07. ADM's three Fremont NE boards keyed to one place and dedupe()
    dropped two of them a crop and period at a time, with nothing in the run to
-   say so: Lincoln Premium Poultry's Dec corn ($4.87) behind the elevator's
-   $4.67, the soy plant's Dec beans ($13.145) gone. */
+   say so: Lincoln Premium Poultry's Dec corn went behind the elevator's, and
+   the soy plant's Dec beans were gone. */
 import { facilityName, facilityBranches, summariseSameFeed } from "../scripts/merge_bids.mjs";
 
 test("a facility's name is read from its own market page address", () => {
   const n = (u, loc) => facilityName({ id: "x", browserPage: u }, loc);
-  assert.equal(n("https://adm.gradable.com/market/Fremont--NE-Lincoln-Premium-Poultry", "Fremont"), "Lincoln Premium Poultry");
-  assert.equal(n("https://adm.gradable.com/market/Mt-Vernon--IN-Wheat-Milling", "Mount Vernon"), "Wheat Milling");
-  assert.equal(n("https://adm.gradable.com/market/Mendota-Wheat-Milling", "Mendota"), "Wheat Milling");
-  assert.equal(n("https://adm.gradable.com/market/Country-Store--KS", "Copeland"), "Country Store");
-  assert.equal(n("https://adm.gradable.com/market/Copeland--KS", "Copeland"), "", "nothing beyond the town");
+  assert.equal(n("https://board.example/market/Fremont--NE-Lincoln-Premium-Poultry", "Fremont"), "Lincoln Premium Poultry");
+  assert.equal(n("https://board.example/market/Mt-Vernon--IN-Wheat-Milling", "Mount Vernon"), "Wheat Milling");
+  assert.equal(n("https://board.example/market/Mendota-Wheat-Milling", "Mendota"), "Wheat Milling");
+  assert.equal(n("https://board.example/market/Country-Store--KS", "Copeland"), "Country Store");
+  assert.equal(n("https://board.example/market/Copeland--KS", "Copeland"), "", "nothing beyond the town");
   assert.equal(facilityName({ id: "x" }, "Fremont"), "");
 });
 
