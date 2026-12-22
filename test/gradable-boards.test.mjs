@@ -31,7 +31,7 @@ const ADM = readFileSync(new URL("../test/fixtures/gradable-min/adm-bootstrap.js
 const POET = readFileSync(new URL("../test/fixtures/gradable-min/poet-bootstrap.json", import.meta.url), "utf8");
 
 const MARKET = {
-  marketId: 331845223, displayName: "Big Stone City, SD", city: "Big Stone City",
+  marketId: 900107091, displayName: "Big Stone City, SD", city: "Big Stone City",
   state: "SD", company: "POET Grain", declaredRounding: "always_down",
 };
 

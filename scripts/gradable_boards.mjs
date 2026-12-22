@@ -695,7 +695,7 @@ async function selftest() {
   const boardFixture = join(ROOT, "test/fixtures/gradable-min/poet-bigstonecity-board.json");
   if (existsSync(boardFixture)) {
     const body = readFileSync(boardFixture, "utf8");
-    const r = readingFor({ marketId: 331845223, displayName: "Big Stone City, SD", city: "Big Stone City",
+    const r = readingFor({ marketId: 900107091, displayName: "Big Stone City, SD", city: "Big Stone City",
                            state: "SD", company: "POET Grain", declaredRounding: "always_down" },
                          body, "https://poet.gradable.com/x");
     t("the committed POET board reads to rows", r.rows > 0);

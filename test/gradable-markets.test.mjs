@@ -164,7 +164,7 @@ import { validateSource, loadSources } from "../lib/sources.mjs";
 import { countryOfState, CURRENCY_OF_COUNTRY } from "../lib/currency.mjs";
 
 const reading = (over = {}) => ({
-  marketId: 371713182, rows: 12,
+  marketId: 900247898, rows: 12,
   crops: [
     { code: "02", commodity: "Corn", unresolved: false, rows: 6, deliveries: 2, band: "corn", range: [2, 12] },
     { code: "01", commodity: "Soybeans", unresolved: false, rows: 6, deliveries: 2, band: "soybean", range: [6, 32] },
@@ -184,7 +184,7 @@ const reading = (over = {}) => ({
    made the first version of this helper produce a Saskatchewan market in the
    United States, which lib/sources.mjs then refused for quoting CAD. */
 const skelFor = (state = "KS") => ({
-  ...skeletonFor(marketsFrom(ADM).find((m) => m.marketId === 371713182), "adm", "adm", "test capture"),
+  ...skeletonFor(marketsFrom(ADM).find((m) => m.marketId === 900247898), "adm", "adm", "test capture"),
   state,
   country: countryOfState(state),
 });

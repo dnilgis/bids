@@ -36,8 +36,8 @@ const script = readFileSync(join(ROOT, "scripts/gradable_bootstrap.mjs"), "utf8"
 
 const body = (over = {}) => `while(1);${JSON.stringify({
   intent: "adm",
-  markets: [{ id: 371713182, display_name: "Abilene, KS", address: {}, url_paths: [] },
-            { id: 331847432, display_name: "Altamont, IL", address: {}, url_paths: [] }],
+  markets: [{ id: 900247898, display_name: "Abilene, KS", address: {}, url_paths: [] },
+            { id: 900191170, display_name: "Altamont, IL", address: {}, url_paths: [] }],
   ...over,
 })}`;
 
