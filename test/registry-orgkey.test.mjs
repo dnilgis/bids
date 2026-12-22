@@ -131,7 +131,15 @@ test("a disabled manifest is not a row on the map, and must not drop one", () =>
      sides at once. Eleven rows on the 2026-09-09 data; Horizon Resources at
      Williston, North Dakota lost the only row in the town. */
   const src = readFileSync(join(ROOT, "scripts/build_directory.mjs"), "utf8");
-  assert.match(src, /const active = sources\.filter\(\(s\) => s\.enabled !== false\)/,
+  /* 2026-12-21: a board we stopped reading with keepListed is on the map too,
+     so the test is one shared predicate: the map's rows and the merge sets
+     must be filtered by the same function, and that function admits a
+     switched-off manifest only when it carries keepListed. */
+  assert.match(src, /const onMap = \(s\) => s\.enabled !== false \|\| s\.keepListed === true;/,
+    "the on-the-map test is gone or admits other switched-off manifests");
+  assert.match(src, /const elevators = sources\s*\.filter\(onMap\)/,
+    "the map's rows are no longer filtered by the shared on-the-map test");
+  assert.match(src, /const active = sources\.filter\(onMap\);/,
     "the enabled set is gone");
   for (const set of ["ourPhones", "ourTowns"])
     assert.match(src, new RegExp(`const ${set} = new Set\\(active\\.`),

@@ -125,8 +125,12 @@ const websiteOf = (s) => {
   const stopped = new Set([s.url, s.browserPage].map(hostOf).filter(Boolean));
   return stopped.has(hostOf(site)) ? null : site;
 };
+/* ON THE MAP: a manifest switched on, or one switched off with keepListed.
+   The merge sets below (active) use this same test, so a yard is never
+   dropped against a manifest this build does not emit. */
+const onMap = (s) => s.enabled !== false || s.keepListed === true;
 const elevators = sources
-  .filter((s) => s.enabled !== false || s.keepListed === true)
+  .filter(onMap)
   .map((s) => {
     const l = s.keepListed === true ? undefined : live.get(s.id);
     /* The geocode table's pin, else the point the manifest itself carries
@@ -222,7 +226,7 @@ const townKey = (st, town) => (st || "").toUpperCase() + "|" +
    A disabled manifest is a board we have STOPPED reading. The licence roll
    naming that yard is then the only evidence left that it exists, which is
    exactly what a grey pin is for. */
-const active = sources.filter((s) => s.enabled !== false || s.keepListed === true);
+const active = sources.filter(onMap);
 const ourPhones = new Set(active.map((s) => digits(s.phone)).filter((d) => d.length === 10));
 const ourTowns = new Set(active.map((s) => townKey(s.state, s.location)));
 /* THE SAME BUSINESS IN THE SAME TOWN, WHERE THERE IS NO PHONE TO ASK.
