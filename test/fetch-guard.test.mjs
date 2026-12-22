@@ -21,52 +21,182 @@ const walk = (d) => readdirSync(d).flatMap((n) => {
 const FILES = [...walk(join(ROOT, "scripts")), ...walk(join(ROOT, "lib"))]
   .map((p) => relative(ROOT, p).split("\\").join("/")).sort();
 
-/* Comments say "fetch()" all the time; code is what is checked. */
-const code = (src) => src.replace(/\/\*[\s\S]*?\*\//g, (m) => m.replace(/[^\n]/g, " "))
-                         .replace(/(^|[^:"'`\\])\/\/[^\n]*/g, "$1");
-
-/* The only calls that may stay, each for a reason a person can check:
-   lib/cdp.mjs talks to the browser it launched, on 127.0.0.1, and hands one fetch
-   to the page itself, which the page makes under the browser's block list. */
-const ALLOWED = [
-  ["lib/safe-fetch.mjs", /.*/],
-  ["lib/cdp.mjs", /fetch\(`http:\/\/127\.0\.0\.1:\$\{port\}\/json\/(list|version)`\)/],
-  ["lib/cdp.mjs", /fetch\(\$\{JSON\.stringify\(target\)\}/],
-];
-const allowed = (file, line) => ALLOWED.some(([f, re]) => f === file && re.test(line));
-
-test("no reader calls fetch(), or an injected fetch, except through safeFetch", () => {
-  assert.ok(FILES.length > 100 && FILES.includes("scripts/poll.mjs") && FILES.includes("lib/robots.mjs"), `${FILES.length} files`);
-  const bad = [];
-  for (const f of FILES) {
-    /* The one form allowed: an injected fetch's default, which is then only handed to safeFetch. */
-    const lines = code(readFileSync(join(ROOT, f), "utf8"))
-      .replace(/\b(fetchImpl|fetchFn|impl)\s*=\s*globalThis\.fetch(?![\w$])/g, "$1 = DEFAULT_FETCH").split("\n");
-    lines.forEach((line, i) => {
-      if (allowed(f, line)) return;
-      const hits = [
-        [/(?<![\w.$])(?<!async\s+)fetch\s*\(/, "calls fetch() directly"],
-        [/(?<![\w.$])(fetchImpl|fetchFn|impl)\s*\(/, "calls an injected fetch directly"],
-        [/globalThis\.fetch(?![\w$])/, "uses globalThis.fetch other than as the default an injected fetch starts from"],
-        [/=\s*fetch(?![\w$])/, "defaults to the bare fetch (use globalThis.fetch with safeFetch)"],
-        [/[(,]\s*fetch\s*[,)]/, "hands the bare fetch to something"],
-        [/from\s+["'](node:)?(https?|http2|net|undici)["']|require\(\s*["'](node:)?(https?|http2|net|undici)["']\s*\)/, "asks the network without fetch"],
-      ].filter(([re]) => re.test(line));
-      for (const [, why] of hits) bad.push(`${f}:${i + 1} ${why}: ${line.trim().slice(0, 120)}`);
-    });
+/* ---- a scanner that knows strings, templates, regexes and comments -------------
+   Returns `code` (the source with every comment blanked and the INSIDE of every
+   string, template text and regex blanked to spaces; quotes, backticks, slashes,
+   ${ } and newlines stay, so lines and columns do not move) and `literals` (each
+   string or template-text piece with its value and its offset). A "/*" inside a
+   string is a string, not a comment: the line-based stripper this replaced hid
+   scripts/probe.mjs:57 behind `"accept": "*" + "/*"` two lines above it. */
+const KEYWORDS_BEFORE_REGEX = new Set(["return", "typeof", "case", "do", "else", "in", "of", "new", "delete",
+  "void", "throw", "instanceof", "yield", "await"]);
+function scan(src) {
+  const out = src.split("");
+  const literals = [];
+  const blank = (i) => { if (out[i] !== "\n") out[i] = " "; };
+  const stack = [];            // for templates: brace depth of each open ${ ... }
+  let i = 0, lastSig = "", lastWord = "";
+  const n = src.length;
+  const readQuoted = (q) => {  // i at the opening quote
+    const start = i; let v = ""; i++;
+    while (i < n && src[i] !== q) {
+      if (src[i] === "\\" && i + 1 < n) { v += src[i] + src[i + 1]; blank(i); blank(i + 1); i += 2; continue; }
+      if (src[i] === "\n" && q !== "`") break;
+      v += src[i]; blank(i); i++;
+    }
+    literals.push({ kind: "string", value: v, at: start });
+    i++;                        // past the closing quote
+  };
+  const readTemplateText = () => {   // i just past a backtick or a closing } of ${ }
+    const start = i; let v = "";
+    while (i < n) {
+      if (src[i] === "\\" && i + 1 < n) { v += src[i] + src[i + 1]; blank(i); blank(i + 1); i += 2; continue; }
+      if (src[i] === "`") { literals.push({ kind: "template", value: v, at: start }); i++; return "end"; }
+      if (src[i] === "$" && src[i + 1] === "{") { literals.push({ kind: "template", value: v, at: start }); i += 2; return "expr"; }
+      v += src[i]; blank(i); i++;
+    }
+    literals.push({ kind: "template", value: v, at: start });
+    return "end";
+  };
+  while (i < n) {
+    const c = src[i], d = src[i + 1];
+    if (c === "/" && d === "/") { while (i < n && src[i] !== "\n") { blank(i); i++; } continue; }
+    if (c === "/" && d === "*") {
+      blank(i); blank(i + 1); i += 2;
+      while (i < n && !(src[i] === "*" && src[i + 1] === "/")) { blank(i); i++; }
+      if (i < n) { blank(i); blank(i + 1); i += 2; }
+      continue;
+    }
+    if (c === "'" || c === '"') { readQuoted(c); lastSig = "s"; lastWord = ""; continue; }
+    if (c === "`") { i++; if (readTemplateText() === "expr") stack.push(0); lastSig = "s"; lastWord = ""; continue; }
+    if (stack.length && c === "{") { stack[stack.length - 1]++; i++; lastSig = "{"; continue; }
+    if (stack.length && c === "}") {
+      if (stack[stack.length - 1] === 0) {
+        stack.pop(); i++;
+        if (readTemplateText() === "expr") stack.push(0);
+        lastSig = "s"; lastWord = ""; continue;
+      }
+      stack[stack.length - 1]--; i++; lastSig = "}"; continue;
+    }
+    if (c === "/") {
+      const division = /[\w$)\]}]/.test(lastSig) && !KEYWORDS_BEFORE_REGEX.has(lastWord);
+      if (!division) {          // a regex literal
+        i++; let inClass = false;
+        while (i < n && src[i] !== "\n") {
+          if (src[i] === "\\") { blank(i); blank(i + 1); i += 2; continue; }
+          if (src[i] === "[") inClass = true; else if (src[i] === "]") inClass = false;
+          else if (src[i] === "/" && !inClass) break;
+          blank(i); i++;
+        }
+        i++; while (i < n && /[a-z]/i.test(src[i])) i++;
+        lastSig = "s"; lastWord = ""; continue;
+      }
+    }
+    if (/[\w$]/.test(c)) {
+      let w = ""; while (i < n && /[\w$]/.test(src[i])) { w += src[i]; i++; }
+      lastSig = w[w.length - 1]; lastWord = w; continue;
+    }
+    if (!/\s/.test(c)) { lastSig = c; lastWord = ""; }
+    i++;
   }
-  assert.deepEqual(bad, [], "\n" + bad.join("\n"));
+  return { code: out.join(""), literals };
+}
+
+const lineOf = (src, at) => src.slice(0, at).split("\n").length;
+const SOURCES = new Map(FILES.map((f) => [f, readFileSync(join(ROOT, f), "utf8")]));
+const SCANNED = new Map([...SOURCES].map(([f, src]) => [f, scan(src)]));
+const before = (code, at, n = 60) => code.slice(Math.max(0, at - n), at);
+
+/* WHAT MAY STAY, each for a reason a person can check:
+   - lib/safe-fetch.mjs is the door itself;
+   - lib/cdp.mjs talks to the browser it launched on 127.0.0.1 (its devtools port),
+     and owns the one devtools WebSocket and the one child process that is the browser;
+   - two scripts run local programs (git, pdftotext) and none of them is a fetcher;
+   - lib/imap.mjs and scripts/alert-email.mjs are mail (TLS to the mail server);
+   - scripts/regen-manifests.mjs imports this repository's own generator scripts by path. */
+const DOOR = "lib/safe-fetch.mjs";
+const CHILD_PROCESS_OK = new Set(["lib/cdp.mjs", "scripts/phone_column_guard.mjs", "scripts/capture-pages.mjs"]);
+const TLS_OK = new Set(["lib/imap.mjs", "scripts/alert-email.mjs"]);
+const DYNAMIC_IMPORT_OK = new Set(["scripts/regen-manifests.mjs"]);
+const NET_MODULES = /^(node:)?(http|https|http2|net|dgram|undici|ws|puppeteer|puppeteer-core|playwright|playwright-core|node-fetch|axios|got|tls)$/;
+
+export function findings(f, src, { code, literals }) {
+  if (f === DOOR) return [];
+  const bad = [];
+  const say = (at, why) => bad.push(`${f}:${lineOf(src, at)} ${why}: ${src.split("\n")[lineOf(src, at) - 1].trim().slice(0, 120)}`);
+  /* The one form allowed: an injected fetch's default, which is then only handed to safeFetch. */
+  const c = code.replace(/\b(fetchImpl|fetchFn|impl)(\s*=\s*)globalThis\.fetch(?![\w$])/g, (m, a, b) => `${a}${b}${" ".repeat("globalThis.fetch".length)}`);
+  const each = (re, why, ok = () => false) => { for (const m of c.matchAll(re)) if (!ok(m)) say(m.index, why); };
+  const devtools = (m) => f === "lib/cdp.mjs" && literals.some((l) => l.at === m.index + m[0].length + 1 && l.value.startsWith("http://127.0.0.1:"));
+  each(/(?<![\w.$])(?<!async\s+)fetch\s*\(/g, "calls fetch() directly", devtools);
+  each(/(?<![\w.$])(fetchImpl|fetchFn|impl)\s*\(/g, "calls an injected fetch directly");
+  each(/\b(globalThis|window|self|global)\s*(\?\.|\.)\s*fetch(?![\w$])/g, "reaches for the global fetch");
+  each(/(\?\?|\|\||&&|[=:,(\[?]|\breturn|=>)\s*fetch(?![\w$(]|\s*:)/g, "hands the bare fetch to something");
+  each(/\{[^{}]*\bfetch\b[^{}]*\}\s*=\s*(globalThis|window|self|global)\b/g, "takes fetch out of the global object");
+  if (f !== "lib/cdp.mjs") each(/\bWebSocket\b/g, "opens a WebSocket");
+  each(/\bimport\s*\(\s*(?![`"'\s])/g, "imports something it does not name", () => DYNAMIC_IMPORT_OK.has(f));
+  for (const l of literals) {
+    const pre = before(code, l.at).replace(/`$/, "");   /* a template's text starts past its backtick */
+    const spec = /(\bfrom|\bimport|\bimport\s*\(|\brequire\s*\()\s*$/.test(pre);
+    if (spec && NET_MODULES.test(l.value) && !(TLS_OK.has(f) && /^(node:)?tls$/.test(l.value)))
+      say(l.at, `imports ${l.value}, which asks the network without the door`);
+    if (spec && /^(node:)?child_process$/.test(l.value) && !CHILD_PROCESS_OK.has(f)) say(l.at, "runs other programs");
+    if (/\[\s*$/.test(pre) && l.value === "fetch") say(l.at, "reaches for fetch by name");
+    if (/(^|[\s;|&(])(curl|wget)(\s|$)/.test(l.value) && /\b(exec|execSync|execFile|execFileSync|spawn|spawnSync|fork)\s*\(\s*$/.test(pre))
+      say(l.at, "runs curl or wget");
+    if (f !== "lib/cdp.mjs" && (/^(Page\.navigate|Target\.(createTarget|attachToTarget|setAutoAttach))$/.test(l.value) || /--remote-debugging/.test(l.value)))
+      say(l.at, "drives a browser outside lib/cdp.mjs");
+  }
+  return bad;
+}
+
+test("the scanner knows a string from a comment, a template from code, a regex from a division", () => {
+  const t = (s) => scan(s).code;
+  /* What hid scripts/probe.mjs:57: a "*" + "/*" inside a string opened a comment for the old stripper. */
+  assert.equal(t('const h = { a: "*/*" };\nconst r = await fetch(u);\n'), 'const h = { a: "   " };\nconst r = await fetch(u);\n');
+  const old = (src) => src.replace(/\/\*[\s\S]*?\*\//g, (m) => m.replace(/[^\n]/g, " ")).replace(/(^|[^:"'`\\])\/\/[^\n]*/g, "$1");
+  const probe = SOURCES.get("scripts/probe.mjs").split("\n");
+  assert.match(probe[56], /safeFetch\(url/, "probe.mjs:57 moved; point this check at its fetch line");
+  assert.doesNotMatch(old(probe.join("\n")).split("\n")[56], /safeFetch/, "the old stripper did not hide line 57 after all");
+  assert.match(t(probe.join("\n")).split("\n")[56], /safeFetch\(url, \{ headers, redirect: "      " \}\)/);
+  assert.equal(t("const s = `a ${ fetch(x) } b /* no */ ${ {k: 1}.k }`; /* c */ go()"),
+                 "const s = `  ${ fetch(x) }            ${ {k: 1}.k }`;         go()");
+  assert.equal(t("x = a / b; y = /fetch\\(/.test(s); return /x/g"), "x = a / b; y = /       /.test(s); return / /g");
+  assert.equal(t("const u = 'http://a.example/x'; // fetch(u)\nnext()"), "const u = '                  ';            \nnext()");
 });
 
-test("only lib/cdp.mjs drives a browser, and the TLS sockets left are the mail ones", () => {
-  const bad = [];
-  for (const f of FILES) {
-    if (f === "lib/cdp.mjs") continue;
-    const src = code(readFileSync(join(ROOT, f), "utf8"));
-    if (/Page\.navigate|remote-debugging-port|puppeteer|playwright|Target\.createTarget/.test(src)) bad.push(`${f}: drives a browser`);
-    if (/from\s+["']node:tls["']/.test(src) && !["lib/imap.mjs", "scripts/alert-email.mjs"].includes(f)) bad.push(`${f}: opens TLS sockets`);
-  }
-  assert.deepEqual(bad, []);
+test("every way around the door is found, and the real tree has none", () => {
+  const check = (src, f = "scripts/x.mjs") => findings(f, src, scan(src)).map((b) => b.match(/^\S+ (.+?): /)[1]);
+  const cases = {
+    'const r = await fetch(u);': "calls fetch() directly",
+    'const r = await fetchImpl(u, o);': "calls an injected fetch directly",
+    'const r = await window.fetch(u);': "reaches for the global fetch",
+    'const r = await globalThis.fetch(u);': "reaches for the global fetch",
+    'const g = globalThis["fetch"];': "reaches for fetch by name",
+    'const { fetch: f } = globalThis;': "takes fetch out of the global object",
+    'const f = opts.fetch ?? fetch;': "hands the bare fetch to something",
+    'run({ fetchImpl: fetch });': "hands the bare fetch to something",
+    'get(url, fetch);': "hands the bare fetch to something",
+    'const ws = new WebSocket(u);': "opens a WebSocket",
+    'const h = await import("node:https");': "imports node:https, which asks the network without the door",
+    'import http from "http";': "imports http, which asks the network without the door",
+    'const u = require("undici");': "imports undici, which asks the network without the door",
+    'import { execSync } from "node:child_process";': "runs other programs",
+    'execSync("curl -s https://x.example/");': "runs curl or wget",
+    'execFileSync(`wget -q ${u}`);': "runs curl or wget",
+    'const m = await import(name);': "imports something it does not name",
+    'send("Page.navigate", { url });': "drives a browser outside lib/cdp.mjs",
+  };
+  for (const [src, why] of Object.entries(cases)) assert.deepEqual(check(src), [why], src);
+  /* And what is not a way around it. */
+  for (const src of ['const r = await safeFetch(u, o, fetchImpl);', 'export async function run({ fetchImpl = globalThis.fetch } = {}) {}',
+                     'const msg = "fetch(u) failed: " + e;', '/* fetch(u) */ go();', 'const o = { fetch: 1 };', 'async fetch(uid) { return 1; }',
+                     'imap.fetch(3);', 'const re = /fetch\\(/;'])
+    assert.deepEqual(check(src), [], src);
+
+  assert.ok(FILES.length > 100 && FILES.includes("scripts/poll.mjs") && FILES.includes("lib/robots.mjs"), `${FILES.length} files`);
+  const bad = FILES.flatMap((f) => findings(f, SOURCES.get(f), SCANNED.get(f)));
+  assert.deepEqual(bad, [], "\n" + bad.join("\n"));
 });
 
 /* ---- the door itself ------------------------------------------------------ */
