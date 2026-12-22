@@ -807,7 +807,7 @@ function readScraped(index, places, tally, nowMs, withdrawn = [], files = source
     const pasted = s.pasted === true;
     const fv = feedVerdict(s.status, agingStamp(j.checkedAt ?? j.pricedAt, s.observedAt), nowMs,
                            withdrawHFor(files.get(id) ?? s),
-                           /* A source on a four-read platform is held to the scheduled line
+                           /* A source on the two-read schedule is held to the scheduled line
                               (lib/schedule.mjs, lib/freshness.mjs scheduledPublishes). */
                            { pasted, platform: (files.get(id) ?? s).platform ?? s.platform ?? null });
     if (!fv.publish) {

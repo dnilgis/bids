@@ -125,7 +125,7 @@ case "$cmd" in
     for p in "${PATHS[@]}"; do rm -rf "${ED:?}/$p"; cp -a "$ROOT/$p" "$ED/$p"; done
     git -C "$ED" add -A -- "${PATHS[@]}"
     if git -C "$ED" diff --cached --quiet; then echo "engine: nothing to save"; exit 0; fi
-    git -C "$ED" -c user.name="${GIT_AUTHOR_NAME:-dnilgis}" -c user.email="${GIT_AUTHOR_EMAIL:-dnilgis@gmail.com}" \
+    git -C "$ED" -c user.name="${GIT_AUTHOR_NAME:-dnilgis}" -c user.email="${GIT_AUTHOR_EMAIL:-dnilgis@users.noreply.github.com}" \
       commit -q -m "${1:-engine: from $(basename "$ROOT") $(git -C "$ROOT" rev-parse --short HEAD)}" || exit 1
     git -C "$ED" show --stat --format='engine: committed %h %s' HEAD | tail -n +1 | head -20
     echo "push it: git -C $ED push origin $BRANCH" ;;

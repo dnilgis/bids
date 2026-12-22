@@ -13,7 +13,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
 import { readFileSync } from "node:fs";
-import { botCheckSign, BotCheck, capture, findBrowser } from "../lib/cdp.mjs";
+import { botCheckSign, BotCheck, capture, findBrowser, BOT_CHECK_GRACE_MS } from "../lib/cdp.mjs";
 import { acceptOf } from "../lib/sources.mjs";
 import { botCheckMarks, botCheckWaiting, isSkip, Skipped } from "../lib/breaker.mjs";
 
@@ -34,7 +34,7 @@ test("their real board is NOT a bot check, though Cloudflare's passive script is
      matched "challenge-platform" anywhere. */
   assert.match(BOARD, /\/cdn-cgi\/challenge-platform\/scripts\/jsd\/main\.js/);
   assert.equal(botCheckSign({ headers: { "content-type": "text/html" }, body: BOARD }), "");
-  assert.equal(acceptOf("newcoop")(BOARD), true);
+  assert.equal(acceptOf("newcoop"), null, "the browser read and its accept test are gone (2026-12-22)");
 });
 
 test("the challenge page is one, by its header or by its own markers", () => {
@@ -43,7 +43,6 @@ test("the challenge page is one, by its header or by its own markers", () => {
   assert.equal(botCheckSign({ body: "<html><head><title>Just a moment...</title></head></html>" }), '"Just a moment..."');
   assert.equal(botCheckSign({ body: '<script src="/cdn-cgi/challenge-platform/h/b/orchestrate/x"></script>' }),
     "challenge-platform/h/");
-  assert.equal(acceptOf("newcoop")(CHECK), false, "and it is not the board");
   assert.equal(botCheckSign({ headers: { "cf-mitigated": "" }, body: '{"bids":[]}' }), "");
 });
 
@@ -116,8 +115,7 @@ test("a challenge at the board's address ends the read in seconds, as a BotCheck
   const page = `http://127.0.0.1:${srv.address().port}/cash-bids`;
   try {
     await assert.rejects(
-      capture({ pageUrl: page, target: page, browser, timeoutMs: 40000, accept: acceptOf("newcoop"),
-                botCheckGraceMs: 1500 }),
+      capture({ pageUrl: page, target: page, browser, timeoutMs: 40000 }),
       (e) => e instanceof BotCheck && /blocked by a bot check: 127\.0\.0\.1:\d+/.test(e.message));
     /* THE CLOCK STARTS WHEN THE CHALLENGE ARRIVES, NOT WHEN CHROME IS SPAWNED
        -- 2026-12-09. This used to time the whole call. Launching Chrome is the
@@ -136,10 +134,11 @@ test("a challenge at the board's address ends the read in seconds, as a BotCheck
   } finally { srv.close(); }
 });
 
-test("a check page that turns into the board on its own is still read (2026-10-02)",
+test("a check page ends the read at once, even one that would turn into the board (2026-12-22)",
   { skip: browser ? false : "no browser on this machine" }, async () => {
-  /* The site's own reload, not ours: the first answer is a check page that
-     reloads itself; the second is the board. */
+  /* Until Dec 21 the browser waited 8 seconds on a check page for the site's
+     own reload into the board. Waiting on a Cloudflare check lets its script
+     run, which is how a managed challenge is passed: a bot check is a no. */
   let hits = 0;
   const srv = createServer((req, res) => {
     hits++;
@@ -150,9 +149,8 @@ test("a check page that turns into the board on its own is still read (2026-10-0
   await new Promise((r) => srv.listen(0, "127.0.0.1", r));
   const page = `http://127.0.0.1:${srv.address().port}/cash-bids`;
   try {
-    const got = await capture({ pageUrl: page, target: page, browser, timeoutMs: 30000,
-                                accept: acceptOf("newcoop"), botCheckGraceMs: 6000 });
-    assert.equal(acceptOf("newcoop")(got.body), true);
-    assert.ok(hits >= 2);
+    assert.equal(BOT_CHECK_GRACE_MS, 0);
+    await assert.rejects(capture({ pageUrl: page, target: page, browser, timeoutMs: 30000 }),
+      (e) => e instanceof BotCheck);
   } finally { srv.close(); }
 });
