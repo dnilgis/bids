@@ -45,7 +45,7 @@ import { fileURLToPath } from "node:url";
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const stopped = readdirSync(join(ROOT, "sources")).filter((f) => f.endsWith(".json"))
   .map((f) => JSON.parse(readFileSync(join(ROOT, "sources", f), "utf8")))
-  .filter((s) => /^Owner stopped all reads of gradable\.com/.test(s._pending ?? ""));
+  .filter((s) => /^Owner stopped all reads of this board on 2026-12-21/.test(s._pending ?? ""));
 
 test("every stopped source stays listed, with no stopped-board link and no old board file", () => {
   assert.equal(stopped.length, 157);
@@ -54,6 +54,8 @@ test("every stopped source stays listed, with no stopped-board link and no old b
   for (const s of stopped) {
     assert.equal(s.enabled, false, s.id);
     assert.equal(s.keepListed, true, s.id);
+    assert.equal(s.platform, "not-read", `${s.id}: a listing-only record names no reader`);
+    assert.ok(!/gradable\.com/i.test(JSON.stringify(s)), `${s.id}: names the stopped board's host`);
     assert.ok(!/gradable\.com/i.test(s.website ?? ""), `${s.id}: website links the stopped board`);
     assert.ok(!existsSync(join(ROOT, "data", `${s.id}.json`)), `${s.id}: its old board file is still in data/`);
     assert.equal(s.addressCheck, "address to re-check from the company's own site", s.id);
@@ -118,4 +120,12 @@ test("validator: a listing-only record needs no url, page, location key or bands
   for (const want of [/missing url/, /no bands/, /needs browserPage/, /no locationId/]) assert.match(errs, want);
   const offOnly = { ...man("y"), platform: "gradable" };   // switched off, NOT keepListed: still a full manifest
   assert.match(validateSource(offOnly).join("\n"), /missing url/);
+});
+
+test("validator: platform not-read is a listing-only record's, and nothing else's", () => {
+  assert.deepEqual(validateSource({ ...man("adm-abileneks"), keepListed: true, platform: "not-read", note: "listed" }), []);
+  const read = validateSource({ ...man("x"), enabled: true, platform: "not-read", url: "https://example.com/" }).join("\n");
+  assert.match(read, /platform "not-read" is only for a listing-only record/);
+  const offOnly = validateSource({ ...man("y"), platform: "not-read", url: "https://example.com/" }).join("\n");
+  assert.match(offOnly, /platform "not-read" is only for a listing-only record/);
 });

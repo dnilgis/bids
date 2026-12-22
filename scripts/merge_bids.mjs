@@ -223,7 +223,7 @@ const periodEnd = (p) => String(p).split("/").pop();
  *                              it, the current month; before it, its first
  *                              month; after it, expired. (Rewritten 2026-10-06;
  *                              it was "the current month until YYYY-09", which
- *                              dropped ADM Plains KS's $6.75 old-crop HRW wheat
+ *                              dropped ADM Plains KS's old-crop HRW wheat
  *                              on 2026-10-06 as expired.)
  *
  * WHAT YYYY MEANS IN oldcrop-YYYY: THE HARVEST YEAR. Measured 2026-10-06 on the
@@ -964,8 +964,8 @@ const branchOf = (s) => {
  * elevator, the soy plant and Lincoln Premium Poultry, three market ids -- and
  * all three keyed to "ADM||Fremont|NE". dedupe() then kept whichever board was
  * read first for each crop and period and dropped the others without a word:
- * Lincoln Premium Poultry's Dec corn at $4.87 was lost behind the elevator's
- * $4.67, and the soy plant's Dec beans at $13.145 went the same way. Twelve
+ * Lincoln Premium Poultry's Dec corn was lost behind the elevator's, and the
+ * soy plant's Dec beans went the same way. Twelve
  * towns, 31 boards (Fremont, Mendota, Ottawa, St. Louis, Mt Vernon IN, ...).
  *
  * THE TEST IS THE VENDOR'S OWN ID. Two sources in one key whose source files

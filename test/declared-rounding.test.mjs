@@ -26,6 +26,7 @@ import { join } from "node:path";
 import {
   auditSources, refuted, siblingDisagreements, declaresRounding, declarationOf,
   mergeResiduals, storedRows, SIBLINGS_CSV, SIBLING_COLS,
+  dropListingOnly, RESIDUALS,
 } from "../scripts/rounding_audit.mjs";
 import { rowsFromCapture } from "../lib/rounding.mjs";
 
@@ -297,4 +298,29 @@ test("the committed worklist is the one this code writes", () => {
   if (!existsSync(path)) return;                 /* first run, before the poll */
   const head = readFileSync(path, "utf8").split("\n")[0];
   assert.equal(head, SIBLING_COLS.join(","));
+});
+
+test("a board we stopped reading keeps no residual in the store (2026-12-22)", () => {
+  /* A listing-only manifest (keepListed, enabled false) is a board we stopped
+     reading; what was read from it leaves the store on the next write. A plain
+     switched-off source and an enabled one keep theirs. */
+  const root = mkdtempSync(join(tmpdir(), "drop-listing-"));
+  mkdirSync(join(root, "sources"));
+  const put = (s) => writeFileSync(join(root, "sources", `${s.id}.json`), JSON.stringify(s));
+  put({ id: "stopped-a", keepListed: true, enabled: false });
+  put({ id: "off-b", enabled: false });
+  put({ id: "on-c", enabled: true });
+  const row = { residuals: { "0": 3 }, firstSeen: "t", lastSeen: "t", reads: 3 };
+  const store = { "stopped-a": row, "off-b": row, "on-c": row, "gone-d": row };
+  assert.equal(dropListingOnly(store, root), 1);
+  assert.deepEqual(Object.keys(store).sort(), ["gone-d", "off-b", "on-c"]);
+  assert.equal(dropListingOnly({}, join(root, "nowhere")), 0);
+  const src = readFileSync(join(ROOT, "scripts/rounding_audit.mjs"), "utf8");
+  assert.match(src, /\n    dropListingOnly\(store\);\n    writeFileSync\(join\(ROOT, RESIDUALS\)/,
+    "the write step no longer drops a stopped board's residuals before it writes");
+});
+
+test("the committed store holds no residual from a listing-only manifest", () => {
+  const store = JSON.parse(readFileSync(join(ROOT, RESIDUALS), "utf8")).sources;
+  assert.equal(dropListingOnly({ ...store }), 0);
 });

@@ -197,6 +197,22 @@ export function siblingDisagreements(audit) {
     a.operator_key.localeCompare(b.operator_key) || a.id.localeCompare(b.id));
 }
 
+/* A BOARD WE STOPPED READING KEEPS NOTHING READ FROM IT (2026-12-22). A listing-only
+   manifest (keepListed true, enabled false) is a location kept on the map after its
+   board was stopped; its residuals were read from that board, so they leave the
+   store on the next write, whatever an older copy of this file still carries. */
+export function dropListingOnly(store, root = ROOT) {
+  const dir = join(root, "sources");
+  if (!existsSync(dir)) return 0;
+  let n = 0;
+  for (const f of readdirSync(dir).filter((x) => x.endsWith(".json"))) {
+    let s;
+    try { s = JSON.parse(readFileSync(join(dir, f), "utf8")); } catch { continue; }
+    if (s?.keepListed === true && s?.enabled === false && s.id in store) { delete store[s.id]; n++; }
+  }
+  return n;
+}
+
 export function readResiduals(root = ROOT) {
   const p = join(root, RESIDUALS);
   return existsSync(p) ? (JSON.parse(readFileSync(p, "utf8")).sources ?? {}) : {};
@@ -257,6 +273,7 @@ export function main(argv = process.argv.slice(2)) {
       store[a.id] = { residuals: merged.residuals, firstSeen: merged.firstSeen,
                       lastSeen: merged.lastSeen, reads: merged.reads };
     }
+    dropListingOnly(store);
     writeFileSync(join(ROOT, RESIDUALS), JSON.stringify({
       generated: now,
       note: "Every residual (quoted futures minus cash-plus-basis, in cents) this project has "

@@ -10,7 +10,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { bidLink, boardPagesToTry, FALLBACK_PATHS, DEFAULT_FOLLOW, verdict, SIGNATURES,
          fingerprint, registrable } from "../scripts/discover.mjs";
-import { readFileSync, existsSync } from "node:fs";
+import { readFileSync, existsSync, readdirSync } from "node:fs";
 
 const page = (html, url = "https://coop.example.com/") =>
   ({ responses: [{ url, mime: "text/html", body: html, status: 200 }] });
@@ -165,11 +165,11 @@ test("gradable is named, and the market id comes off the path", () => {
      poet.gradable.com endpoints each. A platform without its id names an
      adapter and still cannot produce a source file, so the id is the test. */
   const board = fingerprint(
-    "https://poet.gradable.com/api/commodities/v2/merchandising/instruments/market/331845223?offer_type=public");
+    "https://poet.gradable.com/api/commodities/v2/merchandising/instruments/market/900107091?offer_type=public");
   assert.equal(board.platform, "gradable");
-  assert.equal(board.market, "331845223", "the market id is the one fact a source file needs");
-  assert.equal(fingerprint("https://adm.gradable.com/api/commodities/v2/merchandising/instruments/market/371713182?offer_type=public").market,
-    "371713182", "ADM answers the same shape on its own subdomain");
+  assert.equal(board.market, "900107091", "the market id is the one fact a source file needs");
+  assert.equal(fingerprint("https://adm.gradable.com/api/commodities/v2/merchandising/instruments/market/900247898?offer_type=public").market,
+    "900247898", "ADM answers the same shape on its own subdomain");
 });
 
 test("the 202 KB bootstrap is not the same finding as the 6 KB board", () => {
@@ -178,7 +178,7 @@ test("the 202 KB bootstrap is not the same finding as the 6 KB board", () => {
      both commented for. The bootstrap is byte-identical on all ten POET sites;
      the board is different on every one. */
   const boot = fingerprint("https://poet.gradable.com/api/commodities/merchandising/bootstrap");
-  const board = fingerprint("https://poet.gradable.com/api/commodities/v2/merchandising/instruments/market/331847160?offer_type=public");
+  const board = fingerprint("https://poet.gradable.com/api/commodities/v2/merchandising/instruments/market/900156728?offer_type=public");
   assert.notDeepEqual(boot, board);
   assert.equal(boot.market, null, "the bootstrap belongs to no one market");
 });
@@ -193,11 +193,22 @@ test("gradable has no adapter, and says so rather than implying one", () => {
   assert.ok(sig.family.test("poet.gradable.com") && sig.family.test("adm.gradable.com"));
 });
 
-test("the gradable probe list holds the pages that found it", () => {
-  const txt = readFileSync(new URL("../probe-lists/gradable-sites.txt", import.meta.url), "utf8");
-  const urls = txt.split("\n").map((s) => s.trim()).filter((s) => s && !s.startsWith("#"));
-  assert.equal(urls.length, 11, "ten POET plants and ADM");
-  for (const u of urls) assert.match(u, /^https?:\/\//);
+test("no probe list or dropdown entry asks a gradable page (reads stopped 2026-12-21)", () => {
+  /* The list that held the ten POET plant pages and ADM's index is gone, and so
+     is the Run workflow entry that pointed at it: those pages are a source the
+     owner stopped reading. No list in probe-lists/ may carry one again. */
+  assert.ok(!existsSync(new URL("../probe-lists/gradable-sites.txt", import.meta.url)),
+    "the gradable probe list is back");
+  const yml = readFileSync(new URL("../.github/workflows/discover.yml", import.meta.url), "utf8");
+  assert.doesNotMatch(yml, /^\s+- gradable\b/m, "the Run workflow form offers the gradable list again");
+  assert.doesNotMatch(yml, /gradable-sites\.txt/);
+  const dir = new URL("../probe-lists/", import.meta.url);
+  for (const f of readdirSync(dir).filter((x) => x.endsWith(".txt"))) {
+    const urls = readFileSync(new URL(f, dir), "utf8").split("\n").map((s) => s.trim())
+      .filter((s) => s && !s.startsWith("#")).map((s) => s.split(/\s+/)[0]);
+    for (const u of urls)
+      assert.doesNotMatch(u, /gradable\.com|^https?:\/\/[a-z]{3}\.poetgrain\.com\b/i, `${f} asks ${u}`);
+  }
 });
 
 /* --- the Run workflow form ---------------------------------------------- */

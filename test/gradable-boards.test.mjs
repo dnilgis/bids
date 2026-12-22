@@ -31,7 +31,7 @@ const ADM = readFileSync(new URL("../test/fixtures/gradable-min/adm-bootstrap.js
 const POET = readFileSync(new URL("../test/fixtures/gradable-min/poet-bootstrap.json", import.meta.url), "utf8");
 
 const MARKET = {
-  marketId: 331845223, displayName: "Big Stone City, SD", city: "Big Stone City",
+  marketId: 900107091, displayName: "Big Stone City, SD", city: "Big Stone City",
   state: "SD", company: "POET Grain", declaredRounding: "always_down",
 };
 
@@ -129,7 +129,7 @@ test("fetchBoard marks a thrown connection as not reached", async () => {
 /* ---- 2. the measurement --------------------------------------------------- */
 
 test("THE COMMITTED POET BOARD READS TO ITS MEASURED MODE", () => {
-  /* Big Stone City's five rows carry +0.75c and +0.25c and nothing else, which
+  /* The fixture board's five rows carry +0.75c and +0.25c and nothing else, which
      is floor and only floor — and its bootstrap independently declares
      always_down. Both numbers are in the report; neither is derived from the
      other. */

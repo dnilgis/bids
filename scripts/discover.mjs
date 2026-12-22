@@ -215,17 +215,17 @@ export const SIGNATURES = [
    *   /api/commodities/profit-center/commodities       46,114 B, byte-identical
    *                                                   on all ten, and on ADM too
    *
-   *   big.poetgrain.com  market 331845223   poet.gradable.com/market/Big-Stone-City--SD
-   *   bin.poetgrain.com  market 331846201   /market/Bingham-Lake--MN
-   *   cha.poetgrain.com  market 331846432   /market/Chancellor--SD
-   *   gle.poetgrain.com  market 331848537   /market/Albert-Lea--MN
-   *   gro.poetgrain.com  market 331847160   /market/Groton--SD
-   *   hud.poetgrain.com  market 331847138   /market/Hudson--SD
-   *   jwl.poetgrain.com  market 331847297   /market/Jewell--IA
-   *   lak.poetgrain.com  market 331847176   /market/Lake-Crystal--MN
-   *   mit.poetgrain.com  market 331847487   /market/Mitchell--SD
-   *   pre.poetgrain.com  market 331847126   /market/Preston--MN
-   *   adm.gradable.com   market 371713182   /market
+   *   big.poetgrain.com  market 900107091   poet.gradable.com/market/Big-Stone-City--SD
+   *   bin.poetgrain.com  market 900128364   /market/Bingham-Lake--MN
+   *   cha.poetgrain.com  market 900133429   /market/Chancellor--SD
+   *   gle.poetgrain.com  market 900233716   /market/Albert-Lea--MN
+   *   gro.poetgrain.com  market 900156728   /market/Groton--SD
+   *   hud.poetgrain.com  market 900153689   /market/Hudson--SD
+   *   jwl.poetgrain.com  market 900168884   /market/Jewell--IA
+   *   lak.poetgrain.com  market 900158754   /market/Lake-Crystal--MN
+   *   mit.poetgrain.com  market 900195222   /market/Mitchell--SD
+   *   pre.poetgrain.com  market 900150650   /market/Preston--MN
+   *   adm.gradable.com   market 900247898   /market
    *
    * THE MARKET ID IS THE IDENTITY, and it is in the path. Without it a
    * platform names an adapter and still cannot produce a source file — the

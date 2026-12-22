@@ -57,9 +57,6 @@ on:
         default: unfinished
         options:
           - unfinished           # everything the ledger has not decided
-          - gradable             # the POET and ADM pages. NOT for the bootstrap any more:
-                                 # ADM's is over 700 KB and captureAll's own 400,000-byte
-                                 # ceiling cuts it. Use the `gradable bootstrap` workflow.
           - national             # the whole country
           - discover-candidates
           - everything-unasked
@@ -89,7 +86,7 @@ on:
       # the log, which reads as "no matching feed" rather than "too big".
       # Raise it only when asking for something known to be large.
       dump_max:
-        description: "dump_max — ADVANCED, usually blank. Byte ceiling for dump. Blank = 250000. A gradable bootstrap wants 1000000."
+        description: "dump_max — ADVANCED, usually blank. Byte ceiling for dump. Blank = 250000. A body over that wants 1000000."
         required: false
         default: ""
       urls:
@@ -202,7 +199,6 @@ jobs:
             # written off by a probe older than this one.
             unfinished)          node scripts/unfinished_sites.mjs data/platforms.json > /tmp/unfinished.txt
                                  FILE=/tmp/unfinished.txt ;;
-            gradable)            FILE=probe-lists/gradable-sites.txt ;;
             national)            FILE=probe-lists/national-2026-08-26.txt ;;
             discover-candidates) FILE=probe-lists/discover-candidates.txt ;;
             everything-unasked)  FILE=probe-lists/everything-unasked-20260829.txt ;;

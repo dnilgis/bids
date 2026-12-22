@@ -30,7 +30,7 @@ const KNOWN = {
      shape; the board is 6-24 KB per market, the bootstrap beside it 202 KB and
      byte-identical across all ten. */
   "gradable":       "https://poet.gradable.com/api/commodities/v2/merchandising/" +
-                    "instruments/market/331845223?offer_type=public",
+                    "instruments/market/900107091?offer_type=public",
 };
 
 for (const [platform, url] of Object.entries(KNOWN)) {
@@ -59,10 +59,10 @@ test("the Gradable market id comes back, and the bootstrap is a separate finding
      the lesson stonehedge and barchart are both commented for. And keeping the
      endpoint in the identity is what stops the four sibling calls on one POET
      page collapsing to a single "feed" in dedupe(). */
-  assert.equal(fingerprint(KNOWN.gradable).market, "331845223");
+  assert.equal(fingerprint(KNOWN.gradable).market, "900107091");
   assert.equal(
-    fingerprint("https://adm.gradable.com/api/commodities/v2/merchandising/instruments/market/371713182?offer_type=public").market,
-    "371713182", "ADM answers the same shape on its own subdomain");
+    fingerprint("https://adm.gradable.com/api/commodities/v2/merchandising/instruments/market/900247898?offer_type=public").market,
+    "900247898", "ADM answers the same shape on its own subdomain");
   const boot = fingerprint("https://poet.gradable.com/api/commodities/merchandising/bootstrap");
   assert.equal(boot.platform, "gradable");
   assert.equal(boot.market, null, "the bootstrap belongs to no one market");
@@ -72,8 +72,8 @@ test("the Gradable market id comes back, and the bootstrap is a separate finding
      the endpoint they are one entry in dedupe() and a page that asked for two
      things reports one. That is the exact fault bushel and barchart are each
      commented for, and dropping `market` alone does not expose it. */
-  const board = fingerprint("https://poet.gradable.com/api/commodities/v2/merchandising/instruments/market/331847160?offer_type=public");
-  const hours = fingerprint("https://poet.gradable.com/api/commodities/v2/merchandising/market/331847160/hours");
+  const board = fingerprint("https://poet.gradable.com/api/commodities/v2/merchandising/instruments/market/900156728?offer_type=public");
+  const hours = fingerprint("https://poet.gradable.com/api/commodities/v2/merchandising/market/900156728/hours");
   assert.equal(board.market, hours.market, "same market, and that is the point");
   assert.notDeepEqual(board, hours, "the board and its hours must not collapse into one feed");
   assert.notDeepEqual(boot, fingerprint(KNOWN.gradable));
