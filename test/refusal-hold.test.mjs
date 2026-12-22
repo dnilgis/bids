@@ -54,7 +54,7 @@ test("the poller checks the hold before the page cache, skips (streak untouched)
   const gp = poll.indexOf("async function getPage(s)");
   const held = poll.indexOf("if (refusalWaiting(key))", gp);
   assert.ok(held > gp && held < poll.indexOf("if (pages.has(key)) return pages.get(key);", gp));
-  assert.match(poll, /\{ refusalHeld: true \}\);/);
+  assert.match(poll, /\{ refusalHeld: true, carry: "held" \}\);/);
   assert.match(poll, /if \(e\?\.refusalHold\) r\.holdUntil = e\.refusalHold;/);
   assert.match(poll, /if \(!pasted\) delete r\.holdUntil;/);
   assert.match(poll, /\.\.\.\(prevRow\.get\(s\.id\)\?\.holdUntil \? \{ holdUntil: prevRow\.get\(s\.id\)\.holdUntil \} : \{\}\)/);
@@ -111,8 +111,13 @@ test("poll.mjs end to end: a 403 board is held after one ask, not asked on the n
     const p2 = await runPoll(T);
     const row2 = JSON.parse(readFileSync(join(T, "data/index.json"), "utf8")).sources.find((x) => x.id === m.id);
     assert.equal(seen.length, 1, "the held page was not asked again on the next pass");
-    assert.equal(row2.status, "skipped", p2.out.slice(-1500));
-    assert.match(row2.error, /not asked this pass: .* answered 403 or 429/);
+    /* not asked, so its last row is carried as it stands (status, error, read time), labelled held */
+    assert.equal(row2.status, row1.status, p2.out.slice(-1500));
+    assert.equal(row2.notAsked, "held");
+    assert.equal(row2.carried, true);
+    assert.equal(row2.error, row1.error);
+    assert.equal(row2.checkedAt, row1.checkedAt);
+    assert.match(p2.out, /carry +adellcoop-adell +not asked this pass: .* answered 403 or 429/);
     assert.equal(row2.holdUntil, row1.holdUntil, "the stamp rides on the skipped row");
     assert.equal(row2.fails, row1.fails, "a held skip is not counted against the board");
 
@@ -183,8 +188,9 @@ test("poll.mjs end to end: the third refusal in a row turns the source off, and 
     const r4 = rowOf();
     assert.equal(seen.length, 3, "a source that is off was asked again");
     assert.ok(r4, "a source that is off fell out of the index: never drop a place");
-    assert.equal(r4.status, "skipped", p4.out.slice(-1500));
-    assert.match(r4.error, /not asked: turned off/);
+    assert.equal(r4.status, r3.status, p4.out.slice(-1500));
+    assert.equal(r4.notAsked, "turned off");
+    assert.match(p4.out, /not asked: turned off/);
     assert.equal(r4.offSince, r3.offSince, "the day it was turned off rides on the row");
     assert.equal(r4.lat, m.lat ?? r4.lat);
 
@@ -255,6 +261,10 @@ test("poll.mjs end to end: a 429 with Retry-After holds every board on that host
     assert.equal(seen.length, 1, `the host's other board was asked inside its Retry-After: ${seen.join(", ")}`);
     const rb = JSON.parse(readFileSync(join(T, "data/index.json"), "utf8")).sources.find((x) => x.id === b.id);
     assert.match(rb?.error ?? "", /answered 429 .* every board on that host waits/, p2.out.slice(-1500));
+    /* not asked: no stamp of its own, and no refusal counted */
+    assert.equal(rb.holdUntil, undefined);
+    assert.equal(rb.holdHost, undefined);
+    assert.equal(rb.refusedRuns, undefined);
   } finally { srv.close(); }
 });
 
@@ -279,7 +289,7 @@ function scratch(port, manifests) {
   return T;
 }
 
-test("poll.mjs: only partner feeds due and all of them down, or nothing due, is a warning and exit 0; five boards all failing is still red",
+test("poll.mjs: only partner feeds due and all of them down, or nothing due, is a warning and exit 0; five boards all broken is still red",
   { timeout: 300000 }, async () => {
   const srv = createServer((req, res) => { res.writeHead(500, { "content-type": "text/plain" }); res.end("down"); });
   const port = await new Promise((r) => srv.listen(0, "127.0.0.1", () => r(srv.address().port)));
@@ -291,7 +301,7 @@ test("poll.mjs: only partner feeds due and all of them down, or nothing due, is 
     const p1 = await runPollEnv(scratch(port, [feed]), {});
     assert.equal(p1.code, 0, p1.out.slice(-1500));
     assert.match(p1.out, /::warning title=no board read this pass::1 source\(s\) were due and none was read/);
-    assert.doesNotMatch(p1.out, /FAILED: every source refused/);
+    assert.doesNotMatch(p1.out, /FAILED:/);
 
     /* 2. nothing due: a board asked moments ago is not due on any clock */
     const board = JSON.parse(readFileSync(join(ROOT, "sources/adellcoop-adell.json"), "utf8"));
@@ -308,6 +318,6 @@ test("poll.mjs: only partner feeds due and all of them down, or nothing due, is 
     const five = [1, 2, 3, 4, 5].map((n) => ({ ...board, id: `adellcoop-test${n}`, url: `http://127.0.0.1:${port}/board-${n}` }));
     const p3 = await runPollEnv(scratch(port, five), { READ_ALL: "1" });
     assert.equal(p3.code, 1, p3.out.slice(-1500));
-    assert.match(p3.out, /FAILED: every source refused/);
+    assert.match(p3.out, /FAILED: all 5 scheduled board\(s\) asked this pass failed with an error that is not a refusal/);
   } finally { srv.close(); }
 });
