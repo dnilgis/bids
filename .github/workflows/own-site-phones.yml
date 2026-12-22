@@ -83,25 +83,38 @@ jobs:
         run: |
           git config user.name  "agsist-bot"
           git config user.email "bot@agsist.com"
+          # The record as the read left it (each site read: committed: false),
+          # kept before --settle marks them committed, so the step below can
+          # put it back if these numbers never land.
+          if [ -f data/own-site-phones.json ]; then
+            cp data/own-site-phones.json "${RUNNER_TEMP:-/tmp}/own-site-record.before-settle.json"
+          fi
           node scripts/own-site-phones.mjs --settle
           git add sources/ data/own-site-phones.json
           git diff --cached --quiet && { echo "nothing new"; exit 0; }
           n=$(git diff --cached --name-only -- sources/ | wc -l | tr -d ' ')
           bash scripts/commit-and-push.sh "own-site phones: $n boards given the number printed on their own site [skip ci]"
 
-      # Whatever else happened, the record of what was asked goes in, so a
-      # site that said no is never asked again. The numbers do not: sources/
-      # is put back, and each site read this time keeps committed: false and
-      # is asked again on the next run. The record holds no number, only a
-      # fingerprint of each one.
+      # Whatever else happened (the guard failed, the push lost a rebase to a
+      # manifest edited on main mid-run, the run was cancelled), the record of
+      # what was asked goes in, so a site that said no is never asked again.
+      # The numbers do not: sources/ is put back, and the record is the one
+      # saved before --settle, so each site read this time keeps
+      # committed: false and is asked again on the next run. The record holds
+      # no number, only a fingerprint of each one.
       - name: The record only, when the numbers were not committed
         if: always() && steps.numbers.outcome != 'success'
         run: |
           git config user.name  "agsist-bot"
           git config user.email "bot@agsist.com"
+          git rebase --abort 2>/dev/null || true
           # A commit made but not pushed is undone (the working tree is kept).
           git reset -q "$(git rev-parse -q --verify '@{u}' || echo HEAD)"
           git checkout -- sources/
+          saved="${RUNNER_TEMP:-/tmp}/own-site-record.before-settle.json"
+          if [ -f "$saved" ]; then
+            cp "$saved" data/own-site-phones.json
+          fi
           [ -f data/own-site-phones.json ] || { echo "no record"; exit 0; }
           git add data/own-site-phones.json
           git diff --cached --quiet && { echo "nothing new"; exit 0; }

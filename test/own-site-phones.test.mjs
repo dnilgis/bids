@@ -9,7 +9,8 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync, writeFileSync, readdirSync, mkdtempSync, mkdirSync, rmSync, existsSync } from "node:fs";
+import { readFileSync, writeFileSync, readdirSync, mkdtempSync, mkdirSync, rmSync, existsSync, cpSync, appendFileSync } from "node:fs";
+import { execFileSync, spawnSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -718,4 +719,81 @@ test("the workflow runs only by hand, checks these rules before it asks, and com
   assert.match(recStep, /git add data\/own-site-phones\.json/);
   assert.doesNotMatch(recStep, /git add sources/);
   assert.doesNotMatch(y.slice(0, guardStep), /git add|commit-and-push/, "nothing is committed before the guard");
+});
+
+/* ── the workflow's two commit steps, run for real ──────────────────────── */
+
+/* The `run:` script of the named step, as the runner would get it. */
+function stepScript(name) {
+  const y = readFileSync(join(ROOT, ".github/workflows/own-site-phones.yml"), "utf8").split("\n");
+  const at = y.findIndex((l) => l.trim() === `- name: ${name}`);
+  assert.ok(at >= 0, name);
+  const r = y.findIndex((l, k) => k > at && /^\s+run: \|\s*$/.test(l));
+  const ind = y[r + 1].match(/^\s*/)[0].length;
+  const out = [];
+  for (let k = r + 1; k < y.length && (y[k].trim() === "" || y[k].match(/^\s*/)[0].length >= ind); k++) out.push(y[k].slice(ind));
+  return out.join("\n");
+}
+
+test("the record put back by the workflow keeps committed: false when the numbers lose a rebase to main, and settles when they land", () => {
+  const t = mkdtempSync(join(tmpdir(), "own-site-wf-"));
+  const git = (cwd, ...a) => execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.invalid", ...a], { cwd, stdio: "pipe" }).toString();
+  const step = (cwd, name) => spawnSync("bash", ["-e", "-o", "pipefail", "-c", stepScript(name)],
+    { cwd, env: { ...process.env, RUNNER_TEMP: join(t, "runner-temp"), NET_TIMEOUT: "20", PUSH_TRIES: "2" }, stdio: "pipe" });
+  const manifest = { id: "a", operator: "Acme Grain", location: "Town", state: "IA", website: "https://a.example/", phone: null };
+  const record = { hosts: {} };
+  try {
+    mkdirSync(join(t, "runner-temp"));
+    const scenario = (tag, mainEdits) => {
+      const bare = join(t, `${tag}.git`), seed = join(t, `${tag}-seed`), run = join(t, `${tag}-run`), other = join(t, `${tag}-main`);
+      execFileSync("git", ["init", "-q", "--bare", "-b", "main", bare]);
+      mkdirSync(join(seed, "sources"), { recursive: true }); mkdirSync(join(seed, "data"));
+      writeFileSync(join(seed, "sources/a.json"), JSON.stringify(manifest, null, 2) + "\n");
+      writeFileSync(join(seed, "data/own-site-phones.json"), JSON.stringify(record, null, 1) + "\n");
+      git(t, "init", "-q", "-b", "main", seed); git(seed, "add", "."); git(seed, "commit", "-qm", "seed");
+      git(seed, "remote", "add", "origin", bare); git(seed, "push", "-q", "-u", "origin", "main");
+      git(t, "clone", "-q", bare, run); git(t, "clone", "-q", bare, other);
+      /* The runner has the code (not committed here: excluded, as the engine checkout is). */
+      cpSync(join(ROOT, "lib"), join(run, "lib"), { recursive: true });
+      mkdirSync(join(run, "scripts"));
+      for (const f of ["own-site-phones.mjs", "commit-and-push.sh"]) cpSync(join(ROOT, "scripts", f), join(run, "scripts", f));
+      appendFileSync(join(run, ".git/info/exclude"), "lib/\nscripts/\n");
+      /* What --read left: the number on the manifest, the site read and not yet committed. */
+      writeFileSync(join(run, "sources/a.json"), JSON.stringify({ ...manifest, phone: "319-555-0101",
+        phoneSource: { kind: KIND, url: "https://a.example/", readOn: "2026-12-22", label: "Phone" } }, null, 2) + "\n");
+      writeFileSync(join(run, "data/own-site-phones.json"), JSON.stringify({ hosts: {
+        "a.example": { host: "a.example", status: "read", on: "2026-12-22", ids: ["a"], committed: false, filled: { a: numberHash("319-555-0101") } },
+        "no.example": { host: "no.example", status: "refused", on: "2026-12-22", ids: ["b"] } } }, null, 1) + "\n");
+      /* Main moves while the run works. */
+      if (mainEdits) {
+        writeFileSync(join(other, "sources/a.json"), JSON.stringify({ ...manifest, phone: "319-555-0199" }, null, 2) + "\n");
+        git(other, "commit", "-qam", "a manifest edited on main mid-run"); git(other, "push", "-q");
+      }
+      const numbers = step(run, "Commit the numbers and the record");
+      const after = numbers.status === 0 ? null : step(run, "The record only, when the numbers were not committed");
+      const check = join(t, `${tag}-check`);
+      git(t, "clone", "-q", bare, check);
+      return { numbers, after, onMain: (p) => JSON.parse(readFileSync(join(check, p), "utf8")), log: git(check, "log", "--format=%s", "--name-only", "-3") };
+    };
+
+    /* The checker's case: main edited the manifest; the rebase conflicts and the numbers step fails. */
+    const lost = scenario("lost", true);
+    assert.notEqual(lost.numbers.status, 0, "the numbers step fails on the conflict");
+    assert.equal(lost.after.status, 0, lost.after.stderr.toString().slice(-400));
+    assert.equal(lost.onMain("sources/a.json").phone, "319-555-0199", "main's edit stands; our number is not on main");
+    const rec = lost.onMain("data/own-site-phones.json");
+    assert.equal(rec.hosts["a.example"].committed, false, "the site read keeps committed: false, so the next run asks it again");
+    assert.equal(rec.hosts["no.example"].status, "refused", "the refusal is on main, never asked again");
+    assert.match(lost.log, /numbers not committed/);
+    assert.doesNotMatch(lost.log.split("\n\n")[0], /sources\//, "the record-only commit carries no manifest");
+
+    /* Nothing moved on main: the numbers and the settled record land together. */
+    rmSync(join(t, "runner-temp"), { recursive: true, force: true }); mkdirSync(join(t, "runner-temp"));
+    const ok = scenario("ok", false);
+    assert.equal(ok.numbers.status, 0, ok.numbers.stderr.toString().slice(-400));
+    assert.equal(ok.onMain("sources/a.json").phone, "319-555-0101");
+    const rec2 = ok.onMain("data/own-site-phones.json");
+    assert.equal(rec2.hosts["a.example"].committed, undefined, "settled");
+    assert.equal(rec2.hosts["a.example"].filled.a, numberHash("319-555-0101"));
+  } finally { rmSync(t, { recursive: true, force: true }); }
 });
