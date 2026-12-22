@@ -49,6 +49,7 @@
  *   node scripts/gradable_boards.mjs --selftest
  */
 import { readFileSync, writeFileSync, existsSync, mkdirSync, appendFileSync } from "node:fs";
+import { safeFetch } from "../lib/safe-fetch.mjs";   /* no stopped host, no redirect to one */
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
 import { marketsFrom, boardUrl, extract, describe, GradableRefused, roundingFor }
@@ -199,15 +200,16 @@ export function readingFor(market, body, url) {
  * nothing today", which is the failure mode this repository exists to prevent.
  * ------------------------------------------------------------------------- */
 import { UA } from "../lib/ua.mjs";   /* AGSIST/1.0, one label for every reader (B16) */
+import { stoppedOf } from "../lib/sources.mjs";
 export { UA };
 
-export async function fetchBoard(url, fetchImpl = fetch) {
+export async function fetchBoard(url, fetchImpl = globalThis.fetch) {
   let res;
   try {
-    res = await fetchImpl(url, {
+    res = await safeFetch(url, {
       headers: { "User-Agent": UA, Accept: "application/json" },
       redirect: "follow",
-    });
+    }, fetchImpl);
   } catch (e) {
     /* No HTTP response at all: DNS, TCP, TLS, a refused CONNECT. Nothing here
        is evidence about their host. */
@@ -260,10 +262,13 @@ export function isEnvironmentBlock(res, body) {
     .test(text);
 }
 
-export async function probeFetch(markets, partner, fetchImpl = fetch, sample = 3) {
+/* `urlFor` is the board's address. The reader's own is gradable.com, which every
+   request refuses since 2026-12-21 (lib/safe-fetch.mjs); the checks below drive
+   this same logic at made-up hosts, so what it decides is still tested. */
+export async function probeFetch(markets, partner, fetchImpl = globalThis.fetch, sample = 3, urlFor = boardUrl) {
   const tried = [];
   for (const m of markets.slice(0, sample)) {
-    const url = boardUrl(m.marketId, partner);
+    const url = urlFor(m.marketId, partner);
     try {
       const body = await fetchBoard(url, fetchImpl);
       const rows = extract(body, url);
@@ -449,7 +454,20 @@ const flag = (n, d = null) => { const i = args.indexOf(`--${n}`); return i === -
 const has = (n) => args.includes(`--${n}`);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
+/* THE OWNER STOPPED READING gradable.com -- 2026-12-21. A hand run refuses here,
+   first thing, before any file is read or any page is asked: lib/sources.mjs keeps
+   the platform in PLATFORM_STOPPED, and this is that rule applied to the board reader. --selftest
+   stays (offline; test/script-selftests.test.mjs runs it). Exit 3, nothing written. */
+export function refuseIfStopped(log = console.error, exit = process.exit) {
+  const why = stoppedOf("gradable");
+  if (!why) return false;
+  log(`::error title=gradable is stopped::gradable_boards.mjs does not run: ${why}`);
+  exit(3);
+  return true;
+}
+
 async function main() {
+  if (refuseIfStopped()) return;
   const partner = String(flag("partner", "adm"));
   if (!PARTNERS.includes(partner))
     throw new Error(`unknown partner ${JSON.stringify(partner)}. Known: ${PARTNERS.join(", ")}`);
@@ -512,7 +530,7 @@ REHEARSAL — nothing written, and --write is refused in this mode.`);
     return;
   }
   if (want === "fetch" || want === "auto") {
-    const probe = await probeFetch(boards, partner, fetch, Math.min(3, boards.length));
+    const probe = await probeFetch(boards, partner, undefined, Math.min(3, boards.length));
     for (const t of probe.tried)
       console.log(`  probe market ${t.marketId}: ` +
         (t.ok ? `OK, ${t.rows} row(s)`
@@ -560,7 +578,7 @@ REHEARSAL — nothing written, and --write is refused in this mode.`);
   for (const m of boards) {
     const url = boardUrl(m.marketId, partner);
     try {
-      const body = await fetchBoard(url, fetch);
+      const body = await fetchBoard(url);
       readings.push(readingFor(m, body, url));
     } catch (e) {
       failures.push({
@@ -676,17 +694,18 @@ async function selftest() {
     };
   };
   const three = [{ marketId: 1 }, { marketId: 2 }, { marketId: 3 }];
+  const madeUp = (id, partner) => `https://${partner}.board.example/market/${id}`;
   if (board) {
     t("three good boards out of three is usable",
-      (await probeFetch(three, "poet", stub([board, board, board]), 3)).usable === true);
+      (await probeFetch(three, "poet", stub([board, board, board]), 3, madeUp)).usable === true);
     t("THE RULE IS EVERY SAMPLED BOARD, NOT MOST — two of three is not a transport",
-      (await probeFetch(three, "poet", stub([board, board, null]), 3)).usable === false);
+      (await probeFetch(three, "poet", stub([board, board, null]), 3, madeUp)).usable === false);
     t("a body that answers 200 but does not read is not a good board",
-      (await probeFetch(three, "poet", stub(["<html>down for maintenance</html>", board, board]), 3)).usable === false);
+      (await probeFetch(three, "poet", stub(["<html>down for maintenance</html>", board, board]), 3, madeUp)).usable === false);
     t("and a sample of zero is never usable",
-      (await probeFetch([], "poet", stub([]), 3)).usable === false);
+      (await probeFetch([], "poet", stub([]), 3, madeUp)).usable === false);
     t("the probe reports per-market rather than only a verdict",
-      (await probeFetch(three, "poet", stub([board, null, board]), 3)).tried.length === 3);
+      (await probeFetch(three, "poet", stub([board, null, board]), 3, madeUp)).tried.length === 3);
   } else {
     t("the committed POET board fixture is present for the probe checks", false);
   }

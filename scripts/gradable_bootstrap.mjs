@@ -53,6 +53,7 @@ import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { captureAll } from "../lib/cdp.mjs";
 import { marketsFrom } from "../lib/adapters/gradable.mjs";
+import { stoppedOf } from "../lib/sources.mjs";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -164,7 +165,20 @@ export function maxBodyFrom(raw, fallback = 1500000) {
   return Number.isFinite(n) && n > 0 ? n : fallback;
 }
 
+/* THE OWNER STOPPED READING gradable.com -- 2026-12-21. A hand run refuses here,
+   first thing, before any file is read or any page is asked: lib/sources.mjs keeps
+   the platform in PLATFORM_STOPPED, and this is that rule applied to the market-list capture. --selftest
+   stays (offline; test/script-selftests.test.mjs runs it). Exit 3, nothing written. */
+export function refuseIfStopped(log = console.error, exit = process.exit) {
+  const why = stoppedOf("gradable");
+  if (!why) return false;
+  log(`::error title=gradable is stopped::gradable_bootstrap.mjs does not run: ${why}`);
+  exit(3);
+  return true;
+}
+
 async function main() {
+  if (refuseIfStopped()) return;
   const partner = String(flag("partner", "") || "").toLowerCase();
   if (!PARTNERS.includes(partner)) {
     console.error(`::error title=unknown partner::${JSON.stringify(partner)} is not one of ${PARTNERS.join(", ")}`);

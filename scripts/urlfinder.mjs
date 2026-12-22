@@ -45,6 +45,7 @@
  *   node scripts/urlfinder.mjs --list one.csv --concurrency 4 --write
  */
 import { readFileSync, writeFileSync, existsSync, mkdirSync } from "node:fs";
+import { safeFetch } from "../lib/safe-fetch.mjs";   /* no stopped host, no redirect to one */
 import { join, dirname } from "node:path";
 
 import {
@@ -187,17 +188,17 @@ export function rootDisallowed(robotsTxt) {
 }
 
 /* ── the network, kept behind one function so the tests can drive it ──────── */
-export async function getText(url, { timeoutMs = 10000, fetchImpl = fetch, maxBytes = 400_000 } = {}) {
+export async function getText(url, { timeoutMs = 10000, fetchImpl = globalThis.fetch, maxBytes = 400_000 } = {}) {
   /* BEFORE THE REQUEST. Nothing below this line runs for a denied host. */
   if (isDenied(hostOf(url)))
     return { status: 0, body: "", url, code: "DENIED", denied: true,
              why: `${hostOf(url)} is on the never-fetch list` };
   try {
-    const res = await fetchImpl(url, {
+    const res = await safeFetch(url, {
       redirect: "follow",
       headers: { "user-agent": UA, accept: "text/html,*/*;q=0.5" },
       signal: AbortSignal.timeout(timeoutMs),
-    });
+    }, fetchImpl);
     /* AND AFTER IT. redirect:"follow" means the host that answered is not
        necessarily the host that was asked. The body is already in hand at this
        point and is thrown away unread — a denied page must not reach evidenceIn

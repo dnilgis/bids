@@ -27,6 +27,7 @@
 import { readFileSync } from "node:fs";
 import { marketsFrom, boardUrl } from "../lib/adapters/gradable.mjs";
 import { countryOfState, CURRENCY_OF_COUNTRY } from "../lib/currency.mjs";
+import { stoppedOf } from "../lib/sources.mjs";
 
 const args = process.argv.slice(2);
 const flag = (n, d = null) => { const i = args.indexOf(`--${n}`); return i === -1 ? d : args[i + 1] ?? d; };
@@ -339,7 +340,19 @@ export function fillFromReading(skel, reading, { enable = false, failure = null 
   return out;
 }
 
-if (process.argv[1] && process.argv[1].endsWith("gradable-markets.mjs")) {
+/* THE OWNER STOPPED READING gradable.com -- 2026-12-21. A hand run refuses here,
+   first thing, before any file is read or any page is asked: lib/sources.mjs keeps
+   the platform in PLATFORM_STOPPED, and this is that rule applied to the manifest builder. This
+   script has no --selftest; its tests import its functions. Exit 3, nothing written. */
+export function refuseIfStopped(log = console.error, exit = process.exit) {
+  const why = stoppedOf("gradable");
+  if (!why) return false;
+  log(`::error title=gradable is stopped::gradable-markets.mjs does not run: ${why}`);
+  exit(3);
+  return true;
+}
+
+if (process.argv[1] && process.argv[1].endsWith("gradable-markets.mjs") && !refuseIfStopped()) {
   if (!file) { console.error("usage: gradable-markets.mjs <bootstrap-body.json> [--partner poet] [--json]"); process.exit(2); }
   const partner = flag("partner", "poet");
   const operatorSlug = flag("slug", partner === "poet" ? "poetgrain" : partner);

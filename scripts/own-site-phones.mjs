@@ -46,6 +46,7 @@
  *   node scripts/own-site-phones.mjs --review-text <file>   the commit message for a review file
  */
 import { readFileSync, writeFileSync, readdirSync, existsSync, renameSync } from "node:fs";
+import { safeFetch } from "../lib/safe-fetch.mjs";   /* no stopped host, no redirect to one */
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { UA } from "../lib/ua.mjs";
@@ -111,7 +112,7 @@ export async function readSite(site, { fetchImpl, gate }) {
   const host = site.host, scope = site.scope ?? "";
   let origin, start;
   try { start = new URL(site.start); origin = start.origin; } catch { return { status: "unreachable", why: "no web address", pages: [] }; }
-  const gated = (url, opts) => gate.run(url, () => fetchImpl(url, opts));
+  const gated = (url, opts) => gate.run(url, () => safeFetch(url, opts, fetchImpl));
   const ask = (url, accept) => gated(url, { headers: { "user-agent": UA, accept }, redirect: "manual", signal: AbortSignal.timeout(20000) });
 
   /* robots.txt, redirects followed by hand and only on this site. */
@@ -219,7 +220,7 @@ function writeLedger(root, ledger, summary, today) {
   renameSync(p + ".tmp", p);
 }
 
-export async function run({ root, fetchImpl = fetch, today, read = false, gapMs = HOST_GAP_MS, sleep,
+export async function run({ root, fetchImpl = globalThis.fetch, today, read = false, gapMs = HOST_GAP_MS, sleep,
                             concurrency = 6, budgetMs = 100 * 60_000, now = Date.now, log = console.log, reviewOut = null }) {
   if (!DAY.test(String(today ?? ""))) throw new Error("today must be YYYY-MM-DD");
   const { manifests, merged, ledger, registry, index } = loadInputs(root);

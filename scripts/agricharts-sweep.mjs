@@ -40,6 +40,7 @@
  */
 
 import { readFileSync, writeFileSync, existsSync, mkdirSync, readdirSync } from "node:fs";
+import { safeFetch } from "../lib/safe-fetch.mjs";   /* no stopped host, no redirect to one */
 import { FACILITY, SUFFIX } from "../lib/place.mjs";
 import { fileURLToPath } from "node:url";
 import { join, dirname, isAbsolute } from "node:path";
@@ -697,7 +698,7 @@ async function get(url, timeoutMs) {
   const ac = new AbortController();
   const t = setTimeout(() => ac.abort(), timeoutMs);
   try {
-    const res = await fetch(url, { headers: { "User-Agent": UA, Accept: "text/html" },
+    const res = await safeFetch(url, { headers: { "User-Agent": UA, Accept: "text/html" },
                                    redirect: "follow", signal: ac.signal });
     const body = await res.text();
     return { ok: true, status: res.status, body, bytes: Buffer.byteLength(body), finalUrl: res.url };

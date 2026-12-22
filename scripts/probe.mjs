@@ -24,6 +24,7 @@
  */
 
 import { UA } from "../lib/ua.mjs";   /* AGSIST/1.0, one label for every reader (B16) */
+import { safeFetch } from "../lib/safe-fetch.mjs";   /* no stopped host, no redirect to one */
 
 const args = process.argv.slice(2);
 const flag = (name, dflt = null) => {
@@ -53,7 +54,7 @@ async function get(url, { referer } = {}) {
   if (referer) { headers.referer = referer; headers.origin = new URL(referer).origin; }
   const t0 = Date.now();
   try {
-    const res = await fetch(url, { headers, redirect: "follow" });
+    const res = await safeFetch(url, { headers, redirect: "follow" });
     const buf = Buffer.from(await res.arrayBuffer());
     return {
       ok: true, status: res.status, finalUrl: res.url, ms: Date.now() - t0,

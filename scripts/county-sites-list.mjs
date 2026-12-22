@@ -19,6 +19,7 @@
  * follow=6 depth=2 save=countysites. A home page here is where to look.
  */
 import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
+import { safeFetch } from "../lib/safe-fetch.mjs";   /* no stopped host, no redirect to one */
 import { join } from "node:path";
 
 const ROOT = new URL("..", import.meta.url).pathname;
@@ -72,7 +73,7 @@ async function main() {
     const url = "https://query.wikidata.org/sparql?format=json&query=" + encodeURIComponent(QUERY);
     for (let i = 0; i < 4 && !j; i++) {
       try {
-        const r = await fetch(url, { headers: { accept: "application/sparql-results+json",
+        const r = await safeFetch(url, { headers: { accept: "application/sparql-results+json",
           "user-agent": "AGSIST/1.0 agsist-bids-county-sites (+https://agsist.com; one query per run)" }, signal: AbortSignal.timeout(90000) });
         if (r.ok) j = await r.json(); else console.error(`wikidata HTTP ${r.status}`);
         /* A refusal is a no: not asked again this run. */

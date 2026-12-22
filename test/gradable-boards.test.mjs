@@ -22,6 +22,7 @@ import assert from "node:assert/strict";
 import { readFileSync, existsSync, readdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { join } from "node:path";
+import { spawnSync } from "node:child_process";
 import { stoppedOf } from "../lib/sources.mjs";
 import {
   PARTNERS, fixturePathFor, reportPathFor, boardsToRead, readingFor,
@@ -37,6 +38,10 @@ const MARKET = {
   marketId: 900107091, displayName: "Big Stone City, SD", city: "Big Stone City",
   state: "SD", company: "POET Grain", declaredRounding: "always_down",
 };
+
+/* The board's address is made up: the reader's own is on gradable.com, which every
+   request refuses since 2026-12-21 (lib/safe-fetch.mjs), stub or not. */
+const MADE_UP = (id, partner) => `https://${partner}.board.example/market/${id}`;
 
 /* A fetch that answers with whatever it is handed, in order. `null` throws. */
 const stub = (bodies, { status = 200, headers = {} } = {}) => {
@@ -57,7 +62,7 @@ test("A GATEWAY'S 403 IS NOT THE OPERATOR'S ANSWER", async () => {
   const gateway = "Host not in allowlist: adm.gradable.com. Add this host to your network " +
                   "egress settings to allow access.";
   const f = stub([gateway, gateway, gateway], { status: 403, headers: { "content-type": "text/plain" } });
-  const p = await probeFetch([{ marketId: 1 }, { marketId: 2 }, { marketId: 3 }], "adm", f, 3);
+  const p = await probeFetch([{ marketId: 1 }, { marketId: 2 }, { marketId: 3 }], "adm", f, 3, MADE_UP);
   assert.equal(p.usable, false, "a blocked request must never look like a working transport");
   assert.equal(p.unreachable, true,
     "three requests that never reached ADM were counted as ADM refusing them");
@@ -70,7 +75,7 @@ test("and a 403 FROM THEM is their answer, which is a different thing entirely",
      make the script walk 136 boards that are all going to refuse it. */
   const theirs = "<html><head><title>Access denied</title></head><body>…</body></html>";
   const f = stub([theirs, theirs, theirs], { status: 403, headers: { "content-type": "text/html" } });
-  const p = await probeFetch([{ marketId: 1 }, { marketId: 2 }, { marketId: 3 }], "adm", f, 3);
+  const p = await probeFetch([{ marketId: 1 }, { marketId: 2 }, { marketId: 3 }], "adm", f, 3, MADE_UP);
   assert.equal(p.usable, false);
   assert.equal(p.unreachable, false, "their own refusal was written off as a local network policy");
   assert.equal(p.reached, 3);
@@ -104,7 +109,7 @@ test("the gateway test keys on the body's shape, never on the status code", () =
 });
 
 test("a request that never got an HTTP response is unreachable, not a refusal", async () => {
-  const p = await probeFetch([{ marketId: 1 }, { marketId: 2 }], "adm", stub([null, null]), 2);
+  const p = await probeFetch([{ marketId: 1 }, { marketId: 2 }], "adm", stub([null, null]), 2, MADE_UP);
   assert.equal(p.unreachable, true);
   assert.equal(p.tried.every((t) => t.reached === false), true);
 });
@@ -114,14 +119,23 @@ test("ONE GOOD BOARD OUT OF THREE IS NOT A TRANSPORT", async () => {
      elevators posting nothing today, which is the failure this whole repository
      is arranged to prevent. */
   const p = await probeFetch([{ marketId: 1 }, { marketId: 2 }, { marketId: 3 }], "poet",
-    stub([BOARD, null, null]), 3);
+    stub([BOARD, null, null]), 3, MADE_UP);
   assert.equal(p.ok, 1);
   assert.equal(p.usable, false);
   assert.equal(p.unreachable, false, "one board did answer, so this is not unreachable");
 });
 
+test("at the reader's own address nothing is asked: gradable.com is refused, stub or not", async () => {
+  let calls = 0;
+  const f = async () => { calls++; return { ok: true, status: 200, headers: { get: () => null }, text: async () => BOARD }; };
+  const p = await probeFetch([{ marketId: 1 }, { marketId: 2 }], "poet", f, 2);
+  assert.equal(calls, 0, "a request reached the stub, so it would have reached poet.gradable.com");
+  assert.equal(p.usable, false);
+  assert.ok(p.tried.every((t) => t.ok === false && /host we stopped reading/.test(t.why)), JSON.stringify(p.tried));
+});
+
 test("a 200 that is not a board is not a good board", async () => {
-  const p = await probeFetch([{ marketId: 1 }], "poet", stub(["<html>maintenance</html>"]), 1);
+  const p = await probeFetch([{ marketId: 1 }], "poet", stub(["<html>maintenance</html>"]), 1, MADE_UP);
   assert.equal(p.usable, false, "an HTML error page served with a 200 passed as a board");
 });
 
@@ -277,6 +291,48 @@ test("and says so plainly when every crop is banded", () => {
 });
 
 /* ---- the wiring ----------------------------------------------------------- */
+
+/* A HAND RUN REFUSES BEFORE IT ASKS ANYTHING (2026-12-22). Each script is run for real,
+   with an ordinary command line, in a child whose fetch, sockets and process launches all
+   throw: if the refusal ever stopped working, this test fails on the blocked request
+   instead of reading the site. */
+const BLOCK = "data:text/javascript," + encodeURIComponent([
+  'import net from "node:net"; import tls from "node:tls"; import cp from "node:child_process"; import { syncBuiltinESMExports } from "node:module";',
+  'const no = (what) => () => { throw new Error("BLOCKED IN TEST: " + what); };',
+  'globalThis.fetch = no("fetch"); net.connect = net.createConnection = no("net"); net.Socket.prototype.connect = no("socket");',
+  'tls.connect = no("tls"); cp.spawn = cp.exec = cp.execFile = cp.fork = no("process launch");',
+  "syncBuiltinESMExports();",
+].join("\n"));
+const ROOTDIR = fileURLToPath(new URL("..", import.meta.url));
+const handRun = (script, args) => spawnSync(process.execPath, ["--import", BLOCK, join("scripts", script), ...args],
+  { cwd: ROOTDIR, encoding: "utf8", timeout: 30000 });
+
+for (const [script, args] of [
+  ["gradable_boards.mjs", ["--partner", "adm"]],
+  ["gradable_bootstrap.mjs", ["--partner", "poet"]],
+  ["gradable-markets.mjs", ["test/fixtures/gradable-min/poet-bootstrap.json", "--partner", "poet"]],
+]) {
+  test(`${script} refuses a hand run at start, before any request or write (gradable is stopped)`, () => {
+    const r = handRun(script, args);
+    assert.equal(r.status, 3, `exit ${r.status}\n${r.stdout}\n${r.stderr}`);
+    assert.match(r.stderr, new RegExp(`::error title=gradable is stopped::${script.replace(".", "\\.")} does not run: `));
+    assert.match(r.stderr, /stopped reading every board on gradable\.com/);
+    assert.doesNotMatch(r.stderr + r.stdout, /BLOCKED IN TEST/, "it tried to reach the network first");
+    assert.equal(r.stdout, "", "it printed progress, so it got past the start");
+  });
+}
+
+test("the refusal is each run's first statement, and it follows PLATFORM_STOPPED", async () => {
+  for (const f of ["gradable_boards.mjs", "gradable_bootstrap.mjs"])
+    assert.match(readFileSync(join(ROOTDIR, "scripts", f), "utf8"), /async function main\(\) \{\n  if \(refuseIfStopped\(\)\) return;\n/, f);
+  assert.match(readFileSync(join(ROOTDIR, "scripts", "gradable-markets.mjs"), "utf8"),
+    /if \(process\.argv\[1\] && process\.argv\[1\]\.endsWith\("gradable-markets\.mjs"\) && !refuseIfStopped\(\)\) \{/);
+  const { refuseIfStopped } = await import("../scripts/gradable_boards.mjs");
+  const said = [], exits = [];
+  assert.equal(refuseIfStopped((m) => said.push(m), (c) => exits.push(c)), true);
+  assert.deepEqual(exits, [3]);
+  assert.equal(said.length, 1);
+});
 
 test("THE READER IS NEVER RUN: its workflows are gone and no workflow names its scripts (stopped 2026-12-21)", () => {
   /* The owner stopped reading gradable.com. The reader code stays, but nothing may start it:

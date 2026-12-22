@@ -27,6 +27,7 @@
  * It writes nothing.
  */
 import { readFileSync } from "node:fs";
+import { safeFetch } from "../lib/safe-fetch.mjs";   /* no stopped host, no redirect to one */
 
 const args = process.argv.slice(2);
 const flag = (n, d = null) => { const i = args.indexOf(`--${n}`); return i === -1 ? d : args[i + 1]; };
@@ -128,7 +129,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 export async function ask(token, base = BASE) {
   const url = `${base.replace(/\/+$/, "")}/public-sites/${encodeURIComponent(token)}/cash-bids`;
   try {
-    const res = await fetch(url, { headers: { accept: "application/json", "user-agent": UA } });
+    const res = await safeFetch(url, { headers: { accept: "application/json", "user-agent": UA } });
     const body = await res.text();
     if (res.status === 401) return { token, status: 401, verdict: "no such token" };
     if (!res.ok) return { token, status: res.status, verdict: `HTTP ${res.status}`, body: body.slice(0, 160) };

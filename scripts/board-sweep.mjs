@@ -62,6 +62,7 @@
  *   node scripts/board-sweep.mjs --write             write and commit
  */
 import { readFileSync, writeFileSync, readdirSync, mkdirSync } from "node:fs";
+import { safeFetch } from "../lib/safe-fetch.mjs";   /* no stopped host, no redirect to one */
 import { fileURLToPath } from "node:url";
 import { join, dirname } from "node:path";
 import { adapterFor, ADAPTERS, SHARED_PAGES } from "../lib/adapters/index.mjs";
@@ -809,7 +810,7 @@ async function get(url, timeoutMs, platform = null) {
     ? "application/json, text/plain;q=0.9, */*;q=0.5"
     : "text/html,application/xhtml+xml;q=0.9, */*;q=0.5";
   try {
-    const res = await fetch(url, { headers: { "User-Agent": UA, Accept: accept },
+    const res = await safeFetch(url, { headers: { "User-Agent": UA, Accept: accept },
                                    redirect: "follow", signal: ac.signal });
     const body = await res.text();
     return { ok: true, status: res.status, body, bytes: Buffer.byteLength(body) };
