@@ -41,7 +41,7 @@ import { countryOfState, CURRENCY_OF_COUNTRY } from "../lib/currency.mjs";
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 export const PLATFORM = "agsist-portal";
 const FETCH_MS = 15_000;
-const UA = "agsist-bidreader/1.0 (+https://agsist.com; posted bid)";
+import { UA } from "../lib/ua.mjs";   /* AGSIST/1.0, one label for every reader (B16) */
 
 /* THE REGISTRY ROW FOR THE SAME BUSINESS IN THE SAME TOWN.
  *

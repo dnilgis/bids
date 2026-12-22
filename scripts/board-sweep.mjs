@@ -76,7 +76,7 @@ import { bandFor, measureFuturesUnits, scaleFutures } from "../lib/board.mjs";
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
 const DATA = join(ROOT, "data");
 const SOURCES = join(ROOT, "sources");
-const UA = "agsist-bidreader/1.0 (+https://agsist.com; posted bid)";
+import { UA } from "../lib/ua.mjs";   /* AGSIST/1.0, one label for every reader (B16) */
 
 /* Platforms this sweep may write for. agricharts has its OWN sweep, which
    knows about mobile boards, cashgrid boards and the quote pages they need;

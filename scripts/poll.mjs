@@ -62,7 +62,7 @@ import { planLanes, drain } from "../lib/lanes.mjs";
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const DATA = join(ROOT, "data");
 const MSG = join(ROOT, ".commit-message");
-const UA = "agsist-bidreader/1.0 (+https://agsist.com; posted bid)";
+import { UA } from "../lib/ua.mjs";   /* AGSIST/1.0, one label for every reader (B16) */
 
 const args = process.argv.slice(2);
 const flag = (n) => { const i = args.indexOf(n); return i === -1 ? null : args[i + 1] ?? null; };
