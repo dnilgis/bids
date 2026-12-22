@@ -55,7 +55,7 @@ import { digits10 } from "../lib/roster-phones.mjs";
 import { orgKey } from "../lib/orgkey.mjs";
 import { stoppedOf } from "../lib/sources.mjs";
 import { targets, restrictedHosts, decide, nextPages, notOwnSite, siteHost, inScope, townWords, refusedStatus, botSign,
-  isLoginPage, numberHash, safeUrl, MAX_PAGES, KIND } from "../lib/own-site-phones.mjs";
+  isLoginPage, numberHash, safeUrl, exactUrl, MAX_PAGES, KIND } from "../lib/own-site-phones.mjs";
 
 export const LEDGER = "data/own-site-phones.json";
 /* The review is never in the repository: --review-out names a file outside it. */
@@ -273,7 +273,7 @@ export async function run({ root, fetchImpl = fetch, today, read = false, gapMs 
         /* Not read for good until its numbers are committed: --settle clears this
            after the roster guard passes, in the same commit as the numbers. */
         entry.committed = false;
-        entry.pages = r.pages.map((p) => safeUrl(p.url, skipOf(site)));
+        entry.pages = r.pages.map((p) => exactUrl(p.url, skipOf(site)) || safeUrl(p.url, skipOf(site)));
         const tg = site.ids.map((id) => byId.get(id));
         const towns = site.scope ? tg.flatMap((m) => townWords(m)) : [...(townsOnHost.get(site.host) ?? [])];
         const d = decide({ pages: r.pages, targets: tg, siteTowns: towns, readOn: today });

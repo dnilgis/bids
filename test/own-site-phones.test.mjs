@@ -14,7 +14,7 @@ import { execFileSync, spawnSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { masked, safeUrl, notOwnSite, targets, findNumbers, decide, nextPages, ownSiteSourced, isBotPage, botSign, NOT_OWN_HOSTS, KIND,
+import { masked, safeUrl, exactUrl, PERSON_PATH, notOwnSite, targets, findNumbers, decide, nextPages, ownSiteSourced, isBotPage, botSign, NOT_OWN_HOSTS, KIND,
   restrictedHosts, townWords, namesAnotherCompany, numberHash, askAgain, REASK_DAYS } from "../lib/own-site-phones.mjs";
 import { stoppedOf } from "../lib/sources.mjs";
 import { areaCodeFits, STATE_AREA_CODES } from "../lib/area-codes.mjs";
@@ -1027,10 +1027,10 @@ test("every captured page in fixtures/: decide() fills exactly the business line
   assert.ok(sites.size >= 80, `${sites.size} sites`);
   const got = {};
   for (const [p, files] of sites) {
-    const d = decide({ pages: files.map((f) => ({ url: `https://${f.replace(/\.html$/, "").toLowerCase()}.${p}.example/x/${f}`, html: readFileSync(join(ROOT, "fixtures", f), "utf8") })), targets: by.get(p), readOn: "2026-12-22" });
+    const d = decide({ pages: files.map((f) => ({ url: `https://${f.replace(/\.html$/, "").toLowerCase()}.${p}.example/`, html: readFileSync(join(ROOT, "fixtures", f), "utf8") })), targets: by.get(p), readOn: "2026-12-22" });
     for (const [id, x] of d.fill) {
       got[id] = [numberHash(x.phone), x.phoneSource.label, new URL(x.phoneSource.url).hostname.split(".")[0] + ".html"];
-      assert.equal(new URL(x.phoneSource.url).pathname, "/", "the published page address is cut back to a generic path");
+      assert.equal(x.phoneSource.url, `https://${new URL(x.phoneSource.url).hostname}/`, "cited by the exact page");
     }
   }
   assert.deepEqual(got, PINS);
@@ -1175,4 +1175,44 @@ test("the record and the manifest carry only a page's scheme, host and generic p
     assert.equal(m.phoneSource.url, safeUrl(m.phoneSource.url));
     assert.doesNotMatch(m.phoneSource.url, /[?#]/);
   } finally { rmSync(t, { recursive: true, force: true }); }
+});
+
+test("each number is cited by the exact page it was read on, or not filled at all", async () => {
+  const base = { operator: "Example Farmers Elevator" };
+  const cases = [["/contactus", "https://elev.example/contactus"],
+    ["/index.cfm?show=11&mid=3#top", "https://elev.example/index.cfm?show=11&mid=3"],
+    ["/pages/custom.php?id=12366&utm_source=x", "https://elev.example/pages/custom.php?id=12366"],
+    ["/staff/duane-pfeiffer", null], ["/contact.php?who=jdoe", null], ["/duane-pfeiffer", null]];
+  for (const [path, want] of cases) {
+    const t = scratch();
+    try {
+      /* The home page names the company and links on; only the linked page prints the number. */
+      const home = `<html><body><h1>${base.operator}</h1><a href="${path}">Contact</a></body></html>`;
+      const asked = new URL(path, "https://elev.example/"); asked.hash = "";
+      const web = fakeWeb({ "https://elev.example/robots.txt": { status: 404 }, "https://elev.example/": { body: home },
+        [asked.href]: { body: HOME } });
+      /* A person's page is never even read; the others are read, and cited exactly or not at all. */
+      const s = await run({ root: t, fetchImpl: web, today: "2026-12-22", read: true, gapMs: 0, log: () => {} });
+      const m = JSON.parse(readFileSync(join(t, "sources/elev-williamston.json"), "utf8"));
+      if (want) {
+        assert.equal(s.filled, 1, path);
+        assert.equal(m.phoneSource.url, want, path);
+        assert.ok(ownSiteSourced(m, JSON.parse(readFileSync(join(t, LEDGER), "utf8"))), path);
+      } else {
+        assert.equal(s.filled, 0, path);
+        assert.ok(!m.phone, path);
+        if (/staff/.test(path)) assert.ok(!web.asked.some((a) => /staff/.test(a.url)), "a person's page is not read");
+      }
+    } finally { rmSync(t, { recursive: true, force: true }); }
+  }
+  /* decide() itself: a number read only on a page that cannot be cited is left blank, never cited to another page. */
+  const one = (url) => decide({ pages: [{ url: "https://x.example/", html: "<h1>Acme Grain</h1>" }, { url, html: `<h1>Acme Grain</h1><p>Phone: 319-555-0101</p>` }],
+    targets: [{ id: "t", operator: "Acme Grain", location: "Town", state: "IA" }], readOn: "2026-12-22" });
+  assert.equal(one("https://x.example/staff/duane-pfeiffer").fill.size, 0);
+  assert.equal(one("https://x.example/staff/duane-pfeiffer").unsure.get("t"), "the page it is printed on cannot be cited as is");
+  assert.equal(one("https://x.example/aboutus").fill.get("t").phoneSource.url, "https://x.example/aboutus");
+  for (const p of ["/our-staff/jo", "/meet-the-team/jo", "/staff-directory/jo", "/about/team-members/jo", "/people/jo", "/bios/jo", "/profile/jo"])
+    assert.ok(PERSON_PATH.test(p), p);
+  for (const p of ["/contact-us/", "/locations/dike", "/about/team"]) assert.ok(!PERSON_PATH.test(p), p);
+  assert.equal(exactUrl("https://x.example/our-team"), "");
 });
