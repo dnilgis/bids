@@ -5,33 +5,40 @@
  * hand only, no schedule). The rules are in lib/own-site-phones.mjs; this file
  * is the reading and the writing.
  *
- * MANNERS. The label in lib/ua.mjs and nothing else. robots.txt first, from
- * lib/robots.mjs, obeyed, a group naming us included. One request at a time per
- * host and at least ten seconds between them (lib/hostgate.mjs), robots.txt
- * counted. At most three pages a site: the home page, a contact page and a
- * locations or about page. Plain GET only: no login, no form, no browser, no
- * script run. A redirect is followed only on the same site. A 401, 403, 429 or
- * a bot check is a no: the site is written down as refused that day and never
- * asked again; robots.txt saying no is the same.
+ * MANNERS. The label in lib/ua.mjs and nothing else. robots.txt first, obeyed
+ * (lib/robots.mjs reads it, a group naming any form of our label included); a
+ * robots.txt that redirects off the site is treated as unavailable and nothing
+ * is read; one that answers 401, 403 or 429 is a no; one that cannot be read
+ * (5xx, no answer) means the site is not read and is recorded "unreachable".
+ * One request at a time per host and at least ten seconds between them
+ * (lib/hostgate.mjs), robots.txt and every redirect hop counted. At most three
+ * pages a site: the home page (or, on a domain several companies share, the
+ * company's own path), a contact page and a locations or about page. Plain GET
+ * only: no login, no form, no browser, no script run. A redirect is followed
+ * by hand and only on the same site. A 401, 403, 429 or a bot check (on any
+ * status) is a no: the site is written down as refused that day and never
+ * asked again.
  *
  * OUTPUT. sources/<id>.json gains phone and phoneSource for each number found;
  * a manifest that already has a phone is never touched. data/own-site-phones.json
- * keeps, per site, what was asked, when and with what answer (no numbers). The
- * log carries counts only.
+ * keeps, per site, what was asked, when and with what answer, and per board
+ * filled a hash of the number written (never the number). It is written after
+ * every site, so a run cut short keeps what it asked. The log carries counts.
  *
  *   node scripts/own-site-phones.mjs            count the places and sites, ask nothing
  *   node scripts/own-site-phones.mjs --read     ask, and write what was found
  */
-import { readFileSync, writeFileSync, readdirSync, existsSync } from "node:fs";
+import { readFileSync, writeFileSync, readdirSync, existsSync, renameSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { UA } from "../lib/ua.mjs";
-import { mayRead } from "../lib/robots.mjs";
+import { pathAllowedFor } from "../lib/robots.mjs";
 import { HostGate, HOST_GAP_MS } from "../lib/hostgate.mjs";
 import { digits10 } from "../lib/roster-phones.mjs";
 import { orgKey } from "../lib/orgkey.mjs";
-import { targets, decide, nextPages, notOwnSite, siteHost, townWords, refusedStatus, isBotPage, isLoginPage,
-  MAX_PAGES, KIND } from "../lib/own-site-phones.mjs";
+import { stoppedOf } from "../lib/sources.mjs";
+import { targets, restrictedHosts, decide, nextPages, notOwnSite, siteHost, inScope, townWords, refusedStatus, botSign,
+  isLoginPage, numberHash, MAX_PAGES, KIND } from "../lib/own-site-phones.mjs";
 
 export const LEDGER = "data/own-site-phones.json";
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
@@ -53,36 +60,66 @@ export function loadInputs(root) {
   const ledger = readJson(join(root, LEDGER), { hosts: {} });
   if (!ledger.hosts) ledger.hosts = {};
   const registry = readJson(join(root, "geocodes/places.json"), {})?.registry ?? {};
-  return { manifests, merged, ledger, registry };
+  const index = readJson(join(root, "data/index.json"), { sources: [] });
+  return { manifests, merged, ledger, registry, index };
 }
+
+/* A response's headers as a plain object (for lib/cdp.mjs botCheckSign). */
+const headersOf = (res) => {
+  const o = {};
+  try { res.headers?.forEach?.((v, k) => { o[k] = v; }); } catch { /* none */ }
+  return o;
+};
 
 /**
  * One site: robots.txt, then up to three pages. Returns
  * { status: "read"|"refused"|"robots"|"offsite"|"unreachable", why, pages: [{ url, html }] }.
  * fetchImpl is called only through the gate.
  */
-export async function readSite(site, { fetchImpl, gate, robotsCache = new Map(), log = () => {} }) {
-  const host = site.host;
-  let origin;
-  try { origin = new URL(site.start).origin; } catch { return { status: "unreachable", why: "no web address", pages: [] }; }
+export async function readSite(site, { fetchImpl, gate }) {
+  const host = site.host, scope = site.scope ?? "";
+  let origin, start;
+  try { start = new URL(site.start); origin = start.origin; } catch { return { status: "unreachable", why: "no web address", pages: [] }; }
   const gated = (url, opts) => gate.run(url, () => fetchImpl(url, opts));
+  const ask = (url, accept) => gated(url, { headers: { "user-agent": UA, accept }, redirect: "manual", signal: AbortSignal.timeout(20000) });
+
+  /* robots.txt, redirects followed by hand and only on this site. */
+  let robots = null;
+  {
+    let u = origin + "/robots.txt";
+    for (let hop = 0; hop < 4 && robots === null; hop++) {
+      let res;
+      try { res = await ask(u, "text/plain"); }
+      catch (e) { return { status: "unreachable", why: "robots.txt did not answer", pages: [] }; }
+      if (refusedStatus(res.status)) return { status: "robots", why: `robots.txt answered HTTP ${res.status}`, pages: [] };
+      if (res.status >= 300 && res.status < 400) {
+        let next;
+        try { next = new URL(res.headers?.get?.("location") ?? "", u).href; } catch { next = ""; }
+        if (!next || siteHost(next) !== host) return { status: "offsite", why: "robots.txt sends readers to another site", pages: [] };
+        u = next; continue;
+      }
+      if (res.status >= 500) return { status: "unreachable", why: `robots.txt answered HTTP ${res.status}`, pages: [] };
+      const body = res.ok ? String(await res.text()).slice(0, 200000) : "";
+      if (botSign({ headers: headersOf(res), body })) return { status: "refused", why: "a bot check", pages: [] };
+      robots = res.ok ? body : "";   // a 4xx robots.txt (not there) allows everything
+    }
+    if (robots === null) return { status: "unreachable", why: "robots.txt redirects too often", pages: [] };
+  }
+  const allowed = (url) => { try { const x = new URL(url); return pathAllowedFor(robots, x.pathname + x.search); } catch { return false; } };
+
   const pages = [];
   const tried = new Set();
-  /* One page, redirects followed by hand and only on this site. */
   const get = async (url) => {
     let u = url;
     for (let hop = 0; hop < 4; hop++) {
       if (tried.has(u) && hop > 0) return { skip: "a redirect loop" };
       tried.add(u);
-      if (notOwnSite(u) || siteHost(u) !== host) return { offsite: true };
+      if (notOwnSite(u) || !inScope(u, host, scope)) return { offsite: true };
       if (isLoginPage(u)) return { skip: "a login page" };
-      const ok = await mayRead(u, robotsCache, gated);
-      if (!ok.ok) return { robots: ok.why };
+      if (!allowed(u)) return { closed: true };
       let res;
-      try {
-        res = await gated(u, { headers: { "user-agent": UA, accept: "text/html" }, redirect: "manual",
-                                signal: AbortSignal.timeout(20000) });
-      } catch (e) { return { unreachable: String(e?.message ?? e).slice(0, 120) }; }
+      try { res = await ask(u, "text/html"); }
+      catch (e) { return { unreachable: String(e?.message ?? e).slice(0, 120) }; }
       if (refusedStatus(res.status)) return { refused: `HTTP ${res.status}` };
       if (res.status >= 300 && res.status < 400) {
         const loc = res.headers?.get?.("location");
@@ -90,24 +127,25 @@ export async function readSite(site, { fetchImpl, gate, robotsCache = new Map(),
         try { u = new URL(loc, u).href; } catch { return { skip: "a broken redirect" }; }
         continue;
       }
+      const html = String(await res.text().catch(() => "")).slice(0, 2_000_000);
+      /* A bot check is a no on any status. */
+      if (botSign({ headers: headersOf(res), body: html })) return { refused: "a bot check" };
       if (!res.ok) return { skip: `HTTP ${res.status}`, server: res.status >= 500 };
       const type = String(res.headers?.get?.("content-type") ?? "text/html");
       if (!/html/i.test(type)) return { skip: "not a web page" };
-      const html = String(await res.text()).slice(0, 2_000_000);
-      if (isBotPage(html)) return { refused: "a bot check" };
       return { url: u, html };
     }
     return { skip: "too many redirects" };
   };
 
-  const first = await get(origin + "/");
+  const first = await get(scope ? start.href : origin + "/");
   if (first.refused) return { status: "refused", why: first.refused, pages };
-  if (first.robots) return { status: "robots", why: "robots.txt says no", pages };
-  if (first.offsite) return { status: "offsite", why: "the home page sends readers to another site", pages };
+  if (first.closed) return { status: "robots", why: "robots.txt says no", pages };
+  if (first.offsite) return { status: "offsite", why: "the first page sends readers to another site", pages };
   if (first.unreachable || first.server) return { status: "unreachable", why: first.unreachable ?? first.skip, pages };
   if (!first.html) return { status: "unreachable", why: first.skip ?? "no page", pages };
   pages.push({ url: first.url, html: first.html });
-  for (const next of nextPages(first.html, first.url)) {
+  for (const next of nextPages(first.html, first.url, scope)) {
     if (pages.length >= MAX_PAGES) break;
     if (pages.some((p) => p.url === next)) continue;
     const r = await get(next);
@@ -118,7 +156,7 @@ export async function readSite(site, { fetchImpl, gate, robotsCache = new Map(),
 }
 
 /* A licence roll that prints another number for the same business in the same
-   town: reported, not resolved. rolls is Map(orgKey -> Set(digits)). */
+   town: reported, not resolved. Map(orgKey -> Set(digits)). */
 export function rollNumbers(registry) {
   const out = new Map();
   for (const r of Object.values(registry ?? {})) {
@@ -135,16 +173,35 @@ function rollConflict(m, phone, rolls) {
   return Boolean(set && set.size && !set.has(digits10(phone)));
 }
 
+function writeLedger(root, ledger, summary, today) {
+  const sorted = Object.fromEntries(Object.entries(ledger.hosts).sort(([a], [b]) => a.localeCompare(b)));
+  const out = {
+    note: "Elevators' own websites, each read once for its business phone number (scripts/own-site-phones.mjs). " +
+      "Per site: what was asked, the day, and the answer; the numbers are in each board's manifest with the page they were printed on, " +
+      "and `filled` keeps a fingerprint of each number written, never the number. A site marked refused or robots is never asked again.",
+    kind: KIND,
+    last: { on: today, ...Object.fromEntries(Object.entries(summary).filter(([k]) => k !== "notOwnSite")) },
+    hosts: sorted,
+  };
+  const p = join(root, LEDGER);
+  writeFileSync(p + ".tmp", JSON.stringify(out, null, 1) + "\n");
+  renameSync(p + ".tmp", p);
+}
+
 export async function run({ root, fetchImpl = fetch, today, read = false, gapMs = HOST_GAP_MS, sleep,
                             concurrency = 6, budgetMs = 100 * 60_000, now = Date.now, log = console.log }) {
   if (!DAY.test(String(today ?? ""))) throw new Error("today must be YYYY-MM-DD");
-  const { manifests, merged, ledger, registry } = loadInputs(root);
-  const { sites, counts, why } = targets({ manifests, merged, ledger });
+  const { manifests, merged, ledger, registry, index } = loadInputs(root);
+  const restricted = restrictedHosts({ manifests, index, stoppedOf });
+  const { sites, counts, why } = targets({ manifests, merged, ledger, restricted });
   log(`places listed without a phone, on an elevator's own site: ${counts.targets} on ${counts.sites} sites`);
   log(`not asked: ${counts.hasPhone} boards with a phone, ${counts.placeHasPhone} places with a phone from another board, ` +
-      `${counts.noOwnSite} with no own site on file, ${counts.notUS} outside the US, ${counts.askedBefore} asked before`);
-  const summary = { ...counts, notOwnSite: why, asked: 0, read: 0, refused: 0, robots: 0, offsite: 0, unreachable: 0,
-    notReached: 0, filled: 0, unsure: 0, conflicts: 0, fax: 0, person: 0, areaCode: 0 };
+      `${counts.noOwnSite} with no own site on file, ${counts.restricted} on a site that stopped or refused our readers ` +
+      `(${restricted.size} hosts), ${counts.otherCompany} named for another company, ${counts.sharedDomain} on a shared domain ` +
+      `with no company path, ${counts.notUS + counts.noState} outside the US or with no state, ${counts.askedBefore} asked before`);
+  const summary = { ...counts, restrictedHosts: restricted.size, notOwnSite: why, asked: 0, read: 0, refused: 0, robots: 0,
+    offsite: 0, unreachable: 0, notReached: 0, filled: 0, unsure: 0, conflicts: 0, fax: 0, person: 0, notBusiness: 0,
+    areaCode: 0, otherTown: 0, notNamed: 0 };
   if (!read) return summary;
 
   const byId = new Map(manifests.map((m) => [m.id, m]));
@@ -158,28 +215,27 @@ export async function run({ root, fetchImpl = fetch, today, read = false, gapMs 
     for (const t of townWords(m)) townsOnHost.get(h).add(t.toLowerCase());
   }
   const gate = new HostGate({ gapMs, ...(sleep ? { sleep } : {}), spaced: () => true });
-  const robotsCache = new Map();
   const start = now();
   const queue = [...sites];
-  const changed = new Set();
 
   const work = async () => {
     for (let site = queue.shift(); site; site = queue.shift()) {
       if (now() - start > budgetMs) { summary.notReached += site.ids.length; continue; }
       summary.asked++;
       let r;
-      try { r = await readSite(site, { fetchImpl, gate, robotsCache }); }
+      try { r = await readSite(site, { fetchImpl, gate }); }
       catch (e) { r = { status: "unreachable", why: String(e?.message ?? e).slice(0, 120), pages: [] }; }
       summary[r.status] = (summary[r.status] ?? 0) + 1;
-      const entry = { status: r.status, on: today, ids: site.ids };
+      const entry = { host: site.host, ...(site.scope ? { scope: site.scope } : {}), status: r.status, on: today, ids: site.ids };
       if (r.why) entry.why = r.why;
       if (r.status === "read") {
         entry.pages = r.pages.map((p) => p.url);
         const tg = site.ids.map((id) => byId.get(id));
-        const d = decide({ pages: r.pages, targets: tg, siteTowns: [...(townsOnHost.get(site.host) ?? [])], readOn: today });
-        summary.fax += d.counts.fax; summary.person += d.counts.person; summary.areaCode += d.counts.areaCode;
-        entry.filled = []; entry.unsure = {}; entry.conflicts = [];
-        for (const [id, why] of d.unsure) { entry.unsure[id] = why; summary.unsure++; }
+        const towns = site.scope ? tg.flatMap((m) => townWords(m)) : [...(townsOnHost.get(site.host) ?? [])];
+        const d = decide({ pages: r.pages, targets: tg, siteTowns: towns, readOn: today });
+        for (const k of ["fax", "person", "notBusiness", "areaCode", "otherTown", "notNamed"]) summary[k] += d.counts[k] ?? 0;
+        entry.filled = {}; entry.unsure = {}; entry.conflicts = [];
+        for (const [id, w] of d.unsure) { entry.unsure[id] = w; summary.unsure++; }
         for (const [id, f] of d.fill) {
           const m = byId.get(id);
           const onDisk = readJson(m._file, null);
@@ -188,32 +244,24 @@ export async function run({ root, fetchImpl = fetch, today, read = false, gapMs 
           onDisk.phone = f.phone;
           onDisk.phoneSource = f.phoneSource;
           writeFileSync(m._file, JSON.stringify(onDisk, null, 2) + "\n");
-          changed.add(id);
-          entry.filled.push(id);
+          entry.filled[id] = numberHash(f.phone);
           summary.filled++;
         }
         if (!entry.conflicts.length) delete entry.conflicts;
         if (!Object.keys(entry.unsure).length) delete entry.unsure;
       }
-      ledger.hosts[site.host] = entry;
+      ledger.hosts[site.key] = entry;
+      writeLedger(root, ledger, summary, today);
     }
   };
   await Promise.all(Array.from({ length: Math.max(1, Math.min(concurrency, 12)) }, work));
-
-  const sorted = Object.fromEntries(Object.entries(ledger.hosts).sort(([a], [b]) => a.localeCompare(b)));
-  const out = {
-    note: "Elevators' own websites, each read once for its business phone number (scripts/own-site-phones.mjs). " +
-      "Per site: what was asked, the day, and the answer; the numbers are in each board's manifest with the page they were printed on. " +
-      "A site marked refused or robots is never asked again.",
-    kind: KIND,
-    last: { on: today, ...Object.fromEntries(Object.entries(summary).filter(([k]) => k !== "notOwnSite")) },
-    hosts: sorted,
-  };
-  writeFileSync(join(root, LEDGER), JSON.stringify(out, null, 1) + "\n");
+  writeLedger(root, ledger, summary, today);
   log(`asked ${summary.asked} sites: ${summary.read} read, ${summary.refused} refused, ${summary.robots} closed by robots.txt, ` +
       `${summary.offsite} sent elsewhere, ${summary.unreachable} unreachable; ${summary.notReached} places not reached in the time`);
   log(`numbers filled: ${summary.filled}; left blank: ${summary.unsure} unsure, ${summary.conflicts} conflicts; ` +
-      `skipped on the pages: ${summary.fax} fax, ${summary.person} beside a person, ${summary.areaCode} out-of-state area codes`);
+      `skipped on the pages: ${summary.fax} fax, ${summary.person} beside a person, ${summary.notBusiness} not the business's, ` +
+      `${summary.areaCode} out-of-state area codes, ${summary.otherTown} under another town; ` +
+      `${summary.notNamed} boards whose site does not name their company`);
   return summary;
 }
 
@@ -225,6 +273,5 @@ if (isMain) {
   const today = arg("--today", new Date().toLocaleDateString("en-CA", { timeZone: "America/Chicago" }));
   run({ root, today, read: args.includes("--read"), concurrency: Number(arg("--concurrency", "6")),
         budgetMs: Number(arg("--budget", "6000")) * 1000 })
-    .then((s) => { if (process.env.GITHUB_OUTPUT) writeFileSync(process.env.GITHUB_OUTPUT, `filled=${s.filled}\n`, { flag: "a" }); })
     .catch((e) => { console.error(`own-site phones: ${String(e?.message ?? e).slice(0, 200)}`); process.exit(1); });
 }

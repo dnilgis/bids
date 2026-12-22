@@ -27,7 +27,7 @@ import { fileURLToPath } from "node:url";
 import { rosterContactLeft, ownPhoneCited, COPIED_FROM_ROSTER, operatorPublishes, digits10, isGroupKey, buildGroups, phoneKeys, stripContact }
   from "../lib/roster-phones.mjs";
 import { cleanLabels } from "../lib/clean-phones.mjs";
-import { ownSiteSourced } from "../lib/own-site-phones.mjs";
+import { ownSiteSourced, numberHash } from "../lib/own-site-phones.mjs";
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
 const json = (p) => JSON.parse(readFileSync(join(ROOT, p), "utf8"));
@@ -194,11 +194,11 @@ test("a manifest whose number was the roster's publishes no phone", () => {
   /* Read on the elevator's own site: stays where the run's record backs it, and a bare claim does not. */
   const own = { id: "t-a", website: "https://t-a.example/bids", phone: "319-555-0101", note: "",
     phoneSource: { kind: "own-site", url: "https://t-a.example/contact", readOn: "2026-12-22", label: "Grain office" } };
-  const rec = { hosts: { "t-a.example": { status: "read", on: "2026-12-22", filled: ["t-a"] } } };
+  const rec = { hosts: { "t-a.example": { host: "t-a.example", status: "read", on: "2026-12-22", filled: { "t-a": numberHash("319-555-0101") } } } };
   assert.equal(manifestPhoneProblem(own, g, reg, {}, rec), null, "the number printed on its own site");
   assert.match(manifestPhoneProblem(own, g, reg, {}, { hosts: {} }), /shared its number/, "an own-site claim no run backs");
   assert.match(manifestPhoneProblem({ ...own, note: "Company, branch, town, state, ZIP and phone are copied verbatim from data/known-elevators.json." },
-    g, reg, {}, { hosts: { "t-a.example": { ...rec.hosts["t-a.example"], filled: [] } } }), /roster's/, "a roster copy with a claim on top");
+    g, reg, {}, { hosts: { "t-a.example": { ...rec.hosts["t-a.example"], filled: {} } } }), /roster's/, "a roster copy with a claim on top");
 });
 
 test("the poll's copies follow a withheld manifest", () => {
@@ -296,6 +296,28 @@ function tree() {
 const run = (t, s) => execFileSync(process.execPath, [join(t, "scripts", s)], { stdio: "pipe" }).toString();
 const allText = (dir) => readdirSync(dir, { recursive: true }).filter((f) => /\.(json|csv)$/.test(f))
   .map((f) => readFileSync(join(dir, f), "utf8")).join("\n");
+
+test("the strip keeps a roster-shared number read on the elevator's own site, only where the run's record backs it", () => {
+  const t = tree();
+  try {
+    const own = (id, phone, site) => writeFileSync(join(t, "sources", id + ".json"), JSON.stringify({ id, platform: "test", enabled: true,
+      state: "IA", operator: "Own " + id, location: "Place " + id, note: "", website: `https://${site}/bids`, phone,
+      phoneSource: { kind: "own-site", url: `https://${site}/contact`, readOn: "2026-12-22", label: "Grain office" } }, null, 2) + "\n");
+    /* Both print a number the roster also carried; one was read by the run, the other only says so. */
+    own("own-backed", N.k2, "backed.example");
+    own("own-bare", N.k3, "bare.example");
+    own("own-changed", N.k1, "changed.example");
+    writeFileSync(join(t, "data/own-site-phones.json"), JSON.stringify({ hosts: {
+      "backed.example": { host: "backed.example", status: "read", on: "2026-12-22", filled: { "own-backed": numberHash(N.k2) } },
+      "changed.example": { host: "changed.example", status: "read", on: "2026-12-22", filled: { "own-changed": numberHash("(319) 555-0177") } },
+    } }) + "\n");
+    run(t, "strip_roster_phones.mjs");
+    const phone = (id) => JSON.parse(readFileSync(join(t, "sources", id + ".json"), "utf8")).phone;
+    assert.equal(phone("own-backed"), N.k2, "the number read on its own site, backed by the run, stays");
+    assert.equal(phone("own-bare"), null, "a claim no run backs is a roster number like any other");
+    assert.equal(phone("own-changed"), null, "a number that is not the one the run wrote is not backed");
+  } finally { rmSync(t, { recursive: true, force: true }); }
+});
 
 test("stripped and built: every fold, drop and veto the numbers made, and none of the numbers", () => {
   const t = tree();

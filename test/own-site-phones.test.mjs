@@ -13,8 +13,9 @@ import { readFileSync, writeFileSync, readdirSync, mkdtempSync, mkdirSync, rmSyn
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { notOwnSite, targets, findNumbers, decide, nextPages, ownSiteSourced, isBotPage, NOT_OWN_HOSTS, KIND }
-  from "../lib/own-site-phones.mjs";
+import { notOwnSite, targets, findNumbers, decide, nextPages, ownSiteSourced, isBotPage, botSign, NOT_OWN_HOSTS, KIND,
+  restrictedHosts, townWords, namesAnotherCompany, numberHash } from "../lib/own-site-phones.mjs";
+import { stoppedOf } from "../lib/sources.mjs";
 import { areaCodeFits, STATE_AREA_CODES } from "../lib/area-codes.mjs";
 import { readSite, run, LEDGER } from "../scripts/own-site-phones.mjs";
 import { HostGate } from "../lib/hostgate.mjs";
@@ -32,7 +33,8 @@ test("a bid platform, a data vendor, a directory or a social site is never the e
     "https://agstate.agricharts.com/markets/cash.php", "https://www.barchart.com/x", "https://dtn.cfscoop.com/index.cfm",
     "https://smithfieldgrain.o.bushelsites.com/", "https://poetbiorefining-ashton.aghost.net/", "https://www.facebook.com/somecoop",
     "https://m.facebook.com/somecoop", "https://www.yelp.com/biz/x", "https://somecoop.wixsite.com/home", "https://grainbids.com/x",
-    "https://www.stonehedgeinc.com/", "http://10.0.0.1/", "ftp://somecoop.com/", "not a url", "", null])
+    "https://www.stonehedgeinc.com/", "https://stonehedge.stonex.com/x", "https://www.stonex.com/", "https://coop.square.site/",
+    "https://coop.webflow.io/", "https://coop.github.io/", "https://coop.netlify.app/", "http://10.0.0.1/", "ftp://somecoop.com/", "not a url", "", null])
     assert.notEqual(notOwnSite(u), "", `${u} passed as an own site`);
   for (const u of ["https://rivervalleycoop.com/", "https://www.heartlandcoop.com/grain", "http://jorgensenfe.com/cash-bids",
     "https://www.landus.ag/", "https://cfscoop.com/"])
@@ -265,7 +267,7 @@ test("the run fills a phone with its source, never touches a phone already there
     const ledger = JSON.parse(readFileSync(join(t, LEDGER), "utf8"));
     assert.equal(ledger.hosts["nope.example"].status, "refused");
     assert.equal(ledger.hosts["elev.example"].status, "read");
-    assert.deepEqual(ledger.hosts["elev.example"].filled, ["elev-williamston"]);
+    assert.deepEqual(ledger.hosts["elev.example"].filled, { "elev-williamston": numberHash("517-555-0110") });
     assert.doesNotMatch(JSON.stringify(ledger), /\d{3}[-. )]+\d{3}[-. ]\d{4}|\d{10}/, "the ledger carries no number");
     assert.doesNotMatch(lines.join("\n"), /\d{3}[-. )]+\d{3}[-. ]\d{4}|example/, "the log carries counts, not numbers or sites");
     assert.ok(ownSiteSourced(m, ledger), "the manifest's claim is backed by the run that made it");
@@ -309,10 +311,13 @@ test("without --read the run counts and asks nothing", async () => {
 test("an own-site claim stands only where the run that read the site backs it", () => {
   const m = { id: "e", website: "https://elev.example/bids", phone: "517-555-0110",
     phoneSource: { kind: "own-site", url: "https://elev.example/contact", readOn: "2026-12-22", label: "Call Us" } };
-  const ledger = { hosts: { "elev.example": { status: "read", on: "2026-12-22", filled: ["e"] } } };
+  const ledger = { hosts: { "elev.example": { host: "elev.example", status: "read", on: "2026-12-22", filled: { e: numberHash("517-555-0110") } } } };
   assert.equal(ownSiteSourced(m, ledger), true);
+  assert.equal(ownSiteSourced({ ...m, phone: "517-555-0119" }, ledger), false, "a number changed after the run no longer matches its fingerprint");
+  assert.equal(ownSiteSourced(m, { hosts: { "elev.example": { ...ledger.hosts["elev.example"], filled: ["e"] } } }), false, "an id with no fingerprint");
+  assert.doesNotMatch(numberHash("517-555-0110"), /5175550110/);
   assert.equal(ownSiteSourced(m, { hosts: {} }), false, "no run read that site");
-  assert.equal(ownSiteSourced(m, { hosts: { "elev.example": { ...ledger.hosts["elev.example"], filled: [] } } }), false, "the run did not fill it");
+  assert.equal(ownSiteSourced(m, { hosts: { "elev.example": { ...ledger.hosts["elev.example"], filled: {} } } }), false, "the run did not fill it");
   assert.equal(ownSiteSourced(m, { hosts: { "elev.example": { ...ledger.hosts["elev.example"], on: "2026-12-21" } } }), false, "another day");
   assert.equal(ownSiteSourced({ ...m, phoneSource: { ...m.phoneSource, url: "https://vg.agricharts.com/elev" } }, ledger), false, "a page off the site");
   assert.equal(ownSiteSourced({ ...m, phoneSource: "the elevator's own site" }, ledger), false, "words alone");
@@ -330,6 +335,205 @@ test("every manifest that says its phone came from its own site is backed by the
   assert.deepEqual(bad, [], "own-site claims no run record backs (file names only)");
 });
 
+/* ── the checker's cases, Dec 22: each must give nothing ────────────────── */
+
+test("a site any of our readers was stopped, paused, refused, rate-limited or bot-checked on is closed, from the data", () => {
+  const m = (id, platform, website, o = {}) => ({ id, platform, website, url: website + "bids", operator: id, state: "IA", enabled: true, ...o });
+  const manifests = [
+    m("stopped", "newcoop", "https://www.stopped.example/"),
+    m("refused", "x", "https://refused.example/"),
+    m("botcheck", "x", "https://botcheck.example/"),
+    m("held", "x", "https://held.example/"),
+    m("off", "x", "https://off.example/"),
+    m("errored", "x", "https://errored.example/"),
+    m("noted", "x", "https://noted.example/", { enabled: false, note: "Paused by the owner after every read was refused (403)." }),
+    m("board-on-other-host", "x", "https://own.example/", { url: "https://limits.example/api/bids" }),
+    m("fine", "x", "https://fine.example/"),
+    m("broken", "x", "https://broken.example/"),
+  ];
+  const index = { sources: [
+    { id: "refused", status: "refused", health: "refused" },
+    { id: "botcheck", status: "skipped", botCheckAt: "2026-12-20T15:00:00Z" },
+    { id: "held", status: "skipped", holdUntil: "2026-12-23T00:00:00Z", holdHost: "held-board.example" },
+    { id: "off", status: "skipped", offSince: "2026-12-21" },
+    { id: "errored", status: "broken", error: "could not read their page. https://errored.example/bids -> HTTP 429" },
+    { id: "board-on-other-host", status: "broken", error: "https://limits.example/api/bids -> HTTP 403" },
+    { id: "fine", status: "ok" },
+    { id: "broken", status: "broken", error: "their page changed: no table" },
+  ] };
+  const r = restrictedHosts({ manifests, index, stoppedOf });
+  for (const h of ["stopped.example", "refused.example", "botcheck.example", "held.example", "held-board.example", "off.example",
+    "errored.example", "noted.example", "own.example", "limits.example"]) assert.ok(r.has(h), `${h} is not closed`);
+  assert.equal(r.has("fine.example"), false);
+  assert.equal(r.has("broken.example"), false, "a broken page is not a refusal");
+  /* And it closes them to the targets. */
+  const merged = manifests.map((x) => ({ place: "p-" + x.id, bids: [{ source: x.id }] }));
+  const t = targets({ manifests, merged, restricted: r });
+  assert.deepEqual(t.sites.map((x) => x.host), ["broken.example", "fine.example"]);
+  /* On the repository's own data: NEW Cooperative, Five Star and Landus are closed. */
+  const ROOTJ = (p) => JSON.parse(readFileSync(join(ROOT, p), "utf8"));
+  const all = readdirSync(join(ROOT, "sources")).filter((f) => f.endsWith(".json")).map((f) => ROOTJ("sources/" + f));
+  const real = restrictedHosts({ manifests: all, index: ROOTJ("data/index.json"), stoppedOf });
+  for (const h of ["newcoop.com", "fivestarcoop.com", "landus.ag"]) assert.ok(real.has(h), `${h} is open to the reader`);
+});
+
+test("boards named for another company, shared domains, no state: not asked", () => {
+  assert.ok(namesAnotherCompany({ operator: "Linn Co-operative Oil Company", location: "Cargill Beans" }));
+  assert.ok(namesAnotherCompany({ operator: "Innovative Ag Services", location: "POET SR" }));
+  assert.ok(namesAnotherCompany({ operator: "New Vision Coop", location: "ADM Mankato" }));
+  assert.ok(namesAnotherCompany({ operator: "Acme Coop", location: "Town", deliveryPoint: true }));
+  assert.equal(namesAnotherCompany({ operator: "CHS Inc", location: "CHS Fairmont" }), false, "CHS's own yard on CHS's own site");
+  assert.equal(namesAnotherCompany({ operator: "Acme Coop", location: "West Bend" }), false);
+  const m = (id, o) => ({ id, operator: "Acme Coop", state: "IA", location: id, enabled: true, ...o });
+  const manifests = [
+    m("cargill", { location: "Cargill Cedar Rapids", website: "https://acme.example/" }),
+    m("own", { website: "https://acme.example/" }),
+    m("fs-root", { operator: "West Central FS", website: "https://www.fscoops.example/" }),
+    m("fs-other", { operator: "East Prairie FS", website: "https://www.fscoops.example/east-prairie" }),
+    m("fs-path", { operator: "Grand Prairie FS", website: "https://www.fscoops.example/grand-prairie/grain" }),
+    m("nostate", { state: null, website: "https://nostate.example/" }),
+    m("province", { state: "ON", website: "https://prov.example/" }),
+  ];
+  const merged = manifests.map((x) => ({ place: "p-" + x.id, bids: [{ source: x.id }] }));
+  const t = targets({ manifests, merged });
+  assert.deepEqual(t.sites.map((x) => [x.key, x.ids]), [["acme.example", ["own"]],
+    ["fscoops.example/east-prairie", ["fs-other"]], ["fscoops.example/grand-prairie/grain", ["fs-path"]]]);
+  assert.equal(t.counts.otherCompany, 1);
+  assert.equal(t.counts.sharedDomain, 1, "a shared domain with no company path is skipped");
+  assert.equal(t.counts.noState, 2);
+  /* On a shared domain only the company's own path is read. */
+  assert.deepEqual(nextPages(`<a href="/grand-prairie/grain/contact">Contact</a><a href="/contact">Contact FS</a><a href="/about">About</a>`,
+    "https://fscoops.example/grand-prairie/grain", "/grand-prairie/grain"), ["https://fscoops.example/grand-prairie/grain/contact"]);
+});
+
+test("a site that does not name the board's own company gives it nothing (Winchester Ag on another co-op's site)", () => {
+  const html = `<h1>Wheaton Grain</h1><p>Main office: 715-555-0101</p>`;
+  const d = decide({ pages: [{ url: "https://wheaton.example/", html }],
+    targets: [{ id: "w", operator: "Winchester Ag Service", location: "Winchester", state: "WI" }], readOn: "2026-12-22" });
+  assert.equal(d.fill.size, 0);
+  assert.match(d.unsure.get("w"), /does not name this company/);
+  const ok = decide({ pages: [{ url: "https://w.example/", html: `<h1>Winchester Ag Service</h1><p>Main office: 715-555-0101</p>` }],
+    targets: [{ id: "w", operator: "Winchester Ag Service", location: "Winchester", state: "WI" }], readOn: "2026-12-22" });
+  assert.equal(ok.fill.get("w")?.phone, "715-555-0101");
+});
+
+test("every planted line that is not the elevator's own business number gives nothing", () => {
+  /* Every page names the company, so each case tests its own rule and not that one. */
+  const one = (html, o = {}) => decide({ pages: [{ url: "https://x.example/", html: `<h1>Acme Grain</h1>\n${html}` }],
+    targets: [{ id: "t", operator: "Acme Grain", location: "Town", state: "IA", ...o }], readOn: "2026-12-22" }).fill.get("t")?.phone ?? null;
+  const NOTHING = {
+    "fax after the number": `<p>319-555-0101 (fax)</p>`,
+    "fax after, no brackets": `<p>Office 319-555-0101 fax</p>`,
+    "fax in the tel text": `<p><a href="tel:3195550101">Fax 319-555-0101</a></p>`,
+    "cell after the number": `<p>319-555-0101 cell</p>`,
+    "cell in the tel text": `<p><a href="tel:3195550101">Cell: 319-555-0101</a></p>`,
+    "mobile after": `<p>Phone: 319-555-0101 (mobile)</p>`,
+    "a name before": `<p>John Smith 319-555-0101</p>`,
+    "a name after": `<p>319-555-0101 John Smith</p>`,
+    "a name after a tel link": `<p><a href="tel:3195550101">319-555-0101</a> - Mary Jones</p>`,
+    "a name below": `<p>319-555-0101</p><p>Mary Jones</p>`,
+    "a name above": `<p>Mary Jones</p><p>Grain: 319-555-0101</p>`,
+    "a manager": `<p>Manager: 319-555-0101</p>`,
+    "a manager's title after": `<p>319-555-0101, Elevator Manager</p>`,
+    "a staff card": `<div class="staff-card"><h4>Pat Q. Doe</h4><p>Grain: 319-555-0101</p></div>`,
+    "a team member": `<div class="team-member"><span>Merchandising</span><a href="tel:3195550101">319-555-0101</a></div>`,
+    "agronomy heading": `<h3>Agronomy</h3><p>319-555-0101</p>`,
+    "propane heading": `<h3>Propane</h3><p>Call 319-555-0101</p>`,
+    "feed heading": `<h2>Feed</h2><p>Office</p><p>319-555-0101</p>`,
+    "energy heading": `<h3>Energy</h3><p>Phone: 319-555-0101</p>`,
+    "insurance heading": `<h3>Insurance</h3><p>Phone: 319-555-0101</p>`,
+    "web designer": `<footer><p>Website by Prairie Web Design 319-555-0101</p></footer>`,
+    "designed by": `<p>Site designed by Acme Media, 319-555-0101</p>`,
+    "hotline": `<p>Ethics hotline: 319-555-0101</p>`,
+    "after hours": `<p>After hours emergency: 319-555-0101</p>`,
+    "another town": `<p>Othertown, IA 50000</p><p>Phone: 319-555-0101</p>`,
+    "toll-free": `<p>Phone: 800-555-0101</p>`,
+    "two grain lines": `<p>Grain: 319-555-0101</p><p>Grain desk: 319-555-0102</p>`,
+  };
+  for (const [name, html] of Object.entries(NOTHING)) assert.equal(one(html), null, name);
+  /* The same shapes that ARE the business still give the number. */
+  assert.equal(one(`<p>Town, IA 50000</p><p>Phone: 319-555-0101</p><p>Fax: 319-555-0102</p>`), "319-555-0101");
+  assert.equal(one(`<h3>Grain</h3><p>Phone: 319-555-0101</p>`), "319-555-0101");
+  assert.equal(one(`<p>Agronomy | Feed | Grain</p><p>Office: 319-555-0101</p>`), "319-555-0101");
+});
+
+test("a town named only in a menu or in 'Serving X' is no claim; West Bend and North Branch stay whole", () => {
+  const html = `<h1>Acme Grain</h1><nav><a href="/town">Town</a> <a href="/other">Other</a></nav>
+    <p>Serving Town and Other since 1910</p><p>Main office: 319-555-0101</p>
+    <div class="location"><p>Other, IA 50001</p><p>319-555-0102</p></div>`;
+  const tg = [{ id: "town", operator: "Acme Grain", location: "Town", state: "IA" }, { id: "other", operator: "Acme Grain", location: "Other", state: "IA" }];
+  const d = decide({ pages: [{ url: "https://x.example/", html }], targets: tg, readOn: "2026-12-22" });
+  assert.equal(d.fill.has("town"), false, "Town is only in the menu and a 'Serving' line");
+  assert.equal(d.fill.get("other")?.phone, "319-555-0102");
+  assert.deepEqual(townWords({ location: "West Bend" }), ["West Bend"]);
+  assert.deepEqual(townWords({ location: "North Branch" }), ["North Branch"]);
+  assert.deepEqual(townWords({ location: "Hastings Elevator" }), ["Hastings Elevator", "Hastings"]);
+  /* A West Bend number is not Bend's, nor the reverse. */
+  const wb = `<h1>Acme</h1><div><p>West Bend, IA</p><p>515-555-0101</p></div><div><p>Bend, IA</p><p>515-555-0102</p></div>`;
+  const d2 = decide({ pages: [{ url: "https://x.example/", html: wb }], readOn: "2026-12-22",
+    targets: [{ id: "wb", operator: "Acme", location: "West Bend", state: "IA" }, { id: "b", operator: "Acme", location: "Bend", state: "IA" }] });
+  assert.equal(d2.fill.get("wb")?.phone, "515-555-0101");
+});
+
+test("a bot check is a no on any status, and Cloudflare's passive script is not one", async () => {
+  for (const body of ["<html><script src=/.well-known/sgcaptcha/?r=x></script></html>", "<h1>Sorry, you have been blocked</h1>",
+    "<title>Human Verification</title>", "<title>Just a moment...</title>"])
+    for (const status of [200, 403, 404, 503]) {
+      const web = fakeWeb({ "https://elev.example/robots.txt": { status: 404 }, "https://elev.example/": { status, body } });
+      const r = await readSite(site("elev.example"), { fetchImpl: web, gate: clockGate().gate });
+      assert.equal(r.status, "refused", `${status}: ${body}`);
+    }
+  const newcoop = readFileSync(join(ROOT, "fixtures/newcoop-cashbids-2026-10-02.html"), "utf8");
+  assert.match(newcoop, /\/cdn-cgi\/challenge-platform\//, "the fixture carries the passive script");
+  assert.equal(botSign({ body: newcoop }), "", "the passive challenge-platform script is not a bot check");
+  const web = fakeWeb({ "https://elev.example/robots.txt": { status: 404 }, "https://elev.example/": { body: newcoop } });
+  assert.equal((await readSite(site("elev.example"), { fetchImpl: web, gate: clockGate().gate })).status, "read");
+  assert.equal(botSign({ headers: { "cf-mitigated": "challenge" }, body: "" }), "cf-mitigated: challenge");
+});
+
+test("robots.txt: a redirect off the site reads nothing; a 5xx or no answer is unreachable, not a no; the gap holds", async () => {
+  const off = fakeWeb({ "https://elev.example/robots.txt": { status: 301, headers: { location: "https://hosting.example/robots.txt" } },
+    "https://hosting.example/robots.txt": { body: "User-agent: *\nAllow: /\n" }, "https://elev.example/": { body: HOME } });
+  const r1 = await readSite(site("elev.example"), { fetchImpl: off, gate: clockGate().gate });
+  assert.equal(r1.status, "offsite");
+  assert.deepEqual(off.asked.map((a) => a.url), ["https://elev.example/robots.txt"]);
+  const five = fakeWeb({ "https://elev.example/robots.txt": { status: 503 }, "https://elev.example/": { body: HOME } });
+  const r2 = await readSite(site("elev.example"), { fetchImpl: five, gate: clockGate().gate });
+  assert.equal(r2.status, "unreachable");
+  assert.equal(five.asked.length, 1);
+  const dead = async () => { throw new Error("connect ETIMEDOUT"); };
+  assert.equal((await readSite(site("elev.example"), { fetchImpl: dead, gate: clockGate().gate })).status, "unreachable");
+  /* A same-site redirect is followed, ten seconds apart like every request. */
+  const same = fakeWeb({ "https://elev.example/robots.txt": { status: 301, headers: { location: "https://www.elev.example/robots.txt" } },
+    "https://www.elev.example/robots.txt": { body: "User-agent: *\nDisallow: /\n" } });
+  const { gate, waits } = clockGate();
+  assert.equal((await readSite(site("elev.example"), { fetchImpl: same, gate })).status, "robots");
+  assert.deepEqual(waits, [10_000]);
+});
+
+test("the record is written after every site, so a run cut short keeps what it asked", async () => {
+  const t = scratch();
+  try {
+    writeFileSync(join(t, "sources/zz-second.json"), JSON.stringify({ id: "zz-second", platform: "test", enabled: true, operator: "Second Grain",
+      location: "Mason", state: "MI", website: "https://zz.example/", phone: null }, null, 2) + "\n");
+    writeFileSync(join(t, "data/merged/zz-second.json"), JSON.stringify({ place: "zz-second", bids: [{ source: "zz-second" }] }));
+    const base = fakeWeb({ "https://elev.example/robots.txt": { status: 404 }, "https://elev.example/": { body: HOME },
+      "https://nope.example/robots.txt": { status: 404 }, "https://nope.example/": { status: 403 } });
+    let seen = null;
+    const web = async (url, opts) => {
+      if (url.startsWith("https://zz.example/")) {
+        seen = JSON.parse(readFileSync(join(t, LEDGER), "utf8"));
+        throw new Error("the runner was cancelled");
+      }
+      return base(url, opts);
+    };
+    await run({ root: t, fetchImpl: web, today: "2026-12-22", read: true, gapMs: 0, concurrency: 1, log: () => {} });
+    assert.ok(seen, "the last site was asked");
+    assert.equal(seen.hosts["elev.example"].status, "read", "the first site was on disk before the last was asked");
+    assert.equal(seen.hosts["nope.example"].status, "refused");
+  } finally { rmSync(t, { recursive: true, force: true }); }
+});
+
 /* ── the workflow: once, by hand, guards first ──────────────────────────── */
 
 test("the workflow runs only by hand, checks these rules before it asks, and commits through the shared push", () => {
@@ -341,4 +545,10 @@ test("the workflow runs only by hand, checks these rules before it asks, and com
   assert.match(y, /uses: \.\/\.github\/actions\/engine/);
   assert.match(y, /commit-and-push\.sh/);
   assert.doesNotMatch(y, /gradable/i);
+  /* The record is committed even when a later step fails; the numbers only after the guard passes. */
+  const rec = y.indexOf("- name: Commit the record"), guardStep = y.indexOf("- name: The roster guard"), nums = y.indexOf("- name: Commit the numbers");
+  assert.ok(rec > ask && guardStep > rec && nums > guardStep, "record, then guard, then numbers");
+  assert.match(y.slice(rec, guardStep), /if: always\(\)/);
+  assert.match(y.slice(rec, guardStep), /git add data\/own-site-phones\.json/);
+  assert.doesNotMatch(y.slice(rec, guardStep), /sources\//);
 });
