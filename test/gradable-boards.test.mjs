@@ -19,7 +19,10 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readFileSync, existsSync, readdirSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import { join } from "node:path";
+import { stoppedOf } from "../lib/sources.mjs";
 import {
   PARTNERS, fixturePathFor, reportPathFor, boardsToRead, readingFor,
   refusalFor, reportFrom, summarise, probeFetch, fetchBoard, isEnvironmentBlock,
@@ -275,21 +278,23 @@ test("and says so plainly when every crop is banded", () => {
 
 /* ---- the wiring ----------------------------------------------------------- */
 
-test("THE WORKFLOW REHEARSES BEFORE IT ASKS ANYBODY'S SITE", () => {
-  const y = readFileSync(new URL("../.github/workflows/gradable-boards.yml", import.meta.url), "utf8");
-  assert.match(y, /--rehearse test\/fixtures\/gradable-min\/poet-bigstonecity-board\.json/,
-    "the offline rehearsal was dropped, so a broken walk is found by 136 live requests");
-  assert.match(y, /node scripts\/gradable_boards\.mjs --selftest/);
-  assert.match(y, /permissions:\s*\n\s*contents: write/);
-  assert.match(y, /concurrency:\s*\n\s*group: gradable-boards/,
-    "two runs could write the same path");
-  assert.match(y, /default: false/, "commit is not defaulted off");
+test("THE READER IS NEVER RUN: its workflows are gone and no workflow names its scripts (stopped 2026-12-21)", () => {
+  /* The owner stopped reading gradable.com. The reader code stays, but nothing may start it:
+     the three workflows that ran it (gradable-boards, gradable-bootstrap, gradable-manifests)
+     were deleted on Dec 22 with the tests of their wiring, no other workflow may call its
+     scripts, and lib/sources.mjs keeps the platform in PLATFORM_STOPPED. */
+  const dir = fileURLToPath(new URL("../.github/workflows/", import.meta.url));
+  for (const f of ["gradable-boards.yml", "gradable-bootstrap.yml", "gradable-manifests.yml"])
+    assert.equal(existsSync(join(dir, f)), false, `${f} is back`);
+  const yml = readdirSync(dir).filter((n) => /\.ya?ml$/.test(n));
+  assert.ok(yml.length > 10, `only ${yml.length} workflows found`);
+  for (const f of yml)
+    assert.doesNotMatch(readFileSync(join(dir, f), "utf8"), /gradable[_-](boards|bootstrap|markets|manifests)\.mjs|gradable\.com/,
+      `${f} runs or asks the stopped reader`);
+  assert.ok(stoppedOf("gradable"), "gradable is not in PLATFORM_STOPPED");
 });
 
 test("the commit message's count is the script's own, not a second one", () => {
-  const y = readFileSync(new URL("../.github/workflows/gradable-boards.yml", import.meta.url), "utf8");
-  assert.match(y, /\$BOARDS_READ/, "the commit count no longer comes from the script");
-  assert.doesNotMatch(y, /grep -c/, "a second counter appeared in the workflow");
   const src = readFileSync(new URL("../scripts/gradable_boards.mjs", import.meta.url), "utf8");
   assert.match(src, /BOARDS_READ=\$\{report\.marketsRead\}/,
     "the script stopped handing the count to the shell");
@@ -299,9 +304,6 @@ test("A REHEARSAL CAN NEVER BE COMMITTED", () => {
   const src = readFileSync(new URL("../scripts/gradable_boards.mjs", import.meta.url), "utf8");
   assert.match(src, /if \(has\("write"\)\) throw new GradableRefused\(/,
     "--rehearse --write no longer refuses, so one board copied 136 times could be committed");
-  const y = readFileSync(new URL("../.github/workflows/gradable-boards.yml", import.meta.url), "utf8");
-  assert.match(y, /transport === "rehearsal"/,
-    "the commit gate no longer checks that a rehearsal did not reach it");
 });
 
 test("a limited run can never be committed either", () => {
