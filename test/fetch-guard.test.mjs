@@ -116,7 +116,7 @@ const before = (code, at, n = 60) => code.slice(Math.max(0, at - n), at);
    - lib/imap.mjs and scripts/alert-email.mjs are mail (TLS to the mail server);
    - scripts/regen-manifests.mjs imports this repository's own generator scripts by path. */
 const DOOR = "lib/safe-fetch.mjs";
-const CHILD_PROCESS_OK = new Set(["lib/cdp.mjs", "scripts/phone_column_guard.mjs", "scripts/capture-pages.mjs"]);
+const CHILD_PROCESS_OK = new Set(["lib/cdp.mjs", "scripts/phone_column_guard.mjs", "scripts/futures_column_guard.mjs", "scripts/capture-pages.mjs"]);
 const TLS_OK = new Set(["lib/imap.mjs", "scripts/alert-email.mjs"]);
 const DYNAMIC_IMPORT_OK = new Set(["scripts/regen-manifests.mjs"]);
 const NET_MODULES = /^(node:)?(http|https|http2|net|dgram|undici|ws|puppeteer|puppeteer-core|playwright|playwright-core|node-fetch|axios|got|tls)$/;
@@ -282,6 +282,7 @@ test("safeFetch follows exactly as fetch does, case by case", async () => {
       const u = new URL(req.url, "http://x");
       const loc = u.searchParams.get("loc"), st = Number(u.searchParams.get("st") || 0);
       if (u.pathname === "/raw") { res.writeHead(302, { location: Buffer.from("/caf\u00e9?x=1", "utf8").toString("latin1") }); return res.end(); }
+      if (u.pathname.startsWith("/pad-")) { res.writeHead(302, { location: { "/pad-lead": "   /f", "/pad-trail": "/f   ", "/pad-both": "  /f  ", "/pad-tab": "\t/f\t" }[u.pathname] }); return res.end(); }
       if (u.pathname === "/empty") { res.writeHead(302, { location: "" }); return res.end(); }
       if (st) { res.writeHead(st, loc !== null ? { location: loc } : {}); return res.end("redirect body"); }
       res.writeHead(200, { "content-type": "text/plain" });
@@ -310,6 +311,7 @@ test("safeFetch follows exactly as fetch does, case by case", async () => {
     ["307 keeps the POST and its body", `${B}/a?st=307&loc=/f`, post],
     ["308 keeps the POST and its body", `${B}/a?st=308&loc=/f`, post],
     ["another origin loses Authorization", `${B}/a?st=302&loc=${encodeURIComponent(`${L}/f`)}`, { headers: { authorization: "Bearer t" } }],
+    ["a Location with leading spaces is followed", `${B}/pad-lead`, {}],
     ["a relative chain", `${B}/a?st=302&loc=${encodeURIComponent(`/b?st=307&loc=${encodeURIComponent("../c")}`)}`, {}],
   ];
   const outcome = async (f) => {
@@ -326,6 +328,17 @@ test("safeFetch follows exactly as fetch does, case by case", async () => {
       const native = await outcome(() => fetch(url, opts));
       const ours = await outcome(() => safeFetch(url, opts));
       assert.deepEqual(ours, native, name);
+    }
+    /* A Location ending in spaces or a tab: fetch fails before any further hop.
+       Its cause text is an undici internal ("Cannot create property 'hash' ..."),
+       so the failure and every request the server saw are compared, and ours
+       must name the reason plainly. */
+    for (const p of ["/pad-trail", "/pad-both", "/pad-tab"]) {
+      const native = await outcome(() => fetch(`${B}${p}`));
+      const ours = await outcome(() => safeFetch(`${B}${p}`));
+      assert.match(native.error ?? "", /^TypeError: fetch failed \//, `fetch fails on ${p}`);
+      assert.equal(ours.error, "TypeError: fetch failed / Invalid URL", p);
+      assert.deepEqual(ours.seen, native.seen, p);
     }
   } finally { srv.close(); }
 });
