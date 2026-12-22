@@ -21,7 +21,7 @@ test("the host and every subdomain are stopped; a look-alike is not", () => {
   for (const u of ["https://notgradable.com/", "https://gradable.com.example.net/", "https://poet.com/grain",
                    "https://www.adm.com/", "https://example.org/?next=https://poet.gradable.com/", "not a url"])
     assert.equal(stoppedHostOf(u), null, u);
-  assert.deepEqual(STOPPED_HOST_URLS, ["*://gradable.com/*", "*://*.gradable.com/*"]);
+  assert.deepEqual(STOPPED_HOST_URLS, ["*://gradable.com/*", "*://*.gradable.com/*", "*://gradable.com:*", "*://*.gradable.com:*"]);
 });
 
 test("every browser read blocks the stopped host, the reset included", () => {
