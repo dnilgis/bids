@@ -433,6 +433,10 @@ export function shardOf(place, bids, town = null, phone = null, info = null, ids
            ...(ids ? { elevId: ids.elevId ?? null, fips: ids.fips ?? null,
                        fipsVia: ids.fipsVia ?? null, fipsSure: ids.fipsSure ?? null } : {}),
            operator: f.operator, branch: f.branch ?? null, phone: phone || null,
+           /* The board's reader family, from its first row (one board per
+              yard: every row of a shard is one source). null on a Barchart
+              shard, which has none. */
+           platform: bids.find((b) => b.platform)?.platform ?? null,
            city: f.city, town: town?.town ?? null,
            townVia: town?.townVia ?? null, state: f.state,
            lat: f.lat, lon: f.lon,
@@ -507,6 +511,13 @@ function row(o) {
     mappable: r5(o.lat) != null && r5(o.lon) != null && !!norm(o.state),
 
     via: o.via, source: o.source,
+    /* WHICH READER FAMILY THE SOURCE IS (sources/<id>.json `platform`, e.g.
+       "emmert-cash-bids", "bunge-email"), so a consumer can tell a board that
+       posts on its own clock from one read on the schedule without fetching
+       data/index.json. Only on rows that have one: a Barchart row has no
+       platform in this repository and gets none invented; `via` says what it
+       is. Kept off the other 20,000 rows' worth of nulls in merged-all.json. */
+    ...(o.platform ? { platform: o.platform } : {}),
     /* A board Sig pasted by hand from the elevator's own public page: when, and
        the words a page prints beside it. Only on those rows. */
     ...(o.pasted === true ? { pasted: true, pastedAt: o.pastedAt ?? null, postedFrom: o.postedFrom ?? null } : {}),
@@ -847,6 +858,9 @@ function readScraped(index, places, tally, nowMs, withdrawn = [], files = source
         /* Still "scrape": a paste is the elevator's own public board, first
            party, read by Sig instead of by us. `pasted` says how it came. */
         via: "scrape", source: id,
+        /* The same value feedVerdict was handed above: the board file's
+           manifest first, the index row second. */
+        platform: (files.get(id) ?? s).platform ?? s.platform ?? null,
         ...(pasted ? { pasted: true, pastedAt: s.pastedAt ?? s.observedAt ?? j.checkedAt,
                        postedFrom: s.pastedFrom ?? "posted from the elevator's public bid page" } : {}),
         sourceStatus: s.status, stale: fv.stale, ageHours: fv.ageH,
