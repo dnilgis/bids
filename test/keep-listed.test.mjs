@@ -40,6 +40,7 @@ test("validator: keepListed only true and only on a switched-off source", () => 
    file holding its old prices, and its street address marked for a re-check
    from the company's own site. ADM Abilene KS is the one we looked at. */
 import { readFileSync, readdirSync, existsSync } from "node:fs";
+import { spawnSync } from "node:child_process";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
@@ -85,6 +86,29 @@ test("ADM Abilene KS is pinned from the state licence list, not the stopped boar
     if (x.lat == null) { assert.ok(!g && places.unplaced[x.id], x.id); continue; }
     assert.ok(g && g.lat === x.lat && g.lon === x.lon && ["licence-list", "zip-centroid"].includes(g.via), x.id);
   }
+});
+
+test("the daily geocode build keeps a listing-only board's own pin (it dropped all 150 on 2026-12-22)", () => {
+  /* scripts/build_geocodes.py rebuilds places.json every morning from the enabled
+     manifests. The stopped boards are disabled, so the registries run of Dec 22
+     dropped the pins #62 gave them and the test above failed on main. The build
+     now carries each listing-only manifest's own pin, and says why when it has none. */
+  /* The ZIP table (pip zipcodes) is only read by the build itself; the test job has no
+     pip step, so an empty module stands in for it here and nothing of it is used. */
+  const py = `import sys, json, types; sys.modules.setdefault("zipcodes", types.ModuleType("zipcodes"))
+sys.path.insert(0, "scripts"); import build_geocodes as B
+for f in sys.argv[1:]:
+    print(json.dumps(B.listed_only_place(json.load(open(f)))))`;
+  const ids = ["adm-abileneks", ...stopped.filter((x) => x.lat == null).slice(0, 1).map((x) => x.id)];
+  const r = spawnSync("python3", ["-c", py, ...ids.map((id) => join("sources", `${id}.json`))], { cwd: ROOT, encoding: "utf8" });
+  assert.equal(r.status, 0, r.stderr);
+  const [abilene, none] = r.stdout.trim().split("\n").map((l) => JSON.parse(l));
+  assert.deepEqual(abilene, [{ lat: 38.9371, lon: -97.2063, precision: "town", via: "licence-list" }, null]);
+  assert.equal(none[0], null);
+  assert.match(none[1], /^no point on file: the stopped board's location list is no longer used/);
+  const src = readFileSync(join(ROOT, "scripts", "build_geocodes.py"), "utf8");
+  assert.match(src, /if s\.get\("enabled"\) is False:\n\s+if s\.get\("keepListed"\) is True:\n\s+listed_only\.append\(s\)/,
+    "a disabled listing-only manifest is skipped again, and its pin goes with it");
 });
 
 test("the directory names no platform for a stopped board", () => {
