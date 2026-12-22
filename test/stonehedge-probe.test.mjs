@@ -130,7 +130,7 @@ test("it waits between requests, honours Retry-After once, and does not retry a 
   assert.equal(seq.length, 0, "exactly three requests: 429, its one retry, and the 403 not retried");
   assert.ok(f.state.delayMs > 1000, "and it slowed down");
   assert.ok(seen.every((u) => u === UA));
-  assert.equal(UA, "agsist-bidreader/1.0 (+https://agsist.com; posted bid)");
+  assert.match(UA, /^AGSIST\/1\.0 /, "every reader names itself AGSIST/1.0 (B16)");
 });
 
 /* ---- a whole run, against a local server and a mocked browser ----------- */
