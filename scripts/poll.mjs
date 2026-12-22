@@ -54,12 +54,12 @@ import { capture, captureRendered, captureFetched } from "../lib/cdp.mjs";
 import { Breaker, Backoff, Skipped, isSkip, nextStreak, carriesStreak, botCheckMarks,
          botCheckWaiting as waitingOutBotCheck, refusalHolds, refusalWaiting as waitingOutRefusal,
          holdUntilFor, HostHold, isRefusalStatus, nextRefusedRuns, offNoteFor, turnedOff,
-         REFUSALS_TO_STOP, offCleared } from "../lib/breaker.mjs";
+         REFUSALS_TO_STOP, offCleared, hostHolds } from "../lib/breaker.mjs";
 import { adapterFor, optionsFor, withPageContext, SHARED_PAGES } from "../lib/adapters/index.mjs";
 import { readShared, describeQuotes, sharedWarnings } from "../lib/quotes.mjs";
 import { WITHDRAW_H, withdrawHFor } from "../lib/freshness.mjs";
 import { planLanes, drain } from "../lib/lanes.mjs";
-import { HostGate } from "../lib/hostgate.mjs";
+import { HostGate, gateKey } from "../lib/hostgate.mjs";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const DATA = join(ROOT, "data");
@@ -348,6 +348,8 @@ const botCheckWaiting = (k, at = Date.now()) => waitingOutBotCheck(botCheckSeen,
 const refusalHeld = refusalHolds(todo, prevRow, pageKeyOf);
 const refusalWaiting = (k, at = Date.now()) => waitingOutRefusal(refusalHeld, k, at);
 const hostHold = new HostHold();
+/* A host that answered 429 holds every page on it until its Retry-After (hostHolds). */
+const hostHeld = hostHolds([...prevRow.values()]);
 /* One request at a time per host, ten seconds apart (lib/hostgate.mjs). */
 const hostGate = new HostGate();
 
@@ -470,6 +472,12 @@ async function getPage(s) {
       + `We do not try to get past a site's bot check. Its last good file is untouched and still published while `
       + `it is inside the withdrawal window.`), { botCheckHeld: true });
   }
+  const heldUntil = hostHeld.get(gateKey(s.url));
+  if (heldUntil && Date.now() < heldUntil)
+    throw Object.assign(new Skipped(`not asked this pass: ${gateKey(s.url)} answered 429 (too many requests), and every `
+      + `board on that host waits until ${new Date(heldUntil).toISOString().slice(0, 16)}Z, as its Retry-After said `
+      + `(lib/breaker.mjs hostHolds). Its last good file is untouched and still published while it is inside the `
+      + `withdrawal window.`), { refusalHeld: true });
   if (refusalWaiting(key)) {
     const until = new Date(refusalHeld.get(key)).toISOString().slice(0, 16);
     throw Object.assign(new Skipped(`not asked this pass: ${new URL(s.url).host} answered 403 or 429 on every `
@@ -678,6 +686,8 @@ async function getPage(s) {
        one that answered anything but 403 or 429 means this is not a block. */
     if (refusals > 0 && !answeredOther)
       err.refusalHold = holdUntilFor(refusal.status, refusal.retryAfter);
+    /* A 429 holds the whole host on later passes too (hostHolds). */
+    if (refusals > 0 && !answeredOther && refusal.status === 429) err.holdHost = gateKey(s.url);
     throw err;
   })();
   pages.set(key, p);
@@ -883,6 +893,7 @@ async function readOne(s) {
               ...(prevRow.get(s.id)?.botCheckAt ? { botCheckAt: prevRow.get(s.id).botCheckAt } : {}),
               /* When this page may next be asked after refusing us; see REFUSAL_HOLD_H. */
               ...(prevRow.get(s.id)?.holdUntil ? { holdUntil: prevRow.get(s.id).holdUntil } : {}),
+              ...(prevRow.get(s.id)?.holdHost ? { holdHost: prevRow.get(s.id).holdHost } : {}),
               /* Refusals in a row, and the day it was turned off for them; see REFUSALS_TO_STOP. */
               ...(prevRow.get(s.id)?.refusedRuns && !offCleared(prevRow.get(s.id), s)
                 ? { refusedRuns: prevRow.get(s.id).refusedRuns } : {}),
@@ -938,6 +949,7 @@ async function readOne(s) {
     r.attemptedAt = now;
     delete r.botCheckAt;   /* the board answered: the bot check is over */
     if (!pasted) delete r.holdUntil;   /* and so is any refusal hold */
+    if (!pasted) delete r.holdHost;
     if (!pasted) { delete r.refusedRuns; delete r.offSince; delete r.offWhy; delete r.offClearedBy; }   /* and any run of refusals */
     if (pasted) {
       /* PUBLISHED FROM THE PASTE, AND SAYS SO. The live read still failed, so
@@ -1023,6 +1035,8 @@ async function readOne(s) {
        is held until the stamp; see REFUSAL_HOLD_H in lib/breaker.mjs. */
     if (e?.refusalHold) r.holdUntil = e.refusalHold;
     else if (!isSkip(e)) delete r.holdUntil;   /* it was asked and did not refuse */
+    if (e?.holdHost) r.holdHost = e.holdHost;
+    else if (!isSkip(e)) delete r.holdHost;
     countRefusal(r, e, s);
     /* THE INDEX GETS A SUMMARY; THE LOG GETS THE WHOLE THING.
        index.json is read by the dashboard and wants a line, so it keeps the

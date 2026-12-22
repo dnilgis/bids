@@ -222,3 +222,38 @@ test("the refusal count: a refusal adds, an answer clears, a skip carries; the n
   for (const s of [401, 403, 429]) assert.equal(isRefusalStatus(s), true, String(s));
   for (const s of [404, 500, 200]) assert.equal(isRefusalStatus(s), false, String(s));
 });
+
+/* A 429 IS THE HOST'S ANSWER, AND IT LASTS AS LONG AS RETRY-AFTER SAYS -- 2026-12-22.
+ * Landus: 51 boards on one host, each asked after the previous one's 429. */
+test("poll.mjs end to end: a 429 with Retry-After holds every board on that host on the next pass", { timeout: 240000 }, async () => {
+  const seen = [];
+  const srv = createServer((req, res) => {
+    seen.push(req.url);
+    res.writeHead(429, { "content-type": "text/html", "retry-after": "7200" });
+    res.end("<html><body>Too many requests</body></html>");
+  });
+  const port = await new Promise((r) => srv.listen(0, "127.0.0.1", () => r(srv.address().port)));
+  const T = mkdtempSync(join(tmpdir(), "host-hold-"));
+  try {
+    for (const d of ["scripts", "sources", "data"]) mkdirSync(join(T, d));
+    copyFileSync(join(ROOT, "scripts/poll.mjs"), join(T, "scripts/poll.mjs"));
+    symlinkSync(join(ROOT, "lib"), join(T, "lib"));
+    if (existsSync(join(ROOT, "package.json"))) copyFileSync(join(ROOT, "package.json"), join(T, "package.json"));
+    const base = JSON.parse(readFileSync(join(ROOT, "sources/adellcoop-adell.json"), "utf8"));
+    delete base.altUrls;
+    const a = { ...base, url: `http://127.0.0.1:${port}/board-a` };
+    writeFileSync(join(T, "sources", `${a.id}.json`), JSON.stringify(a, null, 2));
+    await runPoll(T);
+    assert.equal(seen.length, 1);
+    const row = JSON.parse(readFileSync(join(T, "data/index.json"), "utf8")).sources.find((x) => x.id === a.id);
+    assert.equal(row.holdHost, "127.0.0.1");
+    assert.ok(Date.parse(row.holdUntil) - Date.now() > 1.9 * 3600_000, "held as long as Retry-After said");
+    /* a second board on the same host, never asked before, is not asked either */
+    const b = { ...base, id: "adellcoop-second", url: `http://127.0.0.1:${port}/board-b` };
+    writeFileSync(join(T, "sources", `${b.id}.json`), JSON.stringify(b, null, 2));
+    const p2 = await runPoll(T);
+    assert.equal(seen.length, 1, `the host's other board was asked inside its Retry-After: ${seen.join(", ")}`);
+    const rb = JSON.parse(readFileSync(join(T, "data/index.json"), "utf8")).sources.find((x) => x.id === b.id);
+    assert.match(rb?.error ?? "", /answered 429 .* every board on that host waits/, p2.out.slice(-1500));
+  } finally { srv.close(); }
+});
