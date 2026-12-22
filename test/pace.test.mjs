@@ -2,6 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { pacedIn, paceOf, PLATFORM_PACE, captureOf, transportOf } from "../lib/sources.mjs";
+import { READ_WINDOW_MIN } from "../lib/schedule.mjs";
 import { captureFetched } from "../lib/cdp.mjs";
 
 const src = (id, platform = "landus") => ({ id, platform });
@@ -26,8 +27,10 @@ test("over a full rotation every location is asked once before any is asked twic
   assert.equal(new Set(asked).size, 12);
 });
 
-test("Landus is paced at five a pass and read with a plain request (no in-page fetch since 2026-12-21)", () => {
-  assert.deepEqual(PLATFORM_PACE.landus, { perPass: 5 });
+test("Landus is paced at ten a pass, fits its two-hour window, and is read with a plain request (2026-12-22)", () => {
+  assert.deepEqual(PLATFORM_PACE.landus, { perPass: 10 });
+  /* 51 locations, ten a pass, a pass every ten minutes: inside READ_WINDOW_MIN with passes to spare. */
+  assert.ok(Math.ceil(51 / PLATFORM_PACE.landus.perPass) * 10 <= READ_WINDOW_MIN - 30);
   assert.equal(paceOf("dtn-cs"), null);
   assert.equal(captureOf("landus"), "response");
   assert.equal(transportOf("landus"), "fetch");
@@ -41,14 +44,13 @@ test("captureFetched will not fetch across origins: their page makes same-origin
 
 import { acceptOf } from "../lib/sources.mjs";
 import { readFileSync as rf } from "node:fs";
-test("NEW Coop: a response is the board only when it carries the location headings (2026-10-02)", () => {
-  const accept = acceptOf("newcoop");
-  assert.equal(accept(rf(new URL("../fixtures/newcoop-cashbids-2026-10-02.html", import.meta.url), "utf8")), true);
-  assert.equal(accept("<html><head><title>Just a moment...</title></head><body></body></html>"), false);
+test("NEW Coop: no accept test is left to wait past its check page (2026-12-22); the cash grid keeps its own", () => {
+  assert.equal(acceptOf("newcoop"), null);
   assert.equal(acceptOf("dtn-cs"), null);
+  assert.equal(typeof acceptOf("agricharts-cashgrid-browser"), "function");
   /* and poll hands it to capture() */
   const poll = rf(new URL("../scripts/poll.mjs", import.meta.url), "utf8");
-  assert.match(poll, /capture\(\{ pageUrl: s\.browserPage, target: s\.url, timeoutMs: browserMs, accept: acceptOf\(s\.platform\) \}\)/);
+  assert.match(poll, /capture\(\{ pageUrl: s\.browserPage, target: s\.url, timeoutMs: waited, accept: acceptOf\(s\.platform\) \}\)/);
 });
 
 import { extract as dtnExtract, DtnCsEmpty, DtnCsRefused } from "../lib/adapters/dtn-cs.mjs";

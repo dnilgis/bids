@@ -31,7 +31,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 OUT = ROOT / "data" / "known-elevators.json"
 SRC = "https://raw.githubusercontent.com/dnilgis/agsist/main/data/elevator-directory.json"
-UA = "agsist-bidreader (+https://agsist.com; sig@farmers1st.com)"
+UA = "AGSIST/1.0 agsist-bidreader (+https://agsist.com; sig@farmers1st.com)"
 
 # Below this we assume something went wrong upstream rather than that a
 # hundred co-ops shut in a week.

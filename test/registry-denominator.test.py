@@ -149,8 +149,10 @@ if m:
 # earns a slower one, and nothing else earns anything — otherwise a 404 is
 # asked three times and every dead link costs a runner three round trips.
 check("ATTEMPTS = (" in SURVEY, "the attempt table is gone")
-check(SURVEY.count("lambda e:") >= 3, "the attempts are no longer individually gated")
-check('"403" in e' in SURVEY, "a refusal no longer earns a second identity")
+check(SURVEY.count("lambda e:") >= 2, "the attempts are no longer individually gated")
+check('"403" in e' not in SURVEY and "BROWSER_UA" not in SURVEY and "Mozilla" not in SURVEY,
+      "a refusal earns a second identity again (B16: a 403 is a no, never a browser label)")
+check(re.search(r'^UA = "AGSIST/1\.0 ', SURVEY, re.M), "the survey does not name itself AGSIST/1.0")
 check('"timed out" in e' in SURVEY, "a timeout no longer earns a slower attempt")
 check("redirect_target" in SURVEY, "the redirect reporter is gone")
 check('d.update(status=status, contentType=ctype, bytes=len(raw), ua=label)' in SURVEY,
@@ -474,13 +476,15 @@ def measured():
             check(not any("bond-FILLABLE" in r for r in roster),
                   "a bond form was offered as a roster")
         if "ZY" in got:
-            # THE WHOLE POINT OF THE RETRY. Kansas refused four candidates
-            # identically; this proves a filter on the user-agent is passed and
-            # recorded, rather than reported as a state that publishes nothing.
-            check(got["ZY"].get("status") == 200,
-                  "a page that refuses our user-agent was reported as unreachable")
-            check(got["ZY"].get("ua") == "browser",
-                  "the survey did not record that it took a second identity to get in")
+            # A REFUSAL IS A NO (B16, 2026-12-22). The walled page lets only a
+            # browser label in; the survey must record the refusal under its
+            # own label and never get in under another one.
+            check(got["ZY"].get("status") != 200,
+                  "a page that refuses our user-agent was read anyway: a second identity got in")
+            check(got["ZY"].get("ua") != "browser",
+                  "the survey took a browser identity after a refusal")
+            check("403" in str(got["ZY"].get("error", "")),
+                  "the refusal was not recorded as the page's answer")
         if "ZX" in got:
             check(got["ZX"].get("dataLinks"), "the weak page's link was not seen at all")
             check(not got["ZX"].get("looksLikeARoster"),
@@ -523,4 +527,4 @@ if fails:
     for f in fails:
         print("FAIL: %s" % f)
     sys.exit(1)
-print("survey: keeps its pages, sees PDFs, and asks twice only on a refusal")
+print("survey: keeps its pages, sees PDFs, and takes a refusal as a no")

@@ -73,8 +73,10 @@ async function main() {
     for (let i = 0; i < 4 && !j; i++) {
       try {
         const r = await fetch(url, { headers: { accept: "application/sparql-results+json",
-          "user-agent": "agsist-bids-county-sites/1.0 (https://agsist.com; one query per run)" }, signal: AbortSignal.timeout(90000) });
+          "user-agent": "AGSIST/1.0 agsist-bids-county-sites (+https://agsist.com; one query per run)" }, signal: AbortSignal.timeout(90000) });
         if (r.ok) j = await r.json(); else console.error(`wikidata HTTP ${r.status}`);
+        /* A refusal is a no: not asked again this run. */
+        if ([401, 403, 429].includes(r.status)) break;
       } catch (e) { console.error(`wikidata: ${e?.message ?? e}`); }
       if (!j) await new Promise((res) => setTimeout(res, 15000 * (i + 1)));
     }

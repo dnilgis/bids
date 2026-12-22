@@ -1,6 +1,9 @@
 #!/usr/bin/env node
 /* AGRICHARTS — IS THE 403 ABOUT US, OR ABOUT WHERE WE ARE STANDING?
  *
+ * SINCE 2026-12-22 IT ASKS ONLY AS AGSIST/1.0 (see PROFILES). The history below
+ * describes the old multi-label grid, which the owner ruled out.
+ *
  * WHAT IS ALREADY KNOWN, AND WHY THAT IS NOT ENOUGH
  *
  * AgriCharts is the largest single unread platform in this repository: 211
@@ -66,6 +69,7 @@
 
 import { writeFileSync, mkdirSync, readFileSync, existsSync } from "node:fs";
 import { join } from "node:path";
+import { UA } from "../lib/ua.mjs";   /* AGSIST/1.0, one label for every reader (B16) */
 
 /* ---------- flags ---------- */
 
@@ -151,46 +155,19 @@ export function urlsFrom(text) {
 
 /* ---------- profiles ---------- */
 
-/* WHAT EACH ONE IS FOR. The value of the grid is that the differences are
-   small and deliberate; a profile that changes two things at once cannot
-   answer anything.
+/* ONE PROFILE: WHO WE ARE -- 2026-12-22.
  *
- *   bidreader     exactly what scripts/poll.mjs sends. If the reader is ever
- *                 going to read this platform, this is the row that matters.
- *   cdp           exactly what lib/cdp.mjs sends — a real Chrome string with
- *                 our token appended. This is the profile that was refused on
- *                 2026-08-26, so it is the baseline the others are compared to.
- *   chrome        the same Chrome string with the token REMOVED and nothing
- *                 else changed. cdp vs chrome isolates the token by itself.
- *   browser       chrome plus the headers a real browser always sends. If
- *                 chrome fails and browser passes, they fingerprint the header
- *                 set rather than the UA string.
- *   bare          no user-agent at all. Some rules refuse only what they can
- *                 name; this is the other end of the range.
- */
-export const CHROME = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) "
-  + "Chrome/141.0.0.0 Safari/537.36";
-
+ * Until 2026-12-21 this grid also asked as a desktop Chrome (with and without
+ * our name, and with a browser's full header set) and with no label at all, to
+ * learn which disguise a refusal would let through. That is a browser's label on
+ * a reader and a way round a 403, and the owner rules both out (B16; a refusal
+ * is a no). The probe now asks only as the poll asks, and a 403 is recorded as
+ * their answer, not as a puzzle to solve. */
 export const PROFILES = {
-  bidreader: { "user-agent": "agsist-bidreader/1.0 (+https://agsist.com; posted bid)",
-               accept: "text/html" },
-  cdp:       { "user-agent": `${CHROME} agsist-bidreader (+https://agsist.com)`,
-               accept: "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8" },
-  chrome:    { "user-agent": CHROME,
-               accept: "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8" },
-  browser:   { "user-agent": CHROME,
-               accept: "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8",
-               "accept-language": "en-US,en;q=0.9",
-               "accept-encoding": "gzip, deflate, br",
-               "upgrade-insecure-requests": "1",
-               "sec-fetch-dest": "document", "sec-fetch-mode": "navigate",
-               "sec-fetch-site": "none", "sec-fetch-user": "?1",
-               "sec-ch-ua": '"Chromium";v="141", "Not?A_Brand";v="24"',
-               "sec-ch-ua-mobile": "?0", "sec-ch-ua-platform": '"Linux"' },
-  bare:      {},
+  bidreader: { "user-agent": UA, accept: "text/html" },
 };
 
-export const PROFILE_ORDER = ["bidreader", "cdp", "chrome", "browser", "bare"];
+export const PROFILE_ORDER = ["bidreader"];
 
 /* ---------- naming a fixture ---------- */
 
@@ -335,30 +312,17 @@ export function verdict({ rows, networkControl, platformControl }) {
   if (opened.length) {
     const winners = [...byProfile.entries()].filter(([, e]) => e.ok > 0)
       .map(([p, e]) => `${p} (${e.ok}/${e.n})`);
-    lines.push(`A DOOR IS OPEN. Profile(s) that got a 200: ${winners.join(", ")}.`);
+    lines.push(`IT ANSWERS. Profile(s) that got a 200: ${winners.join(", ")}.`);
     const losers = [...byProfile.entries()].filter(([, e]) => e.ok === 0).map(([p]) => p);
-    if (losers.length) {
-      lines.push(`Refused as before: ${losers.join(", ")}. The difference between those two `
-        + "sets IS the rule they are applying — read the header tables above and copy the "
-        + "smallest winning set into the reader, not the whole of it.");
-    }
-    if (byProfile.get("cdp")?.ok === 0 && byProfile.get("chrome")?.ok > 0) {
-      lines.push("cdp failed and chrome passed on the same string minus our token: they are "
-        + "matching on \"agsist-bidreader\". lib/cdp.mjs and scripts/poll.mjs both send it.");
-    }
-    if (byProfile.get("chrome")?.ok === 0 && byProfile.get("browser")?.ok > 0) {
-      lines.push("chrome failed and browser passed: the user-agent alone is not enough for "
-        + "them; they want the header set a browser sends.");
-    }
+    if (losers.length) lines.push(`Refused: ${losers.join(", ")}. A refusal is a no; no other label is tried.`);
     return { call: "client", lines };
   }
 
   const codes = [...new Set(rows.map((r) => r.status ?? r.error).filter(Boolean))];
   const allRefused = rows.length > 0 && rows.every((r) => r.status === 403);
   if (allRefused) {
-    lines.push("REFUSED IDENTICALLY BY EVERY PROFILE. Five different clients, one address, "
-      + "one second apart, all 403 — while the network control answered normally. "
-      + "The client is not the variable.");
+    lines.push("REFUSED. Every board refused our honest request (AGSIST/1.0), while the network "
+      + "control answered normally.");
     if (platformControl && platformControl.status === 500) {
       lines.push("The platform control (a subdomain that does not exist) still answered 500, "
         + "which is AgriCharts' own \"no mobile site\" reply. So their application IS seeing "
@@ -373,9 +337,8 @@ export function verdict({ rows, networkControl, platformControl }) {
         + "rather than the 500 measured on 2026-08-26, so the shape of their refusal has "
         + "changed since; do not read the rest of this against the old note without saying so.");
     }
-    lines.push("NEXT LEVER IS EGRESS, not headers. Nothing in this repository's reader can "
-      + "fix a block on the address range it runs in, and no further user-agent is worth "
-      + "trying. That is a decision to take deliberately, not a patch.");
+    lines.push("A REFUSAL IS A NO. The reader does not ask these boards again and does not try "
+      + "another label, address or route to get past it (B16; owner, 2026-12-21).");
     return { call: "network", lines };
   }
 
@@ -427,7 +390,7 @@ async function quotesRun(cfg) {
   const desktop = quoteFixtureName(base, "x") !== "agricharts-quotes-x.html";
   /* The desktop capture asks as the poller asks (the bidreader user-agent),
      because the point is to learn whether the poller itself will be answered. */
-  const profile = desktop ? PROFILES.bidreader : PROFILES.chrome;
+  const profile = desktop ? PROFILES.bidreader : PROFILES.bidreader;
   console.log(`AGRICHARTS QUOTES CAPTURE — ${cfg.only ? cfg.only.length : QUOTE_PAGES.length} `
     + `page(s) from ${base}${desktop ? " (desktop site, bidreader user-agent)" : ""}`);
   console.log("These are CBOT's numbers, not the operator's, so one host answers for all 211.\n");
@@ -492,7 +455,7 @@ export async function main(argv = process.argv.slice(2)) {
      branches before one is resolved -- a missing probe list must not stop it. */
   if (cfg.quotes) {
     console.log(`── NETWORK CONTROL  ${cfg.control}`);
-    const nc = await ask(cfg.control, PROFILES.chrome, cfg.timeoutMs);
+    const nc = await ask(cfg.control, PROFILES.bidreader, cfg.timeoutMs);
     console.log(`   ${nc.ok ? `${nc.status} ${nc.bytes}B in ${nc.ms}ms` : nc.error}\n`);
     if (!nc.ok || nc.status >= 400) {
       console.log("INCONCLUSIVE. The runner could not reach the control host, so nothing below "
@@ -531,13 +494,13 @@ export async function main(argv = process.argv.slice(2)) {
   console.log(`Profiles, in order: ${profiles.join(", ")}\n`);
 
   console.log(`── NETWORK CONTROL  ${cfg.control}`);
-  const networkControl = await ask(cfg.control, PROFILES.chrome, cfg.timeoutMs);
+  const networkControl = await ask(cfg.control, PROFILES.bidreader, cfg.timeoutMs);
   console.log(`   ${networkControl.ok ? `${networkControl.status} ${networkControl.bytes}B in ${networkControl.ms}ms`
                                        : networkControl.error}\n`);
 
   console.log(`── PLATFORM CONTROL  ${PLATFORM_CONTROL}`);
   console.log("   (a subdomain that does not exist; 500 was AgriCharts' own reply on 2026-08-26)");
-  const platformControl = await ask(PLATFORM_CONTROL, PROFILES.chrome, cfg.timeoutMs);
+  const platformControl = await ask(PLATFORM_CONTROL, PROFILES.bidreader, cfg.timeoutMs);
   console.log(`   ${platformControl.ok ? `${platformControl.status} ${platformControl.bytes}B  server=${platformControl.server || "?"}`
                                        : platformControl.error}\n`);
 
