@@ -9,7 +9,7 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync, writeFileSync, mkdtempSync, mkdirSync, rmSync, existsSync } from "node:fs";
+import { readFileSync, writeFileSync, readdirSync, mkdtempSync, mkdirSync, rmSync, existsSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -306,6 +306,17 @@ test("an own-site claim stands only where the run that read the site backs it", 
   assert.equal(ownSiteSourced({ ...m, phoneSource: { ...m.phoneSource, url: "https://vg.agricharts.com/elev" } }, ledger), false, "a page off the site");
   assert.equal(ownSiteSourced({ ...m, phoneSource: "the elevator's own site" }, ledger), false, "words alone");
   assert.equal(ownSiteSourced({ ...m, phone: null }, ledger), false);
+});
+
+test("every manifest that says its phone came from its own site is backed by the run that read it", () => {
+  const ledger = existsSync(join(ROOT, LEDGER)) ? JSON.parse(readFileSync(join(ROOT, LEDGER), "utf8")) : { hosts: {} };
+  const bad = [];
+  for (const f of readdirSync(join(ROOT, "sources")).filter((n) => n.endsWith(".json"))) {
+    const m = JSON.parse(readFileSync(join(ROOT, "sources", f), "utf8"));
+    if (m.phoneSource == null) continue;
+    if (!ownSiteSourced(m, ledger)) bad.push(f);
+  }
+  assert.deepEqual(bad, [], "own-site claims no run record backs (file names only)");
 });
 
 /* ── the workflow: once, by hand, guards first ──────────────────────────── */

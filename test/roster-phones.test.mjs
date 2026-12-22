@@ -27,6 +27,7 @@ import { fileURLToPath } from "node:url";
 import { rosterContactLeft, ownPhoneCited, COPIED_FROM_ROSTER, operatorPublishes, digits10, isGroupKey, buildGroups, phoneKeys, stripContact }
   from "../lib/roster-phones.mjs";
 import { cleanLabels } from "../lib/clean-phones.mjs";
+import { ownSiteSourced } from "../lib/own-site-phones.mjs";
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
 const json = (p) => JSON.parse(readFileSync(join(ROOT, p), "utf8"));
@@ -49,10 +50,15 @@ const rosterRowsLeaking = (rows) => rows.filter((r) => rosterContactLeft(r).leng
    same number (geocodes/agricharts-published.json), which is the operator
    publishing it, not us copying the roster. */
 const PUBLISHED = json("geocodes/agricharts-published.json");
-function manifestPhoneProblem(m, groupOfId = groupOf, registry = places.registry || {}, published = PUBLISHED) {
+/* An elevator's own website, read once (scripts/own-site-phones.mjs, Dec 22):
+   a number with phoneSource kind "own-site" stays only where that run's
+   record says it read that very site that day and filled this very board. */
+const OWN_SITE = existsSync(join(ROOT, "data/own-site-phones.json")) ? json("data/own-site-phones.json") : { hosts: {} };
+function manifestPhoneProblem(m, groupOfId = groupOf, registry = places.registry || {}, published = PUBLISHED, ownSite = OWN_SITE) {
   const d = digits10(m.phone);
   if (!d) return null;
   if (operatorPublishes(m, published)) return null;
+  if (ownSiteSourced(m, ownSite)) return null;
   if (COPIED_FROM_ROSTER.test(m.note ?? "") && !ownPhoneCited(m.note)) return "its note says the phone is the roster's";
   const g = groupOfId.get("src:" + m.id);
   if (!g) return null;
@@ -185,6 +191,14 @@ test("a manifest whose number was the roster's publishes no phone", () => {
     note: "Company, branch, town, state, ZIP and phone are copied verbatim from data/known-elevators.json." };
   assert.equal(manifestPhoneProblem(copied, g, reg, pub), null, "the operator's own page prints the same number");
   assert.match(manifestPhoneProblem({ ...copied, locationId: 8 }, g, reg, pub), /roster's/, "another location's number");
+  /* Read on the elevator's own site: stays where the run's record backs it, and a bare claim does not. */
+  const own = { id: "t-a", website: "https://t-a.example/bids", phone: "319-555-0101", note: "",
+    phoneSource: { kind: "own-site", url: "https://t-a.example/contact", readOn: "2026-12-22", label: "Grain office" } };
+  const rec = { hosts: { "t-a.example": { status: "read", on: "2026-12-22", filled: ["t-a"] } } };
+  assert.equal(manifestPhoneProblem(own, g, reg, {}, rec), null, "the number printed on its own site");
+  assert.match(manifestPhoneProblem(own, g, reg, {}, { hosts: {} }), /shared its number/, "an own-site claim no run backs");
+  assert.match(manifestPhoneProblem({ ...own, note: "Company, branch, town, state, ZIP and phone are copied verbatim from data/known-elevators.json." },
+    g, reg, {}, { hosts: { "t-a.example": { ...rec.hosts["t-a.example"], filled: [] } } }), /roster's/, "a roster copy with a claim on top");
 });
 
 test("the poll's copies follow a withheld manifest", () => {
