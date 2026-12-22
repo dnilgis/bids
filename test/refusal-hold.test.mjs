@@ -29,7 +29,12 @@ test("Retry-After is read as seconds or a date, and the hold is clamped to 10 mi
   assert.equal(retryAfterMs("soon", now), null);
   assert.equal(holdUntilFor(429, "120", now), "2026-10-27T01:10:00.000Z", "never sooner than 10 minutes");
   assert.equal(holdUntilFor(429, "7200", now), "2026-10-27T03:00:00.000Z");
-  assert.equal(holdUntilFor(429, String(99 * 3600), now), new Date(now + MAX_RETRY_AFTER_H * 3600_000).toISOString());
+  /* honoured in full past the old 6-hour cap, up to a week */
+  assert.equal(MAX_RETRY_AFTER_H, 168);
+  assert.equal(holdUntilFor(429, String(99 * 3600), now), new Date(now + 99 * 3600_000).toISOString(), "99 hours is 99 hours");
+  assert.equal(holdUntilFor(429, String(6 * 3600 + 60), now), new Date(now + (6 * 3600 + 60) * 1000).toISOString(), "no 6-hour ceiling");
+  assert.equal(holdUntilFor(429, "Sat, 31 Oct 2026 01:00:00 GMT", now), "2026-10-31T01:00:00.000Z", "a date four days out is kept");
+  assert.equal(holdUntilFor(429, String(30 * 24 * 3600), now), new Date(now + 168 * 3600_000).toISOString(), "past a week, a week");
   assert.equal(holdUntilFor(403, "60", now), new Date(now + REFUSAL_HOLD_H * 3600_000).toISOString(), "a 403's Retry-After is not a promise");
   assert.equal(holdUntilFor(429, null, now), new Date(now + REFUSAL_HOLD_H * 3600_000).toISOString());
 });

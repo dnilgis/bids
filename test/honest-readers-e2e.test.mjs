@@ -226,3 +226,81 @@ test("C: captureRendered and captureFetched end on a 401, 403 or 429 with the st
     assert.ok(t1 - t0 < 20000 && Date.now() - t1 < 20000, "a refusal ends the read; it does not wait out the clock");
   } finally { srv.close(); }
 });
+
+/* ---- the checker's second round (Dec 22): iframes, redirects ---- */
+
+test("1: a 403 in an iframe (same host or another) is not the site saying no: capture and captureFetched still read the board",
+  { skip: browser ? false : "no browser on this machine", timeout: 180000 }, async () => {
+  const { capture, captureFetched } = await import("../lib/cdp.mjs");
+  const srv = createServer((req, res) => {
+    if (req.url.startsWith("/ad")) { res.writeHead(403, { "content-type": "text/html" }); return res.end("<html><body>Forbidden</body></html>"); }
+    if (req.url.startsWith("/api/v1/bids")) { res.writeHead(200, { "content-type": "application/json" }); return res.end('{"bids":[1,2,3]}'); }
+    if (req.url.startsWith("/page")) {
+      res.writeHead(200, { "content-type": "text/html" });
+      return res.end(`<!doctype html><html><body>
+        <iframe src="/ad/same-host"></iframe><iframe src="http://localhost:${port}/ad/other-host"></iframe>
+        <script>setTimeout(() => fetch("/api/v1/bids").catch(() => {}), 300);</script></body></html>`);
+    }
+    res.writeHead(404); res.end();
+  });
+  const port = await listen(srv);
+  try {
+    const got = await capture({ pageUrl: `http://127.0.0.1:${port}/page`, target: `http://127.0.0.1:${port}/api/v1/bids`, browser, timeoutMs: 30000 });
+    assert.equal(got.body, '{"bids":[1,2,3]}');
+    const f = await captureFetched({ pageUrl: `http://127.0.0.1:${port}/page`, target: `http://127.0.0.1:${port}/api/v1/bids`, browser, timeoutMs: 30000 });
+    assert.equal(f.body, '{"bids":[1,2,3]}');
+  } finally { srv.close(); }
+});
+
+test("1: poll.mjs: a board page with a 403 iframe gets no refusal count", { skip: browser ? false : "no browser on this machine", timeout: 300000 },
+  async () => {
+  const srv = createServer((req, res) => {
+    if (req.url.startsWith("/ad")) { res.writeHead(403, { "content-type": "text/html" }); return res.end("<html><body>Forbidden</body></html>"); }
+    if (req.url.startsWith("/api/bids")) { res.writeHead(200, { "content-type": "application/json" }); return res.end('{"not":"a board"}'); }
+    res.writeHead(200, { "content-type": "text/html" });
+    res.end(`<!doctype html><html><body><iframe src="/ad/x"></iframe><iframe src="http://localhost:${port}/ad/y"></iframe>
+      <script>setTimeout(() => fetch("/api/bids").catch(() => {}), 300);</script></body></html>`);
+  });
+  const port = await listen(srv);
+  const bushel = JSON.parse(readFileSync(join(ROOT, "sources/chsdakotaplainsag-clairecity.json"), "utf8"));
+  const m = { ...bushel, id: "bushel-iframe", browserPage: `http://127.0.0.1:${port}/page`, url: `http://127.0.0.1:${port}/api/bids` };
+  const T = scratch([m], "iframe-403");
+  try {
+    const p = await runPoll(T);
+    const r = rowOf(T, m.id);
+    assert.ok(r, p.out.slice(-1500));
+    assert.doesNotMatch(r.error ?? "", /HTTP 403|refused: /, p.out.slice(-1500));
+    assert.equal(r.refusedRuns, undefined, "an iframe's 403 counted as the board refusing");
+    assert.equal(r.holdUntil, undefined);
+  } finally { srv.close(); }
+});
+
+test("2: a redirect to another host that is refused there is a refusal for that board, and a 429 holds the final host (browser and fetch)",
+  { skip: browser ? false : "no browser on this machine", timeout: 300000 }, async () => {
+  const srv = createServer((req, res) => {
+    if (req.url.startsWith("/go-403")) { res.writeHead(302, { location: `http://localhost:${port}/page-403` }); return res.end(); }
+    if (req.url.startsWith("/go-429")) { res.writeHead(302, { location: `http://localhost:${port}/board-429` }); return res.end(); }
+    if (req.url.startsWith("/page-403")) { res.writeHead(403, { "content-type": "text/html" }); return res.end("<html><body>Forbidden</body></html>"); }
+    if (req.url.startsWith("/board-429")) { res.writeHead(429, { "content-type": "text/html", "retry-after": "1200" }); return res.end("<html><body>Slow down</body></html>"); }
+    res.writeHead(404); res.end();
+  });
+  const port = await listen(srv);
+  const bushel = JSON.parse(readFileSync(join(ROOT, "sources/chsdakotaplainsag-clairecity.json"), "utf8"));
+  const b = { ...bushel, id: "bushel-redirect403", browserPage: `http://127.0.0.1:${port}/go-403`, url: `http://127.0.0.1:${port}/api/x` };
+  const f = { ...adell(), id: "adellcoop-redirect429", url: `http://127.0.0.1:${port}/go-429` };
+  const T = scratch([b, f], "redirect");
+  try {
+    const t0 = Date.now();
+    const p = await runPoll(T);
+    assert.ok(Date.now() - t0 < 40000, `the refusal ended the read; it did not wait out the clock: ${Math.round((Date.now() - t0) / 1000)}s`);
+    const rb = rowOf(T, b.id), rf = rowOf(T, f.id);
+    assert.match(rb.error, /localhost:\d+ answered HTTP 403/, p.out.slice(-1500));
+    assert.equal(rb.refusedRuns, 1);
+    assert.ok(Date.parse(rb.holdUntil) > Date.now(), "held");
+    assert.match(rf.error, /redirected to http:\/\/localhost:\d+\/board-429\) -> HTTP 429/, p.out.slice(-1500));
+    assert.equal(rf.refusedRuns, 1);
+    assert.equal(rf.holdHost, "localhost", "the host that said 429 is the one held");
+    const h = Date.parse(rf.holdUntil) - Date.now();
+    assert.ok(h > 18 * 60_000 && h < 21 * 60_000, `held for its Retry-After (20 min): ${Math.round(h / 60_000)} min`);
+  } finally { srv.close(); }
+});
