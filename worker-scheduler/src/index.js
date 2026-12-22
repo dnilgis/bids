@@ -132,7 +132,7 @@ function routeFor(cron) {
   const workflows = ROUTES[cron];
   return { workflows: workflows ?? [DEFAULT_WORKFLOW], unmatchedCron: !workflows };
 }
-const UA = "AGSIST/1.0 agsist-bid-scheduler (+https://agsist.com; sig@farmers1st.com)";
+const UA = "AGSIST/1.0 agsist-bid-scheduler (+https://agsist.com)";
 
 async function dispatch(env, why, workflow = DEFAULT_WORKFLOW) {
   if (!env.GH_PAT) return { ok: false, status: 0, why, workflow, detail: "GH_PAT is not set on this Worker" };

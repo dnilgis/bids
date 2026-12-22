@@ -117,7 +117,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 OUT = ROOT / "data" / "registries.json"
-UA = "AGSIST/1.0 agsist-bidreader (+https://agsist.com; sig@farmers1st.com)"
+UA = "AGSIST/1.0 agsist-bidreader (+https://agsist.com)"
 
 # THE ROUTES, NAMED. Adding a state is adding a row; adding a SHAPE is adding
 # a branch, and a row that names a shape with no branch has to fail loudly
