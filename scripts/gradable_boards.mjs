@@ -198,7 +198,8 @@ export function readingFor(market, body, url) {
  * transport that fails a third of the time reads as "those elevators posted
  * nothing today", which is the failure mode this repository exists to prevent.
  * ------------------------------------------------------------------------- */
-export const UA = "bids/1.0 (+https://github.com/dnilgis/bids)";
+import { UA } from "../lib/ua.mjs";   /* AGSIST/1.0, one label for every reader (B16) */
+export { UA };
 
 export async function fetchBoard(url, fetchImpl = fetch) {
   let res;

@@ -119,7 +119,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from redact_secrets import redact_emails  # noqa: E402  (a saved page keeps no person's address)
 OUT = ROOT / "data" / "registries.json"
-UA = "agsist-bidreader (+https://agsist.com)"
+UA = "AGSIST/1.0 agsist-bidreader (+https://agsist.com)"
 
 # THE ROUTES, NAMED. Adding a state is adding a row; adding a SHAPE is adding
 # a branch, and a row that names a shape with no branch has to fail loudly

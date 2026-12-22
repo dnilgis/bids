@@ -72,7 +72,8 @@ import { createHash } from "node:crypto";
 import { captureAll, redactUrl } from "../lib/cdp.mjs";
 import { redactBody, FALLBACK_PATHS } from "./discover.mjs";
 
-export const UA = "agsist-bidreader/1.0 (+https://agsist.com; posted bid)";
+import { UA } from "../lib/ua.mjs";   /* AGSIST/1.0, one label for every reader (B16) */
+export { UA };
 export const MAX_PAGES = 4;
 
 /* ---------- arguments ---------- */

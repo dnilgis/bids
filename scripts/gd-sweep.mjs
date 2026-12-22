@@ -34,7 +34,7 @@ const flag = (n, d = null) => { const i = args.indexOf(`--${n}`); return i === -
 const BASE = flag("base", "https://marketplace.graindiscovery.com/api");
 const CONC = Math.max(1, Math.min(8, Number(flag("concurrency", 4))));
 const DELAY = Math.max(0, Number(flag("delay", 150)));
-const UA = "agsist-bids/1.0 (+https://agsist.com)";
+import { UA } from "../lib/ua.mjs";   /* AGSIST/1.0, one label for every reader (B16) */
 
 /* NAME -> THE SHAPES A TOKEN ACTUALLY TAKES.
    Observed: "albertleaelevator" (lower, squashed), "stLawrenceGrain" (camel),

@@ -48,16 +48,15 @@ test("every row proves itself: cash = (futures + basis) / 100, to the cent the b
   assert.ok(rows.some((r) => r.cash * 100 === r.futuresPrice + r.basisCents));
 });
 
-test("the page is the board by the accept check; the www check page is not", () => {
-  assert.equal(acceptOf("newcoop")(PAGE), true);
-  assert.equal(acceptOf("newcoop")('<!DOCTYPE html><html><head><title>Just a moment...</title></head><body></body></html>'), false);
+test("no browser read is left for NEW Cooperative: no accept test that waited past its check page (2026-12-22)", () => {
+  assert.equal(acceptOf("newcoop"), null);
 });
 
 for (const [id, name] of THREE) {
   test(`${id}: its source reads newcoop.com and publishes every row of "${name}" from the Nov 18 page`, () => {
     const m = src(id);
     assert.equal(m.url, BOARD_URL);
-    assert.equal(m.browserPage, BOARD_URL);
+    assert.equal(m.browserPage, undefined);
     const { sources } = loadSources([m]);
     assert.equal(sources.length, 1);
     const built = buildFile(PAGE, { now: "2026-11-18T02:18:25.842Z", sourceUrl: m.url, source: toConfig(sources[0]), extract: adapterFor("newcoop", null) });
@@ -71,7 +70,7 @@ test("every NEW Cooperative source reads the address without www", () => {
   assert.equal(ids.length, 69);
   for (const f of ids) {
     const m = JSON.parse(readFileSync(new URL(`sources/${f}`, ROOT), "utf8"));
-    assert.deepEqual([m.url, m.browserPage], [BOARD_URL, BOARD_URL], f);
+    assert.deepEqual([m.url, m.browserPage], [BOARD_URL, undefined], f);
   }
 });
 

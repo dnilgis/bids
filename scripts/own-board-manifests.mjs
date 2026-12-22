@@ -40,7 +40,7 @@ const CAPTURED = "2026-10-02";
 
 export const SITES = {
   newcoop: { platform: "newcoop", url: NEWCOOP_URL, extract: newcoop, fixture: `fixtures/newcoop-cashbids-${CAPTURED}.html`,
-             names: ["NEW Cooperative, Inc.", "New Cooperative, Inc."], operator: "NEW Cooperative, Inc.", website: "https://www.newcoop.com/", homeStates: ["IA"], browserPage: NEWCOOP_URL,
+             names: ["NEW Cooperative, Inc.", "New Cooperative, Inc."], operator: "NEW Cooperative, Inc.", website: "https://www.newcoop.com/", homeStates: ["IA"],   /* no browserPage: its browser read ended 2026-12-22 (a 403 is a no) */
              /* The 2026-10-02 fixture was captured at www.newcoop.com/cash-bids. Since 2026-11-18 the board is read
                 at newcoop.com/cash-bids (no www, see lib/adapters/newcoop.mjs), so a note names the address the
                 capture really came from, not the one read now. */

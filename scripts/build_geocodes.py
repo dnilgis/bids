@@ -73,7 +73,7 @@ KNOWN = ROOT / "data" / "known-elevators.json"
 REGISTRIES = ROOT / "data" / "registries.json"
 
 CENSUS = "https://geocoding.geo.census.gov/geocoder/locations/onelineaddress"
-UA = "agsist-bidreader (+https://agsist.com)"
+UA = "AGSIST/1.0 agsist-bidreader (+https://agsist.com)"
 
 
 def slug(t):

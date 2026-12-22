@@ -53,7 +53,7 @@ import { plausible, platformHost } from "../lib/agricharts-published.mjs";
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
 const SOURCES = join(ROOT, "sources");
-const UA = "agsist-bidreader/1.0 (+https://agsist.com; posted bid)";
+import { UA } from "../lib/ua.mjs";   /* AGSIST/1.0, one label for every reader (B16) */
 
 /* ---------- flags ---------- */
 

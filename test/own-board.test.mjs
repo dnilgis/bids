@@ -60,9 +60,9 @@ test("both platforms are registered, fetched with a plain GET, read as html", ()
     assert.equal(wireOf(p), "html");
     assert.equal(methodOf(p), "GET");
   }
-  /* newcoop.com answers a plain fetch with 403 and a browser with the board
-     (first live poll, 2026-10-02). Nexus answered the plain fetch. */
-  assert.equal(transportOf("newcoop"), "browser");
+  /* newcoop.com answers a plain fetch with 403. The browser read that got past
+     it went on 2026-12-22: a 403 is a no. Nexus answered the plain fetch. */
+  assert.equal(transportOf("newcoop"), "fetch");
   assert.equal(transportOf("nexus"), "fetch");
 });
 
