@@ -190,9 +190,19 @@ test("every POET manifest carries a coordinate and a corn band, and no guess", (
     const m = byId.get(s.locationId);
     assert.ok(m, `${s.id} names a market id not in their bootstrap`);
     /* THEIRS, TO THE LAST DIGIT. A coordinate that has been rounded, nudged or
-       re-geocoded is no longer the measurement it claims to be. */
-    assert.equal(s.lat, m.lat, s.id);
-    assert.equal(s.lon, m.lon, s.id);
+       re-geocoded is no longer the measurement it claims to be.
+       EXCEPT A BOARD WE STOPPED READING (keepListed, 2026-12-22): nothing from
+       their location list stays. No street address, no ZIP, and a pin from the
+       state licence list or the town centre, stated as such (pinFrom). */
+    if (s.keepListed === true) {
+      assert.equal(s.address, null, s.id);
+      assert.equal(s.zip, null, s.id);
+      assert.ok(!(s.lat === m.lat && s.lon === m.lon), `${s.id} still carries their coordinate`);
+      assert.match(s.pinFrom ?? "", /^(Pinned at|No pin:)/, s.id);
+    } else {
+      assert.equal(s.lat, m.lat, s.id);
+      assert.equal(s.lon, m.lon, s.id);
+    }
     assert.equal(s.location, m.city, `${s.id} town must be their normalised city`);
     assert.equal(s.state, m.state, s.id);
     assert.equal(s.cashRounding ?? null, m.cashRounding, `${s.id} mode must be their declaration`);
