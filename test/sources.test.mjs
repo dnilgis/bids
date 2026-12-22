@@ -12,7 +12,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { validBand, roundingRule, futuresScale, Refused } from "../lib/board.mjs";
 import { ADAPTERS } from "../lib/adapters/index.mjs";
 import { normLocationId } from "../lib/parse.mjs";
-import { COORD_BOX, validateSource } from "../lib/sources.mjs";
+import { COORD_BOX, validateSource, NOT_READ } from "../lib/sources.mjs";
 import { countryOfState } from "../lib/currency.mjs";
 
 const dir = new URL("../sources/", import.meta.url);
@@ -44,7 +44,9 @@ for (const f of files) {
     }
     for (const k of listing ? ["operator", "location", "platform"] : ["operator", "location", "platform", "url"])
       assert.equal(typeof s[k], "string", `${k} must be a string`);
-    assert.ok(s.platform in ADAPTERS, `no adapter for platform "${s.platform}"`);
+    /* A listing-only record may name "not-read" (no reader at all); anything else names a platform
+       with an adapter, listing or not. */
+    assert.ok(s.platform in ADAPTERS || (listing && s.platform === NOT_READ), `no adapter for platform "${s.platform}"`);
     if (!listing) {
       assert.match(s.url, /^https:\/\//, "http would put a cash board on an unauthenticated wire");
 

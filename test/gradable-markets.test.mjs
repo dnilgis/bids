@@ -446,9 +446,11 @@ test("THE MANIFEST CARRIES THEIR COUNTRY, from their own country_code", () => {
 });
 
 test("THE COMMITTED ADM REPORT BUILDS 122 MANIFESTS THAT ALL LOAD", () => {
-  /* The end of the chain, on the real thing. data/gradable/adm-boards.json was
-     written by a run that read 122 of ADM's boards over a plain fetch on
-     2026-09-15. No stand-in, no fixture I wrote: the file in this repository.
+  /* The end of the chain. test/fixtures/gradable-min/adm-boards.json is a
+     SYNTHETIC boards report (2026-12-22): 122 readings built by readingFor from
+     made-up boards in the shape of the 2026-09-15 run, with made-up ids, names
+     and row counts and the crops, currencies, units and rounding modes of that
+     run. The report a run would write, without a number read from a board.
      Every earlier version of this builder produced manifests lib/sources.mjs
      refused — 152 of 152 on the first, then 2 of 122 on the fifth. */
   const path = new URL("../test/fixtures/gradable-min/adm-boards.json", import.meta.url);

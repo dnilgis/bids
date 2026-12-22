@@ -1,20 +1,14 @@
-/* THE GRADABLE ADAPTER, AGAINST THE BYTES POET ACTUALLY SERVED.
+/* THE GRADABLE ADAPTER, AGAINST FIXTURES IN THE SHAPE THEIR BOARD SERVES.
  *
- * fixtures/gradable-poet-bigstonecity.json is the 6,281-byte body of
- *   poet.gradable.com/api/commodities/v2/merchandising/instruments/market/900107091
- * captured in discover run 92448519432 on 2026-09-07, and
- * fixtures/gradable-poet-bootstrap.json is the 202,283-byte body of their
- * bootstrap from run 92448826700. Neither is edited, except that the
- * bootstrap's staff contact lists were emptied and the phone numbers and
- * addresses in its announcement text blanked (see redactContacts in
- * scripts/gradable_bootstrap.mjs); nothing here reads them.
- *
- * 2026-12-21: READS OF gradable.com STOPPED and those captures left the
- * repository. The tests now read reduced
- * copies in test/fixtures/gradable-min/: the same markets, ids, codes,
- * addresses, coordinates and rounding settings the code reads, and nothing
- * else. Every contact, phone, email, announcement and office-hours field is
- * gone. The byte counts above describe the originals.
+ * 2026-12-21: READS OF THIS PLATFORM STOPPED, and every capture left the
+ * repository. 2026-12-22: the fixtures in test/fixtures/gradable-min/ are
+ * SYNTHETIC. The board (poet-bigstonecity-board.json) keeps the field layout
+ * of an instruments response, with made-up prices, ids and timestamps built so
+ * cash = futures + basis + offset on every row. The bootstraps keep the market
+ * list's layout, towns and rounding settings, with made-up market ids, ext ids
+ * and instrument counts. No contact, phone, email, announcement or office-hours
+ * field is in any of them. Every expected number below is computed from these
+ * inputs, not remembered from a capture.
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -38,7 +32,7 @@ const URL_ = "https://poet.gradable.com/api/commodities/v2/merchandising/instrum
 
 /* --- the board --------------------------------------------------------- */
 
-test("the captured board reads, and every row carries all three numbers", () => {
+test("the fixture board reads, and every row carries all three numbers", () => {
   const rows = extract(BOARD, URL_);
   assert.equal(rows.length, 5);
   for (const r of rows) {
@@ -49,16 +43,16 @@ test("the captured board reads, and every row carries all three numbers", () => 
 });
 
 test("futures_bid is DOLLARS and futuresPrice is CENTS", () => {
-  /* Their 5.3675 is 536.75c. Getting this backwards is a hundredfold error
+  /* The fixture's 4.4875 is 448.75c. Getting this backwards is a hundredfold error
      that still looks like a price, which is the worst kind. */
   const r = extract(BOARD, URL_)[0];
-  assert.equal(r.futuresPrice, 536.75);
-  assert.equal(r.cash, 4.66, "cash stays in dollars");
-  assert.equal(r.basisCents, -70);
+  assert.equal(r.futuresPrice, 448.75);
+  assert.equal(r.cash, 3.86, "cash stays in dollars");
+  assert.equal(r.basisCents, -62);
 });
 
 test("the identity holds on every row, and the residual is floor", () => {
-  /* 5.3675 + (-0.7) + their own -0.0075 offset = 4.66 exactly. checkIdentity
+  /* 4.4875 + (-0.62) + the row's own -0.0075 offset = 3.86 exactly. checkIdentity
      does not know about the offset, so what it sees is +0.75c and +0.25c —
      the eighths remainder, always in the buyer's favour, never negative. */
   const rows = extract(BOARD, URL_);
@@ -145,7 +139,7 @@ test("only a mode that has been SEEN on a board is enabled", () => {
   assert.equal(poet.length, 35);
   /* 2026-12-21: the owner stopped every read of gradable.com after Gradable's Dec 18 letter. With every
      POET board held for that stated reason, no rounding mode is enabled, so the counts below do not apply. */
-  const STOP = /stopped all reads of gradable\.com/;
+  const STOP = /stopped all reads of this board on 2026-12-21/;
   if (poet.every((s) => !s.enabled && STOP.test(s._pending ?? ""))) return;
   const enabledBy = {};
   for (const s of poet.filter((x) => x.enabled))
@@ -214,10 +208,10 @@ test("their offset is the residual, and it is NOT applied", () => {
 });
 
 test("two rows on the same contract at the same price do not collapse", () => {
-  /* Big Stone City posts "Oct '26" and "Nov '26", both ZCZ6, both 4.79. Keyed
+  /* The fixture posts "Oct '26" and "Nov '26", both ZCZ6, both 4.00. Keyed
      on the contract month alone they are one row and a farmer loses a window. */
   const rows = extract(BOARD, URL_);
-  const same = rows.filter((r) => r.cash === 4.79);
+  const same = rows.filter((r) => r.cash === 4.00);
   assert.equal(same.length, 2);
   assert.notEqual(same[0].delivery, same[1].delivery);
   assert.equal(new Set(rows.map((r) => r.delivery)).size, rows.length);
@@ -246,7 +240,7 @@ test("a row missing a number is skipped, never defaulted to zero", () => {
   const ins = parseBody(BOARD).instruments;
   const rows = extract(JSON.stringify({ instruments: [{ ...ins[0], cash_bid: null }, ins[1]] }), URL_);
   assert.equal(rows.length, 1);
-  assert.equal(rows[0].cash, 4.79);
+  assert.equal(rows[0].cash, 4.00);
 });
 
 test("an HTML error page is refused as not JSON, not reported as no bids", () => {
@@ -325,7 +319,7 @@ test("their bootstrap names every plant, with a coordinate for each", () => {
     assert.match(String(x.state), /^[A-Z]{2}$/, `${x.displayName} has no state`);
     assert.ok(x.marketId != null && x.city && x.zip, JSON.stringify(x));
   }
-  assert.equal(live.reduce((a, x) => a + (x.publicInstruments ?? 0), 0), 2449);
+  assert.equal(live.reduce((a, x) => a + (x.publicInstruments ?? 0), 0), 1195);
 });
 
 test("a demo market is not an elevator", () => {
@@ -353,11 +347,9 @@ test("the board URL is built from the market id, not typed", () => {
 
 /* --- ADM: a second partner, and what it does NOT declare ---------------- */
 /*
- * fixtures/gradable-adm-bootstrap.json is the 783,632-byte body of
- *   adm.gradable.com/api/commodities/merchandising/bootstrap
- * captured whole on 2026-09-15 by the `gradable bootstrap` workflow and
- * committed as d84e3de. It is not edited, except for the same staff-contact
- * redaction as POET's (redactContacts in scripts/gradable_bootstrap.mjs).
+ * test/fixtures/gradable-min/adm-bootstrap.json is ADM's market list in the
+ * bootstrap's layout, with synthetic market ids, ext ids and instrument counts
+ * (2026-12-22; see the header of this file).
  *
  * It is here because POET alone could not have caught either of the two bugs
  * below. Both are the same shape: a field POET happens to carry on every one
@@ -684,11 +676,11 @@ test("POET'S PUBLISHED NUMBERS DO NOT MOVE — only the provenance sharpens", ()
   const rows = extract(readFileSync(new URL("../test/fixtures/gradable-min/poet-bigstonecity-board.json", import.meta.url), "utf8"),
                        boardUrl(900107091, "poet"));
   assert.equal(rows.length, 5);
-  /* THESE FIVE ARE MEASURED off fixtures/gradable-poet-bigstonecity.json, not
+  /* THESE FIVE ARE READ off test/fixtures/gradable-min/poet-bigstonecity-board.json, not
      remembered. The first version of this line carried five numbers I had
      written down from nothing, and this assertion is what caught them — which
      is the whole reason a pin like this exists. */
-  assert.deepEqual(rows.map((r) => r.cash), [4.66, 4.79, 4.79, 4.83, 4.96],
+  assert.deepEqual(rows.map((r) => r.cash), [3.86, 4.00, 4.00, 4.07, 4.19],
     "a cash figure moved — 35 live POET boards just changed");
   assert.equal(rows.every((r) => r.identityCheckable), true);
   assert.equal(rows.every((r) => r.currency === "USD"), true);

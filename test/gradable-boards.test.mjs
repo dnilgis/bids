@@ -129,7 +129,7 @@ test("fetchBoard marks a thrown connection as not reached", async () => {
 /* ---- 2. the measurement --------------------------------------------------- */
 
 test("THE COMMITTED POET BOARD READS TO ITS MEASURED MODE", () => {
-  /* Big Stone City's five rows carry +0.75c and +0.25c and nothing else, which
+  /* The fixture board's five rows carry +0.75c and +0.25c and nothing else, which
      is floor and only floor — and its bootstrap independently declares
      always_down. Both numbers are in the report; neither is derived from the
      other. */
