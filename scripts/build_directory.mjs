@@ -620,6 +620,7 @@ for (const [loser, winner] of yardGone) {
                                st: (s?.state || "").toUpperCase() || null, op: s?.operator || null, loc: s?.location || null });
 }
 writeLedger(LEDGER, idsOut.ledger);
+const liveIds = new Set(idsOut.ids.values());   // every drawn row's elevId this build
 const COUNTIES = loadCounties(join(ROOT, "vendor", "census-counties", "counties.geo.json"));
 const fipsTally = { withFips: 0, sure: 0, byVia: {}, licenceDisagreesWithPoint: 0, why: {} };
 for (let i = 0; i < elevators.length; i++) {
@@ -640,11 +641,17 @@ for (let i = 0; i < elevators.length; i++) {
     fipsTally.why[w] = (fipsTally.why[w] ?? 0) + 1;
   }
   elevators[i] = { id: e.id, elevId: idsOut.ids.get(e.id), ...e, ...f };
-  /* The folded row's own permanent id, so anything joined to it can follow it here. */
+  /* The folded row's own permanent id, so anything joined to it can follow it here.
+     An entry whose id is another drawn row's is not listed: that id is not folded here, it is live there.
+     2026-12-22, the real case: Barchart's "ADM Grain, Des Moines (Soy Processing)" was folded by phone into
+     midiowa-admdsm on Dec 21 and, new to the ledger, took that board's id (rule 6). Next day adm-desmoinesia,
+     now listed and not read, named the row in sameAsKnown, and listed it as folded with midiowa-admdsm's
+     live id, so downstream would have folded a live row's id into a second board. */
   if (e.mergedFrom)
     elevators[i].mergedFrom = e.mergedFrom.map((m) => ({ id: m.id, elevId: idsOut.ledger.get(m.id)?.id ?? null,
                                                           rule: m.rule, why: m.why }))
-      .filter((m) => !(m.rule === "declared" && (!m.elevId || m.elevId === elevators[i].elevId)));
+      .filter((m) => !(m.rule === "declared" && (!m.elevId || m.elevId === elevators[i].elevId)))
+      .filter((m) => !(m.elevId && m.elevId !== elevators[i].elevId && liveIds.has(m.elevId)));
   if (elevators[i].mergedFrom && !elevators[i].mergedFrom.length) delete elevators[i].mergedFrom;
 }
 
