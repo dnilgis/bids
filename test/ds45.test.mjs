@@ -1,12 +1,14 @@
 /* CME DS-45: NO EXCHANGE FUTURES PRICE IN WHAT THIS REPOSITORY COMMITS.
  *
  * The rule is lib/ds45.mjs (owner's decision, 2026-12-21: comply without a
- * licence, live now). The real cases below are main's own files of
- * 2026-12-21: Big River's Boyceville board (data/boyceville.json, the futures
- * column 448.75 on every corn row), the refusals data/index.json carried for
- * Keystone Fremont, CHS Drayton and Frontier Ag Brewster (and the status page
- * and directory built from them), and the line CHS Ostrander carried, which
- * is not about futures and must come through untouched.
+ * licence, live now). The cases below are main's own files of 2026-12-21,
+ * shape and wording as committed: Big River's Boyceville board
+ * (data/boyceville.json), the refusals data/index.json carried for Keystone
+ * Fremont, CHS Drayton and Frontier Ag Brewster (and the status page and
+ * directory built from them), and the line CHS Ostrander carried, which is not
+ * about futures and must come through untouched. EVERY PRICE IN THIS FILE IS
+ * SYNTHETIC: the futures figures (and cash and basis that sum to them) are made
+ * up, so this file commits no exchange price either.
  *
  * What is pinned: the board files and the merged feed keep every row, its
  * cash and its basis, with the futures key present and null; a sentence keeps
@@ -30,7 +32,7 @@ import { rowsFromCapture, residualCents } from "../lib/rounding.mjs";
 const ROOT = new URL("..", import.meta.url).pathname;
 const read = (p) => readFileSync(join(ROOT, p), "utf8");
 
-/* data/boyceville.json on main, 2026-12-21 (pricedAt 19:30:37Z), first three rows. */
+/* data/boyceville.json on main, 2026-12-21 (pricedAt 19:30:37Z), first three rows; synthetic prices. */
 const BOYCEVILLE = {
   schema: "cashbidssingle/1", currency: "USD", currencyVia: "declared",
   source: { name: "Big River Resources", location: "Boyceville", locationId: "2121",
@@ -40,17 +42,18 @@ const BOYCEVILLE = {
   checkedAt: "2026-12-21T23:11:52.863Z", pricedAt: "2026-12-21T19:30:37.865Z", status: "ok", count: 3,
   otherLocationsOnPage: [],
   bids: [
-    { seq: 0, commodity: "Corn", delivery: "December", futuresMonth: "Mar 27", cash: 3.8875, basisDollars: -0.6, basisCents: -60, futuresPriceCents: 448.75 },
-    { seq: 1, commodity: "Corn", delivery: "January", futuresMonth: "Mar 27", cash: 3.9275, basisDollars: -0.56, basisCents: -56, futuresPriceCents: 448.75 },
-    { seq: 2, commodity: "Corn", delivery: "February", futuresMonth: "Mar 27", cash: 3.9475, basisDollars: -0.54, basisCents: -54, futuresPriceCents: 448.75 },
+    { seq: 0, commodity: "Corn", delivery: "December", futuresMonth: "Mar 27", cash: 3.4125, basisDollars: -0.6, basisCents: -60, futuresPriceCents: 401.25 },
+    { seq: 1, commodity: "Corn", delivery: "January", futuresMonth: "Mar 27", cash: 3.4525, basisDollars: -0.56, basisCents: -56, futuresPriceCents: 401.25 },
+    { seq: 2, commodity: "Corn", delivery: "February", futuresMonth: "Mar 27", cash: 3.4725, basisDollars: -0.54, basisCents: -54, futuresPriceCents: 401.25 },
   ],
 };
 
-/* data/index.json on main, 2026-12-21: `error` as committed (cut at 300 characters by poll.mjs). */
+/* data/index.json on main, 2026-12-21: `error` worded as committed (cut at 300 characters by
+   poll.mjs), with synthetic numbers in place of the quotes. */
 const REFUSALS = {
-  "keystonecooperative-fremontmi": "2 of 2 testable row(s) fail cash - basis = futures: Corn: October @C7Z cash 4.45 basis -0.4 -> 485c but quoted 484.75c (-0.25c) Corn: November @C7Z cash 4.45 basis -0.4 -> 485c but quoted 484.75c (-0.25c) 2 of 2 is not a minority, so the rows that balanced do not prove the columns are right. Refusin",
-  "chsdrayton-drayton": "1 of 19 testable row(s) fail cash - basis = futures: Soybeans: Feb 2027 ZSH27 cash 12.38 basis -0.55 -> 1293c but quoted 1294.25c (+1.25c) last trade 2026-12-21T19:32:04Z Worst is 1.25c. That is more than the two ticks a board read mid-update can account for, so this is not a torn read -- but the si",
-  "frontierag-brewster": "1 of 4 testable row(s) fail cash - basis = futures: Soybeans: New Crop 26 @S6X cash 11.33 basis -1.1 -> 1243c but quoted 12430c (+11187c) Worst is 11187c. That is more than the two ticks a board read mid-update can account for, so this is not a torn read -- but the size alone does not say what it is",
+  "keystonecooperative-fremontmi": "2 of 2 testable row(s) fail cash - basis = futures: Corn: October @C7Z cash 3.98 basis -0.4 -> 438c but quoted 437.75c (-0.25c) Corn: November @C7Z cash 3.98 basis -0.4 -> 438c but quoted 437.75c (-0.25c) 2 of 2 is not a minority, so the rows that balanced do not prove the columns are right. Refusin",
+  "chsdrayton-drayton": "1 of 19 testable row(s) fail cash - basis = futures: Soybeans: Feb 2027 ZSH27 cash 10.38 basis -0.55 -> 1093c but quoted 1094.25c (+1.25c) last trade 2026-12-21T19:32:04Z Worst is 1.25c. That is more than the two ticks a board read mid-update can account for, so this is not a torn read -- but the si",
+  "frontierag-brewster": "1 of 4 testable row(s) fail cash - basis = futures: Soybeans: New Crop 26 @S6X cash 9.33 basis -1.1 -> 1043c but quoted 10430c (+9387c) Worst is 9387c. That is more than the two ticks a board read mid-update can account for, so this is not a torn read -- but the size alone does not say what it is",
 };
 const NOT_FUTURES = "parsed 57 bids but none for location ee5bcd18-9b30-4aee-b05b-8e23165003f9. The page contained: Absolute Energy (763c2bfb-10d8-44ca-9f4d-50e3a6647964), Collins, Mississippi (80772e62-3bae-4b9c-af6a-f55bb36e0b7f), Fairmont (a33375fe-cbce-4927-88fe-b5398968b4ed), Mankato (2bfedd6e-f9c5-49fd-9621-5d23a3";
 
@@ -77,7 +80,7 @@ test("an hourly snapshot is HH:05 Central and shows 15 minutes later, not before
 
 test("a value with no tag never qualifies; a tagged one only once its time has come", () => {
   const now = "2026-12-22T14:00:00Z";
-  for (const t of [null, undefined, 448.75, {}, { kind: "last", at: "2026-12-21T19:30:00Z" }])
+  for (const t of [null, undefined, 401.25, {}, { kind: "last", at: "2026-12-21T19:30:00Z" }])
     assert.equal(mayPublish(t, now), false, JSON.stringify(t));
   assert.equal(mayPublish({ kind: "settle", date: "2026-12-21" }, now), true);
   assert.equal(mayPublish({ kind: "settle", date: "2026-12-22" }, now), false);
@@ -89,7 +92,7 @@ test("a value with no tag never qualifies; a tagged one only once its time has c
 test("Boyceville's board as published: every row, its cash and basis, the key, and no futures price", () => {
   const out = publicBoardFile(BOYCEVILLE);
   assert.notEqual(out, BOYCEVILLE, "a copy, not an edit of the board the check used");
-  assert.equal(BOYCEVILLE.bids[0].futuresPriceCents, 448.75, "the checked board is left as it was");
+  assert.equal(BOYCEVILLE.bids[0].futuresPriceCents, 401.25, "the checked board is left as it was");
   assert.equal(out.bids.length, 3);
   assert.equal(out.count, 3);
   for (const [i, b] of out.bids.entries()) {
@@ -114,15 +117,15 @@ test("the merged feed keeps every row with futuresCents null", () => {
 
 test("a futures column that moved under the same cash and basis is not a price change, and the rule is not one either", () => {
   /* poll.mjs compares the published projection of both sides. The committed
-     file still has 448.75 the first time; the next read quotes 449.25. */
+     file still has 401.25 the first time; the next read quotes 401.75. */
   const before = BOYCEVILLE;
   const after = { ...BOYCEVILLE, checkedAt: "2026-12-22T15:40:00.000Z", pricedAt: "2026-12-22T15:40:00.000Z",
-    bids: BOYCEVILLE.bids.map((b) => ({ ...b, futuresPriceCents: 449.25 })) };
+    bids: BOYCEVILLE.bids.map((b) => ({ ...b, futuresPriceCents: 401.75 })) };
   const v = decide(publicBoardFile(before), publicBoardFile(after), { attemptedAt: "2026-12-22T15:40:00.000Z" });
   assert.equal(v.changed, false);
   assert.equal(v.file.pricedAt, BOYCEVILLE.pricedAt, "pricedAt is carried, not restamped");
   assert.ok(v.file.bids.every((b) => b.futuresPriceCents === null), "and what would be written carries none");
-  const moved = { ...after, bids: [{ ...after.bids[0], cash: 3.8975, basisDollars: -0.59, basisCents: -59 }, ...after.bids.slice(1)] };
+  const moved = { ...after, bids: [{ ...after.bids[0], cash: 3.4225, basisDollars: -0.59, basisCents: -59 }, ...after.bids.slice(1)] };
   assert.equal(decide(publicBoardFile(before), publicBoardFile(moved), { attemptedAt: after.checkedAt }).changed, true,
     "a new cash and basis still is");
 });
@@ -148,14 +151,14 @@ test("every sentence the readers write with a quote in it", () => {
   /* The templates in lib/board.mjs, lib/quotes.mjs and the adapters, filled
      with the numbers of the refusals above. */
   const cases = [
-    "cash 4.45 - basis -0.4 implies 485c and ZCZ27 is quoted at 484.75c, 0.25c away (limit 0.5c)",   // landus, qtmarket
-    "cash minus basis implies 485c and the nearest quoted corn contract, ZCZ27, is 484.75c, 0.25c away", // fivestar
-    "Corn October at Fremont implies 485c from cash 4.45 and basis -40c, and the nearest quoted corn contract is "
-      + "ZCZ27 at 484.75c — 0.25c away. The widest ",                                              // agricharts
-    "cash (4.45) and quoted future (484.75c) say 0.25c. ",                                      // board
-    "futures price 484.75c disagrees with the 3 other row(s) of corn on this board (median 485c)", // stonehedge
-    "Yellow Corn Fall 2026: bid 4.43 is not futures 4.81 + basis -0.38",                        // bunge-email
-    "ZSH27 last trade: agricharts-feed 1294.25c at 2026-12-21T19:32:04Z, agsist 1294c at null (more than one tick, 0.25c)", // quotes
+    "cash 3.98 - basis -0.4 implies 438c and ZCZ27 is quoted at 437.75c, 0.25c away (limit 0.5c)",   // landus, qtmarket
+    "cash minus basis implies 438c and the nearest quoted corn contract, ZCZ27, is 437.75c, 0.25c away", // fivestar
+    "Corn October at Fremont implies 438c from cash 3.98 and basis -40c, and the nearest quoted corn contract is "
+      + "ZCZ27 at 437.75c — 0.25c away. The widest ",                                              // agricharts
+    "cash (3.98) and quoted future (437.75c) say 0.25c. ",                                      // board
+    "futures price 437.75c disagrees with the 3 other row(s) of corn on this board (median 438c)", // stonehedge
+    "Yellow Corn Fall 2026: bid 3.93 is not futures 4.31 + basis -0.38",                        // bunge-email
+    "ZSH27 last trade: agricharts-feed 1094.25c at 2026-12-21T19:32:04Z, agsist 1094c at null (more than one tick, 0.25c)", // quotes
   ];
   for (const s of cases) {
     const t = scrubText(s);
@@ -163,7 +166,7 @@ test("every sentence the readers write with a quote in it", () => {
     assert.doesNotMatch(t, /\b(futures|future|fut|quoted)(?: at)? \(?\d/, t);
     assert.deepEqual(leaks({ s: t }), [], t);
   }
-  assert.match(scrubText(cases[5]), /bid 4\.43 is not futures x \+ basis -0\.38/, "the bid and basis are Bunge's own");
+  assert.match(scrubText(cases[5]), /bid 3\.93 is not futures x \+ basis -0\.38/, "the bid and basis are Bunge's own");
 });
 
 test("the status page: titles and text lose the figures, the markup does not change", () => {
@@ -171,15 +174,15 @@ test("the status page: titles and text lose the figures, the markup does not cha
     + `<span title="this source declares identityAlternative &quot;stonehedge:x&quot; 12c">ok</span>`;
   const [out, n] = scrubHtml(html);
   assert.equal(n, 1);
-  assert.doesNotMatch(out, /1294\.25c|1293c|1\.25c/);
+  assert.doesNotMatch(out, /1094\.25c|1093c|1\.25c/);
   assert.match(out, /&quot;stonehedge:x&quot; 12c/, "an escaped quote mark is not a futures quote");
   assert.equal(out.replace(/title="[^"]*"/g, "").length, html.replace(/title="[^"]*"/g, "").length);
 });
 
 test("an index row: every string in it, nested or not", () => {
   const row = { id: "chsdrayton-drayton", error: REFUSALS["chsdrayton-drayton"], phone: "7014543331",
-    unreconciled: [{ why: "cash 12.38 - basis -0.55 implies 1293c and ZSH27 is quoted at 1294.25c, 1.25c away" }],
-    withheld: [{ commodity: "Soybeans", rows: 2, why: "quoted future (1294.25c)" }] };
+    unreconciled: [{ why: "cash 10.38 - basis -0.55 implies 1093c and ZSH27 is quoted at 1094.25c, 1.25c away" }],
+    withheld: [{ commodity: "Soybeans", rows: 2, why: "quoted future (1094.25c)" }] };
   assert.equal(scrubDeep(row), 3);
   assert.deepEqual(leaks(row), []);
   assert.equal(row.phone, "7014543331", "nothing that is not about futures moves");
@@ -288,8 +291,9 @@ test("every board and merged file committed on main comes out of the guard's rul
     boards++; rows += o.bids.length;
   }
   assert.ok(boards > 1000 && rows > 10000, `${boards} files, ${rows} rows`);
-  /* Main on 2026-12-21: these two, and only these two, post the futures price as their cash. */
-  for (const id of ["auroracooperative-futuresmarkets", "wfware-wfwarecompanyinc"])
+  /* Main on 2026-12-21: these three, and only these, post the futures price as their cash
+     (valleyunited-buxton's Dec 8 board, still committed, is the third). */
+  for (const id of ["auroracooperative-futuresmarkets", "wfware-wfwarecompanyinc", "valleyunited-buxton"])
     assert.ok(panels.includes(`data/${id}.json`) || !existsSync(join(ROOT, `data/${id}.json`)), id);
   assert.ok(panels.length <= 4, `${panels.length} futures-panel boards: ${panels.join(", ")}`);
 });
@@ -376,18 +380,18 @@ test("the rounding audit judges a board from this pass's residuals as it did fro
 /* ------------------------------------- boards whose cash is the futures price */
 
 /* data/auroracooperative-futuresmarkets.json and data/wfware-wfwarecompanyinc.json
-   on main, 2026-12-21: every basis 0, cash = the futures price (owner, Dec 22:
+   on main, 2026-12-21 (synthetic prices): every basis 0, cash = the futures price (owner, Dec 22:
    publish no price for those rows, keep the boards and places listed, say why). */
 const AURORA = { schema: "cashbidssingle/1", source: { name: "Aurora Cooperative", location: "Futures Markets",
   note: "Their publicly posted cash board, read from the feed their own website reads. Cash and basis are their own "
     + "commercial numbers. The futures quote is carried only so a consumer can re-check cash minus basis; it is not "
     + "redistributed as a price feed." }, status: "ok", count: 3, bids: [
-  { seq: 0, commodity: "Corn", delivery: "Mar27", futuresMonth: "@C7H", cash: 4.48, basisDollars: 0, basisCents: 0, futuresPriceCents: 448.25 },
-  { seq: 1, commodity: "Corn", delivery: "Dec27", futuresMonth: "@C7Z", cash: 4.84, basisDollars: 0, basisCents: 0, futuresPriceCents: 484 },
-  { seq: 2, commodity: "Soybeans", delivery: "Jan27", futuresMonth: "@S7F", cash: 12.94, basisDollars: 0, basisCents: 0, futuresPriceCents: 1294 },
+  { seq: 0, commodity: "Corn", delivery: "Mar27", futuresMonth: "@C7H", cash: 4.02, basisDollars: 0, basisCents: 0, futuresPriceCents: 402 },
+  { seq: 1, commodity: "Corn", delivery: "Dec27", futuresMonth: "@C7Z", cash: 4.38, basisDollars: 0, basisCents: 0, futuresPriceCents: 438 },
+  { seq: 2, commodity: "Soybeans", delivery: "Jan27", futuresMonth: "@S7F", cash: 10.94, basisDollars: 0, basisCents: 0, futuresPriceCents: 1094 },
 ] };
-const WFWARE = [["Yellow Corn", "01/01/2027", 4.49, "ZCH27"], ["Yellow Corn", "09/01/2027", 4.85, "ZCZ27"],
-  ["Soybeans", "12/01/2026", 12.94, "ZSH27"]];
+const WFWARE = [["Yellow Corn", "01/01/2027", 4.03, "ZCH27"], ["Yellow Corn", "09/01/2027", 4.39, "ZCZ27"],
+  ["Soybeans", "12/01/2026", 10.95, "ZSH27"]];
 
 test("a board whose cash is the futures price: rows kept, no price, and the note says why", () => {
   assert.equal(futuresOnlyBoard(AURORA.bids), true);
@@ -405,7 +409,7 @@ test("a board whose cash is the futures price: rows kept, no price, and the note
   /* A real bid at even, alone (Atkinson Grain Hennepin, Dec 11), or a board where one row differs, is a bid. */
   assert.equal(futuresOnlyBoard([AURORA.bids[0]]), false);
   assert.equal(futuresOnlyBoard([AURORA.bids[0], { ...AURORA.bids[1], basisDollars: -0.3, basisCents: -30 }]), false);
-  assert.equal(publicBoardFile({ ...AURORA, bids: [AURORA.bids[0]] }).bids[0].cash, 4.48);
+  assert.equal(publicBoardFile({ ...AURORA, bids: [AURORA.bids[0]] }).bids[0].cash, 4.02);
 });
 
 test("in the merged feed the panel stays listed and held, with no price and no best or current bid", () => {
@@ -446,4 +450,74 @@ test("every way a manifest says the futures price is carried is reworded, and no
     "Their publicly posted cash board. Cash and basis are their own commercial numbers. Their board prints no futures price, so none is republished; CBOT quotes are used only to check that the columns were read correctly.",
     "Their own posted cash bids, taken from the JSON feed they publish under CC0-1.0. Cash and basis are their own commercial numbers. The feed carries no futures price and none is republished.",
   ]) assert.equal(publicNote(keep), keep);
+});
+
+/* ------------------------------------- held, not stale */
+
+test("a board whose cash is the futures price is held, and is never aged into stale", async () => {
+  const { STALE_PRICE_H } = await import("../lib/decide.mjs");
+  const prev = publicBoardFile({ ...AURORA, checkedAt: "2026-12-22T15:40:00.000Z", pricedAt: "2026-12-22T15:40:00.000Z" });
+  assert.equal(prev.status, "held");
+  const later = new Date(Date.parse(prev.pricedAt) + (STALE_PRICE_H + 24 * 30) * 36e5).toISOString();
+  const next = publicBoardFile({ ...AURORA, checkedAt: later, pricedAt: later });
+  const v = decide(prev, next, { attemptedAt: later });
+  assert.equal(v.file.status, "held", "a month past the stale line, still held");
+  assert.equal(v.file.staleReason, undefined, "no \"same numbers for N days\"");
+  /* A board committed before the rule as stale goes to held, and is written. */
+  const wasStale = { ...prev, status: "stale", staleReason: "their board has shown the same numbers for 20 days" };
+  const w = decide(wasStale, next, { attemptedAt: later });
+  assert.equal(w.file.status, "held");
+  assert.equal(w.write, true);
+  /* The first read with a basis is a bid again, and ages like any other. */
+  const bid = { ...AURORA, checkedAt: later, pricedAt: later,
+    bids: [{ ...AURORA.bids[0], cash: 3.72, basisDollars: -0.3, basisCents: -30 }, ...AURORA.bids.slice(1)] };
+  const back = decide(prev, publicBoardFile(bid), { attemptedAt: later });
+  assert.equal(back.file.status, "ok");
+  assert.equal(back.file.bids[0].cash, 3.72);
+});
+
+test("a held board the pass did not reach is carried into the index as a live, ok source", () => {
+  assert.match(read("scripts/poll.mjs"), /status: b\.status === "held" \? "ok" : \(b\.status \?\? "ok"\)/,
+    "else the merge would call \"held\" an unknown status and withdraw the place");
+});
+
+/* ------------------------------------- what is committed, as it is */
+
+/* ON FROM THE FIRST PASS AFTER THE MERGE. Until this PR merges, main's files
+   still carry the futures column, written by the old code. Every file a pass
+   writes from DS45_LIVE_FROM on is stamped later than it (a board file's
+   checkedAt, a shard's checkedAt, an aggregate's `generated`), and the guard
+   runs on every pass, so from then on any committed futures value in a file
+   stamped after that moment is a leak: a writer that forgot the rule and a
+   guard that did not run. Files still stamped before it are the old code's and
+   are left to the first pass. If the merge slips past this moment, this test
+   goes red on the pull request, and the moment is moved, never the check. */
+const DS45_LIVE_FROM = "2026-12-23T12:00:00Z";
+
+test("no committed file written after the rule went live carries a futures price", () => {
+  const live = Date.parse(DS45_LIVE_FROM);
+  const after = (s) => typeof s === "string" && Date.parse(s) >= live;
+  const bad = [];
+  let checked = 0;
+  const look = (p, o, stamp) => {
+    if (!after(stamp)) return;
+    checked++;
+    for (const l of leaks(o)) bad.push(`${p} ${l.path}: ${l.why}`);
+  };
+  for (const f of readdirSync(join(ROOT, "data")).filter((f) => f.endsWith(".json"))) {
+    let o;
+    try { o = JSON.parse(read(`data/${f}`)); } catch { continue; }
+    if (["index.json", "directory.json", "merged-index.json", "merged-all.json"].includes(f)) look(`data/${f}`, o, o?.generated);
+    else if (Array.isArray(o?.bids)) {
+      look(`data/${f}`, o, o.checkedAt);
+      if (after(o.checkedAt) && futuresOnlyBoard(o.bids) && o.bids.some((b) => b.cash != null))
+        bad.push(`data/${f}: a board whose cash is the futures price publishes it`);
+    }
+  }
+  for (const f of readdirSync(join(ROOT, "data/merged")).filter((f) => f.endsWith(".json"))) {
+    let o;
+    try { o = JSON.parse(read(`data/merged/${f}`)); } catch { continue; }
+    look(`data/merged/${f}`, o, o?.checkedAt);
+  }
+  assert.deepEqual(bad.slice(0, 20), [], `${bad.length} leak(s) in ${checked} file(s) written after ${DS45_LIVE_FROM}`);
 });

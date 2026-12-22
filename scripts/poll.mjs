@@ -1151,7 +1151,9 @@ function withCarried(rows) {
       ...(s.portal ? { portal: s.portal } : {}),
       inMerge: s.inMerge !== false, platform: s.platform ?? null,
       url: s.url ?? null,
-      status: b.status ?? "ok", health: b.status === "ok" ? "live" : (b.status ?? "unknown"),
+      /* "held" is a board read fine whose rows are not a bid (lib/ds45.mjs): carried as ok. */
+      status: b.status === "held" ? "ok" : (b.status ?? "ok"),
+      health: b.status === "ok" || b.status === "held" ? "live" : (b.status ?? "unknown"),
       checkedAt: b.checkedAt ?? null, pricedAt: b.pricedAt ?? null, ...maxAgeOf(s),
       rows: b.count ?? (Array.isArray(b.bids) ? b.bids.length : null),
       fails: prevFails.get(s.id) ?? 0, attemptedAt: null,
