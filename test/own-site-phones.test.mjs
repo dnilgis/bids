@@ -14,11 +14,11 @@ import { execFileSync, spawnSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { notOwnSite, targets, findNumbers, decide, nextPages, ownSiteSourced, isBotPage, botSign, NOT_OWN_HOSTS, KIND,
+import { masked, notOwnSite, targets, findNumbers, decide, nextPages, ownSiteSourced, isBotPage, botSign, NOT_OWN_HOSTS, KIND,
   restrictedHosts, townWords, namesAnotherCompany, numberHash, askAgain, REASK_DAYS } from "../lib/own-site-phones.mjs";
 import { stoppedOf } from "../lib/sources.mjs";
 import { areaCodeFits, STATE_AREA_CODES } from "../lib/area-codes.mjs";
-import { readSite, run, settle, hold, LEDGER, REVIEW } from "../scripts/own-site-phones.mjs";
+import { readSite, run, settle, hold, reviewText, LEDGER } from "../scripts/own-site-phones.mjs";
 import { HostGate } from "../lib/hostgate.mjs";
 import { UA } from "../lib/ua.mjs";
 
@@ -312,12 +312,15 @@ test("a site is read for good only once its numbers are committed; if the guard 
   const u = scratch();
   try {
     const before = readFileSync(join(u, file), "utf8");
-    await run({ root: u, fetchImpl: fakeWeb(pages), today: "2026-12-22", read: true, gapMs: 0, log: () => {} });
-    const rv = JSON.parse(readFileSync(join(u, REVIEW), "utf8"));
+    const out = join(tmpdir(), `own-site-review-${process.pid}.json`);
+    await run({ root: u, fetchImpl: fakeWeb(pages), today: "2026-12-22", read: true, gapMs: 0, log: () => {}, reviewOut: out });
+    const rv = JSON.parse(readFileSync(out, "utf8")); rmSync(out);
+    assert.ok(!readdirSync(join(u, "data")).some((f) => /review/.test(f)), "no review file in the repository");
+    assert.deepEqual(Object.keys(rv.boards["elev-williamston"]).sort(), ["headings", "host", "label", "line", "url"], "nothing around the line");
     assert.deepEqual(Object.keys(rv.boards), ["elev-williamston"]);
     assert.equal(rv.boards["elev-williamston"].url, "https://elev.example/");
     assert.match(rv.boards["elev-williamston"].line, /Call Us/);
-    assert.ok(Array.isArray(rv.boards["elev-williamston"].before) && Array.isArray(rv.boards["elev-williamston"].headings));
+    assert.ok(Array.isArray(rv.boards["elev-williamston"].headings));
     assert.deepEqual(hold({ root: u, branch: BR, log: () => {} }), { held: 1, settled: 0 });
     assert.throws(() => hold({ root: u, branch: "main", log: () => {} }), /own-site-phones\//);
     /* What main holds meanwhile: the record, the manifest as it was. */
@@ -336,7 +339,6 @@ test("a site is read for good only once its numbers are committed; if the guard 
     rec = JSON.parse(readFileSync(join(u, LEDGER), "utf8"));
     assert.equal(rec.hosts["elev.example"].committed, undefined);
     assert.equal(rec.hosts["elev.example"].review, undefined);
-    assert.ok(!existsSync(join(u, REVIEW)), "nothing waits: the review file is gone from main");
     assert.ok(ownSiteSourced(JSON.parse(readFileSync(join(u, file), "utf8")), rec));
     const again = fakeWeb({});
     await run({ root: u, fetchImpl: again, today: "2026-12-23", read: true, gapMs: 0, log: () => {} });
@@ -751,6 +753,14 @@ test("the workflow runs only by hand, checks these rules before it asks, and com
   assert.doesNotMatch(recStep, /git add sources/);
   assert.doesNotMatch(y.slice(ask, guardStep), /git add|commit-and-push/, "nothing read is committed before the guard");
   assert.doesNotMatch(y, /git push[^\n]*\bmain\b|HEAD:main/, "nothing pushes the numbers to main");
+  /* The review is never in the repository: written to the runner's temp, carried in the branch commit's message. */
+  assert.doesNotMatch(y, /data\/own-site-review|git add[^\n]*review/, "no review file is committed anywhere");
+  assert.match(y, /--review-out "\$\{RUNNER_TEMP:-\/tmp\}\/own-site-review\.json"/);
+  assert.match(numStep, /git commit -q -F "\$tmp\/own-site-review\.txt" -- sources\//);
+  /* Finding A: a branch already on the remote keeps its hold. */
+  assert.ok(recStep.indexOf("ls-remote --exit-code --heads origin \"$br\"") > 0 && recStep.indexOf("ls-remote") < recStep.indexOf("cp \"$saved\""));
+  const inside = spawnSync(process.execPath, [join(ROOT, "scripts/own-site-phones.mjs"), "--review-out", join(ROOT, "data/x.json")], { encoding: "utf8" });
+  assert.notEqual(inside.status, 0); assert.match(inside.stderr, /outside the repository/);
 });
 
 /* ── the workflow's two commit steps, run for real ──────────────────────── */
@@ -801,7 +811,8 @@ test("the workflow: numbers only to a review branch, the record to main; put bac
         "a.example": { host: "a.example", status: "read", on: "2026-12-22", ids: ["a"], committed: false, filled: { a: numberHash("319-555-0101") } },
         "n.example": { host: "n.example", status: "read", on: "2026-12-22", ids: ["n"], committed: false, filled: {} },
         "no.example": { host: "no.example", status: "refused", on: "2026-12-22", ids: ["b"] } } }, null, 1) + "\n");
-      writeFileSync(join(run, "data/own-site-review.json"), JSON.stringify({ boards: { a: { url: "https://a.example/", line: "Phone: 319-555-0101" } } }) + "\n");
+      writeFileSync(join(t, "runner-temp/own-site-review.json"), JSON.stringify({ on: "2026-12-22", boards: { a: { host: "a.example",
+        url: "https://a.example/", label: "Phone", line: "Phone: 319-555-0101", headings: ["Acme Grain", "Contact"] } } }) + "\n");
       if (mainEdits) {
         writeFileSync(join(other, "sources/a.json"), JSON.stringify({ ...manifest, phone: "319-555-0199" }, null, 2) + "\n");
         git(other, "commit", "-qam", "a manifest edited on main mid-run"); git(other, "push", "-q");
@@ -842,9 +853,19 @@ test("the workflow: numbers only to a review branch, the record to main; put bac
     git(ok.check, "fetch", "-q", "origin", br);
     const onBranch = (p) => JSON.parse(git(ok.check, "show", `FETCH_HEAD:${p}`));
     assert.equal(onBranch("sources/a.json").phone, "319-555-0101", "the number is on the review branch");
-    assert.equal(onBranch("data/own-site-review.json").boards.a.line, "Phone: 319-555-0101");
-    assert.deepEqual(git(ok.check, "diff", "--name-only", "main", "FETCH_HEAD").trim().split("\n").sort(), ["data/own-site-review.json", "sources/a.json"],
-      "the branch carries the numbers and the review file, nothing else");
+    assert.deepEqual(git(ok.check, "diff", "--name-only", "main", "FETCH_HEAD").trim().split("\n"), ["sources/a.json"],
+      "the branch carries the numbers and nothing else: no review file can reach main");
+    const msg = git(ok.check, "log", "-1", "--format=%B", "FETCH_HEAD");
+    assert.match(msg, /^own-site phones: 1 boards given the number printed on their own site, for review/);
+    assert.match(msg, /a \(a\.example\)\n  page:  https:\/\/a\.example\/\n  label: Phone\n  line:  Phone: 319-555-0101\n  under: Acme Grain > Contact/);
+    assert.match(msg, /delete the branch/);
+
+    /* Finding A: cancelled right after the push. The branch is on the remote, so the hold stands. */
+    const late = step(join(t, "ok-run"), "The record only, when the numbers did not reach their branch");
+    assert.equal(late.status, 0, late.stderr.toString().slice(-400));
+    assert.match(late.stdout.toString(), /the hold stands/);
+    const kept = join(t, "ok-kept"); git(t, "clone", "-q", ok.bare, kept);
+    assert.equal(JSON.parse(readFileSync(join(kept, "data/own-site-phones.json"), "utf8")).hosts["a.example"].review, br, "still waiting on its branch");
     assert.match(readFileSync(join(t, "summary.md"), "utf8"), /Review branch: own-site-phones\//);
 
     /* Before the merge, a later run's settle leaves it waiting; a person merges by hand; the next settle settles it. */
@@ -867,7 +888,7 @@ test("the workflow: numbers only to a review branch, the record to main; put bac
     assert.equal(rec.hosts["a.example"].review, undefined);
     assert.equal(rec.hosts["a.example"].filled.a, numberHash("319-555-0101"));
     assert.equal(JSON.parse(readFileSync(join(done, "sources/a.json"), "utf8")).phone, "319-555-0101");
-    assert.ok(!existsSync(join(done, "data/own-site-review.json")), "the review file leaves main once nothing waits");
+    assert.ok(!readdirSync(join(done, "data")).some((f) => /review/.test(f)), "no review file ever on main");
   } finally { rmSync(t, { recursive: true, force: true }); }
 });
 
@@ -1088,12 +1109,22 @@ test("checker round 6: page-builder wrappers, more after-hours and staff wording
   assert.equal(ACME(`<h2>Dike</h2><p>Phone: 319-555-0101</p><h2>Allison</h2><p>Phone: 319-555-0102</p>`, {}, tg).fill.size, 2, "plain town sections still fill");
 });
 
-test("each fill comes with the line, three lines either side and the headings over it, for a person to check", () => {
-  const d = ACME(`<h2>Contact</h2><p>a</p><p>b</p><p>c</p><p>d</p><p>Phone: 319-555-0101</p><p>e</p><p>f</p><p>g</p><h2>Write to us</h2><p>jo@acme.example</p>`);
+test("each fill comes with only its line and the headings over it, masked: no address in any spelling, no other number, no name", () => {
+  const d = ACME(`<h2>Contact</h2><p>a</p><p>b</p><p>c</p><p>d</p><p>Phone: 319-555-0101</p><p>e</p><p>f</p><h2>Write to us</h2><p>jo@acme.example</p>`);
   const r = d.review.get("t");
+  assert.deepEqual(Object.keys(r).sort(), ["headings", "line"], "nothing around the line");
   assert.equal(r.line, "Phone: 319-555-0101");
-  assert.deepEqual(r.before, ["b", "c", "d"]);
-  assert.deepEqual(r.after, ["e", "f", "g"]);
-  assert.deepEqual(ACME(`<p>Phone: 319-555-0101</p><p>Questions? info@acme.example</p>`).review.get("t").after, ["Questions? [email]@acme.example"], "an address is shown masked");
   assert.deepEqual(r.headings, ["Acme Grain", "Contact"]);
+  const M = (x) => masked(x, { keep: "3195550101", skip: new Set(["acme", "dike"]) });
+  for (const e of ["jo@acme.example", "josé@acme.example", "o'brien@x.com", "j.o+grain@x.co.uk", "Mary.Jo [at] acme [dot] com",
+    "jo (at) acme.com", "jo {at} acme.com", "jo at acme dot com", "jo at acme.com", "jo＠acme.com", "mailto:jo@acme.com"])
+    assert.equal(M(`Write ${e} today`), "Write [email] today", e);
+  assert.equal(M("Open at 7 am"), "Open at 7 am");
+  assert.equal(M("Phone: 319-555-0101 Cell 319-555-0199"), "Phone: 319-555-0101 Cell [number]");
+  for (const n of ["Duane Quick", "Merle Jansen", "José Peña", "Pat O'Brien", "Duane"]) assert.doesNotMatch(M(`${n}, Manager`), new RegExp(n.split(" ").pop()), n);
+  for (const k of ["Acme Grain", "Contact Us", "Our Team", "Dike Office", "Grain Office"]) assert.equal(M(k), k, k);
+  /* The review a person reads, as the commit message carries it. */
+  const txt = reviewText({ on: "2026-12-22", boards: { t: { host: "x.example", url: "https://x.example/", label: "Phone", ...r } } }, "own-site-phones/2026-12-22");
+  assert.match(txt, /line:  Phone: 319-555-0101/);
+  assert.doesNotMatch(txt, /Duane|jo@/);
 });

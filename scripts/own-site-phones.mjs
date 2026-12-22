@@ -33,14 +33,19 @@
  *                                               branch was merged); one whose branch is no longer open is asked again
  *
  * REVIEW. No number goes on main from the run. The workflow puts the numbers
- * (sources/) and data/own-site-review.json on a branch own-site-phones/<date>;
- * the review file shows, per board filled, the page, the label, the number's
- * line, three lines either side and the headings over it. A person reads it and
- * merges the branch by hand, or closes it. The record on main marks each read
- * site waiting on that branch (committed: false, review: <branch>), and no later
- * run asks it again while the branch is open.
+ * (sources/ only) on a branch own-site-phones/<date>. What a person checks, per
+ * board filled (the page, the label, the number's own line and the headings
+ * over it, masked: no address, no other number, no name), is written outside
+ * the repository (--review-out) and becomes the branch commit's message, so no
+ * review file is ever in a tree a merge could bring to main. bids is public:
+ * nothing around the line is kept. A person reads the commit and merges the
+ * branch by hand, or deletes it (a branch is not closed any other way). The
+ * record on main marks each read site waiting on that branch (committed:
+ * false, review: <branch>), and no later run asks it again while it exists.
+ *
+ *   node scripts/own-site-phones.mjs --review-text <file>   the commit message for a review file
  */
-import { readFileSync, writeFileSync, readdirSync, existsSync, renameSync, rmSync } from "node:fs";
+import { readFileSync, writeFileSync, readdirSync, existsSync, renameSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { UA } from "../lib/ua.mjs";
@@ -53,7 +58,20 @@ import { targets, restrictedHosts, decide, nextPages, notOwnSite, siteHost, inSc
   isLoginPage, numberHash, MAX_PAGES, KIND } from "../lib/own-site-phones.mjs";
 
 export const LEDGER = "data/own-site-phones.json";
-export const REVIEW = "data/own-site-review.json";
+/* The review is never in the repository: --review-out names a file outside it. */
+export function reviewText(review, branch = "") {
+  const boards = Object.entries(review?.boards ?? {});
+  const out = [`own-site phones: ${boards.length} boards given the number printed on their own site, for review`, "",
+    `Read on ${review?.on ?? "?"}. Check each line below against its page. Merge ${branch || "this branch"} by hand to publish them`,
+    "(take a board's manifest out of the merge to leave it blank), or delete the branch to ask again on the next run.",
+    "Names, addresses and other numbers are masked; nothing around the line is kept, the page has it.", ""];
+  for (const [id, b] of boards) {
+    out.push(`${id} (${b.host})`, `  page:  ${b.url}`, `  label: ${b.label}`, `  line:  ${b.line}`);
+    if (b.headings?.length) out.push(`  under: ${b.headings.join(" > ")}`);
+    out.push("");
+  }
+  return out.join("\n");
+}
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 
 const readJson = (p, dflt) => { try { return JSON.parse(readFileSync(p, "utf8")); } catch { return dflt; } };
@@ -202,7 +220,7 @@ function writeLedger(root, ledger, summary, today) {
 }
 
 export async function run({ root, fetchImpl = fetch, today, read = false, gapMs = HOST_GAP_MS, sleep,
-                            concurrency = 6, budgetMs = 100 * 60_000, now = Date.now, log = console.log }) {
+                            concurrency = 6, budgetMs = 100 * 60_000, now = Date.now, log = console.log, reviewOut = null }) {
   if (!DAY.test(String(today ?? ""))) throw new Error("today must be YYYY-MM-DD");
   const { manifests, merged, ledger, registry, index } = loadInputs(root);
   const restricted = restrictedHosts({ manifests, index, stoppedOf });
@@ -231,14 +249,12 @@ export async function run({ root, fetchImpl = fetch, today, read = false, gapMs 
   const start = now();
   const queue = [...sites];
 
-  const review = { note: "Each number the run read, for a person to check before the branch is merged: the page, the label, " +
-      "the number's line, three lines either side and the headings over it. Merge the branch to publish the numbers, or close it; " +
-      "a board whose manifest change is taken out of the merge is not filled.", on: today, boards: {} };
+  const review = { on: today, boards: {} };
   const writeReview = () => {
-    if (!Object.keys(review.boards).length) return;
+    if (!reviewOut || !Object.keys(review.boards).length) return;
     const sorted = { ...review, boards: Object.fromEntries(Object.entries(review.boards).sort(([a], [b]) => a.localeCompare(b))) };
-    writeFileSync(join(root, REVIEW) + ".tmp", JSON.stringify(sorted, null, 1) + "\n");
-    renameSync(join(root, REVIEW) + ".tmp", join(root, REVIEW));
+    writeFileSync(reviewOut + ".tmp", JSON.stringify(sorted, null, 1) + "\n");
+    renameSync(reviewOut + ".tmp", reviewOut);
   };
   const work = async () => {
     for (let site = queue.shift(); site; site = queue.shift()) {
@@ -270,7 +286,7 @@ export async function run({ root, fetchImpl = fetch, today, read = false, gapMs 
           onDisk.phoneSource = f.phoneSource;
           writeFileSync(m._file, JSON.stringify(onDisk, null, 2) + "\n");
           entry.filled[id] = numberHash(f.phone);
-          review.boards[id] = { host: site.host, url: f.phoneSource.url, label: f.phoneSource.label, phone: f.phone,
+          review.boards[id] = { host: site.host, url: f.phoneSource.url, label: f.phoneSource.label,
             ...(d.review?.get(id) ?? {}) };
           summary.filled++;
         }
@@ -327,14 +343,16 @@ export function hold({ root, branch, log = console.log }) {
 }
 
 /**
- * Before a run asks anybody, and by hand after a review branch is merged or
- * closed. For each site read and not yet settled:
- *   - any of its numbers on disk (the branch was merged): settled, keeping a
- *     fingerprint only for the numbers that are there (a board a person took
- *     out of the merge is not filled, and not asked for again);
- *   - none on disk, its branch still open: left waiting, not asked again;
- *   - none on disk, its branch closed or never pushed: asked again next run.
- * With nothing left waiting, the review file is removed.
+ * Run by the workflow before it asks anybody (its first step), or by hand
+ * with --open listing the review branches that still exist. A review branch
+ * is closed by deleting it; there is no other way to close one. For each site
+ * read and not yet settled:
+ *   - any of its numbers on disk (its branch was merged into main): settled,
+ *     keeping a fingerprint only for the numbers that are there (a board a
+ *     person took out of the merge stays blank and is not asked for again);
+ *   - none on disk and its branch still exists: left waiting, not asked again;
+ *   - none on disk and its branch deleted (or never pushed): left unsettled
+ *     with no branch, so the next run asks the site again.
  */
 export function settle({ root, open = [], log = console.log }) {
   if (!existsSync(join(root, LEDGER))) { log("no record"); return { settled: 0, dropped: 0, waiting: 0, again: 0 }; }
@@ -352,7 +370,6 @@ export function settle({ root, open = [], log = console.log }) {
     else { delete e.review; again++; }
   }
   saveLedger(root, ledger);
-  if (!waiting && existsSync(join(root, REVIEW))) rmSync(join(root, REVIEW));
   log(`settled ${settled} sites (${dropped} fingerprints dropped for numbers not on disk); ${waiting} wait on an open review branch; ${again} to ask again`);
   return { settled, dropped, waiting, again };
 }
@@ -367,7 +384,12 @@ if (isMain) {
     settle({ root, open: String(arg("--open", "") ?? "").split(/[\s,]+/).filter(Boolean) }); process.exit(0);
   }
   if (args.includes("--hold")) { hold({ root, branch: arg("--hold") }); process.exit(0); }
-  run({ root, today, read: args.includes("--read"), concurrency: Number(arg("--concurrency", "6")),
+  if (args.includes("--review-text")) {
+    process.stdout.write(reviewText(JSON.parse(readFileSync(arg("--review-text"), "utf8")), arg("--branch", "")) + "\n"); process.exit(0);
+  }
+  const reviewOut = arg("--review-out", null);
+  if (reviewOut && resolve(reviewOut).startsWith(root + "/")) { console.error("own-site phones: the review goes outside the repository"); process.exit(1); }
+  run({ root, today, read: args.includes("--read"), reviewOut: reviewOut && resolve(reviewOut), concurrency: Number(arg("--concurrency", "6")),
         budgetMs: Number(arg("--budget", "6000")) * 1000 })
     .catch((e) => { console.error(`own-site phones: ${String(e?.message ?? e).slice(0, 200)}`); process.exit(1); });
 }
