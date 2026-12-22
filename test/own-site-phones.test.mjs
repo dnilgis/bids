@@ -909,13 +909,14 @@ test("every captured page in fixtures/: decide() fills exactly the business line
      Call Us line under its own address, or the town list in Scott Equity's
      footer. The numbers are pinned by fingerprint (numberHash), with the label
      and the page. A change to the rules or to the boards that moves this list
-     is checked by hand again before the pins move. 2026-12-22: 0 before this
-     round (site chrome read as names), 9 after. */
+     is checked by hand again before the pins move. 2026-12-22: 0 before round 5
+     (site chrome read as names), 9 after it, 7 after round 6: Jorgensen and
+     Burgess print a person's email address beside the line in the original
+     captures (4ea753cab), which the committed copies redact; the same 7 fill
+     from the original captures, checked by hand outside the repository. */
   const PINS = {
-    "burgessgrain-clinton": ["15a85e2fd8fe476f", "Phone", "cashbidssingle-burgessgrain-2026-10-27.html"],
     "dellrapidscoopgrain-dellrapids": ["71983cebdfc88362", "Phone", "cashbidssingle-dellrapidscoopgrain-2026-10-27.html"],
     "emeradofarmerselevator-emerado": ["ae34b620f5c710d5", "Phone", "cashbidssingle-emeradofarmerselevator-2026-10-27.html"],
-    "jorgensenfe-williamston": ["a1a5f2c7dabc77e1", "Call Us", "cashbidssingle-jorgensenfe-2026-10-27.html"],
     "ndmgrain-grandforks": ["e4dfa6bd40828d4f", "Phone", "cashbidssingle-ndmgrain-2026-10-27.html"],
     "stewartgrain-williamsport": ["c787f8e55a5aa3a6", "Phone", "cashbidssingle-stewartgrain-2026-10-27.html"],
     "milnorgrain-milnor": ["142890ebc73310da", "Ph", "stonehedge-milnorgrain-page.html"],
@@ -936,4 +937,45 @@ test("every captured page in fixtures/: decide() fills exactly the business line
     for (const [id, x] of d.fill) got[id] = [numberHash(x.phone), x.phoneSource.label, x.phoneSource.url.split("/").pop()];
   }
   assert.deepEqual(got, PINS);
+});
+
+test("checker round 5: chrome only as whole phrases, after-hours lines, staff headings, fax wrappers, emails, more places", () => {
+  /* A lone chrome word never excuses a name. */
+  for (const n of [`<p>Duane Quick</p>`, `<p>Quick, Duane</p>`, `<p>DUANE QUICK</p>`, `<p>D. Quick</p>`, `<h3>Duane Quick</h3>`,
+    `<p>Mary Privacy</p>`, `<p>Tom Page</p>`, `<p>Ann Rights</p>`, `<p>Joe Pay</p>`, `<p>Pat Bill</p>`, `<p>Lee Price</p>`,
+    `<p>Sam Board</p>`, `<p>Duane May</p>`, `<p>Carl Link</p>`, `<p>Quick Duane</p>`])
+    assert.equal(oneOf(`${n}<p>Phone: 319-555-0101</p>`), null, n);
+  /* The whole phrases still are chrome. */
+  for (const c of ["Quick Links", "Privacy Policy", "All Rights Reserved", "Google Play", "Pay Online", "Board of Directors"])
+    assert.equal(oneOf(`<p>Phone: 319-555-0101</p><p>${c}</p>`), "319-555-0101", c);
+  /* After hours and emergency: from the line beside it or the heading. */
+  for (const a of [`<p>After Hours</p><p>Phone: 319-555-0101</p>`, `<p>after hours:</p><p>Phone: 319-555-0101</p>`,
+    `<p>Phone: 319-555-0101</p><p>Weekends and after hours</p>`, `<h3>Emergency</h3><p>Phone: 319-555-0101</p>`,
+    `<h3>After-Hours Line</h3><p>Phone: 319-555-0101</p>`])
+    assert.equal(oneOf(a), null, a);
+  /* Designer and support wording stays own-line only. */
+  assert.equal(oneOf(`<p>Phone: 319-555-0101</p><p>Website by AgSites</p>`), "319-555-0101");
+  /* Staff and manager headings block everything under them. */
+  for (const hd of ["Location Managers", "Branch Managers", "Our Staff", "Meet Our Team", "Grain Buyers", "Merchandisers", "Contacts",
+    "Agronomists", "Superintendents", "Originators"])
+    assert.equal(oneOf(`<h2>${hd}</h2><p>x</p><p>y</p><p>z</p><p>Phone: 319-555-0101</p>`), null, hd);
+  assert.equal(oneOf(`<h2>Our Staff</h2><h3>Town</h3><p>Phone: 319-555-0101</p>`), null, "a lower heading under a staff heading");
+  assert.equal(oneOf(`<h2>Our Staff</h2><p>a</p><h2>Town</h2><p>Phone: 319-555-0101</p>`), "319-555-0101", "a new heading of the same rank ends it");
+  const tg = [{ id: "d", operator: "Acme Grain", location: "Dike", state: "IA" }, { id: "a", operator: "Acme Grain", location: "Allison", state: "IA" }];
+  const listed = ACME(`<h3>Location Managers</h3><p>Dike: 319-555-0101<br>Allison: 319-555-0102</p>`, {}, tg);
+  assert.equal(listed.fill.size, 0, "a town list under a managers heading is no one's");
+  /* A fax marker on a wrapper. */
+  for (const w of [`<div class="fax"><p>Phone: 319-555-0101</p></div>`, `<li id="faxNumber"><span>Phone: 319-555-0101</span></li>`,
+    `<div title="Fax"><p>Phone: 319-555-0101</p></div>`, `<div class="contact-fax-line"><div><p>Phone: 319-555-0101</p></div></div>`])
+    assert.equal(oneOf(w), null, w);
+  /* Any email that is not a general mailbox, even a reserved example address. */
+  assert.equal(oneOf(`<p>Phone: 319-555-0101</p><p>jdoe@example.com</p>`), null);
+  assert.equal(oneOf(`<p>Phone: 319-555-0101</p><p>removed@example.com</p>`), null);
+  assert.equal(oneOf(`<p>Phone: 319-555-0101</p><p>info@example.com</p>`), "319-555-0101");
+  /* Another town's elevator in a sentence; an address with no state. */
+  const dike = { location: "Dike" };
+  assert.equal(oneOf(`<p>Deliveries go to the Parkersburg elevator.</p><p>Phone: 319-555-0101</p>`, dike), null);
+  assert.equal(oneOf(`<p>Bring grain to our Parkersburg scale</p><p>Phone: 319-555-0101</p>`, dike), null);
+  assert.equal(oneOf(`<p>100 Main St, Parkersburg 50665</p><p>Phone: 319-555-0101</p>`, dike), null);
+  assert.equal(oneOf(`<p>100 Main St, Dike 50624</p><p>Phone: 319-555-0101</p>`, dike), "319-555-0101");
 });
