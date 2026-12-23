@@ -21,6 +21,7 @@ import { fileURLToPath } from "node:url";
 import { join } from "node:path";
 import { row, nearestOpen, holdNotRealBids, FUTURES_ONLY_WHY } from "../scripts/merge_bids.mjs";
 import { yardLosers } from "../lib/same-yard.mjs";
+import { assertListedNoMobileBids, manifestAsRead } from "./listed-agricharts.mjs";
 
 const ROOT = join(fileURLToPath(import.meta.url), "..", "..");
 const ASOF = "2026-12-11T19:30:28.548Z";
@@ -81,7 +82,10 @@ test("one zero row on a board that bids is not a hold (a real even basis)", () =
 });
 
 test("Riceville's soybeans are held by hand from the real manifest; nothing else on it is", () => {
-  const man = JSON.parse(readFileSync(join(ROOT, "sources", "nutritionservice-riceville.json"), "utf8"));
+  /* Riceville is listed, not read, since 2026-12-23 (no mobile bids): the hold
+     is tested on its manifest as it was read until then. */
+  assertListedNoMobileBids("nutritionservice-riceville");
+  const man = manifestAsRead("nutritionservice-riceville");
   assert.ok(typeof man.holdCrops?.soybeans === "string" && man.holdCrops.soybeans.includes("+$1.40"));
   const rows = holdNotRealBids([
     mk("nutritionservice-riceville", { commodity: "SOYBEANS", delivery: "12/01/2026", cash: 14.04, basis: 1.4, futuresMonth: "ZSF27", futuresCents: 1264.25 }),
@@ -97,12 +101,15 @@ test("Riceville's soybeans are held by hand from the real manifest; nothing else
 
 test("Reynolds-Buxton speaks for the Buxton yard, by the real manifests; Buxton is kept", () => {
   const read = (id) => JSON.parse(readFileSync(join(ROOT, "sources", `${id}.json`), "utf8"));
-  const bux = read("valleyunited-buxton"), rey = read("valleyunited-reynoldsbuxton");
+  /* Buxton is listed, not read, since 2026-12-23 (no mobile bids): the yard
+     rule is tested on the manifests as they were read until then. */
+  const asRead = (id) => (read(id).keepListed ? manifestAsRead(id) : read(id));
+  const bux = asRead("valleyunited-buxton"), rey = asRead("valleyunited-reynoldsbuxton");
   const entry = (s, pricedAt) => ({ id: s.id, registryId: s.registryId ?? null, sameYardAs: s.sameYardAs ?? null, pricedAt });
   const losers = yardLosers([entry(bux, "2026-12-08T15:10:31.674Z"), entry(rey, "2026-12-11T19:40:29.746Z")]);
   assert.equal(losers.get("valleyunited-buxton"), "valleyunited-reynoldsbuxton");
   assert.equal(losers.size, 1);
-  assert.equal(bux.enabled, true, "the Buxton source is not deleted or disabled");
+  assert.ok(read("valleyunited-buxton").keepListed, "the Buxton source is not deleted: it stays listed");
   assert.equal(bux.registryId, "reg:ND|valleyunitedcoop|buxton", "it keeps its own licence claim");
   assert.equal(rey.registryId, undefined, "no licence row is claimed twice");
   /* Should Buxton ever post newer, it speaks again. */

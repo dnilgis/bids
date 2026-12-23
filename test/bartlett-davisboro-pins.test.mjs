@@ -15,6 +15,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { assertListedNoMobileBids } from "./listed-agricharts.mjs";
 
 const ROOT = new URL("../", import.meta.url);
 const src = (id) => JSON.parse(readFileSync(new URL(`sources/${id}.json`, ROOT), "utf8"));
@@ -35,10 +36,15 @@ const WANT = {
   "agrowstar-davisboroga": { town: null, state: "GA", zip: "31018", at: [32.9443, -82.6227], old: HILLSBORO_GA },
 };
 
-test("the three boards are still published, at their own towns", () => {
+/* Since 2026-12-23 Davisboro is listed, not read (AgriCharts is read only from
+   the mobile board, owner, and its mobile page carried no bids). It keeps its
+   town, ZIP and pin, which is what this file pins. */
+const LISTED = new Set(["agrowstar-davisboroga"]);
+test("the three boards are still listed at their own towns; the two Bartlett boards still published", () => {
   for (const [id, w] of Object.entries(WANT)) {
     const m = src(id);
-    assert.equal(m.enabled, true, `${id} is not enabled`);
+    if (LISTED.has(id)) assertListedNoMobileBids(id);
+    else assert.equal(m.enabled, true, `${id} is not enabled`);
     assert.equal(m.inMerge, true, `${id} is out of the merge`);
     assert.equal(m.state, w.state, id);
     assert.equal(m.zip, w.zip, id);

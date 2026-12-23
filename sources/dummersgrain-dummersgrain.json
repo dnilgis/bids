@@ -13,6 +13,10 @@
   "zip": "54636",
   "address": null,
   "phone": "16085263824",
+  "phoneFrom": {
+    "host": "dummersgrain.agricharts.com",
+    "locationId": "29357"
+  },
   "email": null,
   "website": "https://dummersgrain.com/",
   "inMerge": true,
@@ -20,7 +24,7 @@
   "sameAsKnown": [
     "2410"
   ],
-  "note": "Listed, not read. AGSIST reads AgriCharts boards only from the mobile page, and this location's mobile page carried no bids when checked on 2026-12-23, so there is no price from this source. Name, town and pin are kept from the manifest it had.",
+  "note": "Listed, not read. AGSIST reads AgriCharts boards only from the mobile page, and this location's mobile page carried no bids when checked on 2026-12-23, so there is no price from this source. Name, town and pin are kept from the manifest it had. Until 2026-12-22 it read: WRITTEN BY scripts/agricharts-sweep.mjs (run 36962214516) from their own cashgrid board at https://dummersgrain.agricharts.com/markets/cashgrid.php. locationId 29357 is the l= parameter on this location's own chart links, which every row of every AgriCharts board carries; it is NOT the section heading, which is a display name and can be re-typed. At the time of writing this location showed 23 row(s) in Corn, Soybeans.\n\nidentityAlternative: this board publishes a BASIS and the NAME of the CBOT contract it is against — writeBidCell(-34, ..., quotes['ZCZ26']) — and the browser adds them up. We do the same arithmetic from the same quote pages, which means cash - basis = futures is true by construction here and would be checking our own subtraction against itself. lib/board.mjs refuses such a source unless it names what it publishes on instead AND every row carries that stamp. The checks that CAN fail all passed before this file was written: the named contract is one our quote pages price, its root agrees with the board's own commodity heading, and every delivery code appears in its own table's column headers.\n\nPLACE: the directory has no row for this location. Town, state, ZIP, phone and coordinate are the operator's own, as published for location 29357 in https://dummersgrain.agricharts.com/inc/cashbids/cashbids-js.php (County Rd XX, Holmen, WI, 54636); the location's name is the board's own heading. Website is the site the sweep was pointed at.\n\nSAME AS KNOWN (2026-10-02): Sig confirmed in the Same Yard Review page that the Barchart roster row(s) 2410 (Dummer's Grain Service & Buck County Grain, same town and state) are this elevator, so build_directory.mjs does not draw them as a second, grey pin. Phones were checked and do not disagree.",
   "publicNote": "Listed, not read: there is no price from this source.",
   "pinFrom": "Kept from this source's manifest of 2026-12-22 (street address)."
 }

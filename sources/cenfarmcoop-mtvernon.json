@@ -13,6 +13,10 @@
   "zip": "57363",
   "address": null,
   "phone": "16053483941",
+  "phoneFrom": {
+    "host": "cenfarmcoop.agricharts.com",
+    "locationId": "86860"
+  },
   "email": null,
   "website": "https://cenfarmcoop.com/",
   "inMerge": true,
@@ -20,7 +24,7 @@
   "sameAsKnown": [
     "2252"
   ],
-  "note": "Listed, not read. AGSIST reads AgriCharts boards only from the mobile page, and this location's mobile page carried no bids when checked on 2026-12-23, so there is no price from this source. Name, town and pin are kept from the manifest it had.",
+  "note": "Listed, not read. AGSIST reads AgriCharts boards only from the mobile page, and this location's mobile page carried no bids when checked on 2026-12-23, so there is no price from this source. Name, town and pin are kept from the manifest it had. Until 2026-12-22 it read: GENERATED WITH manifestFor() of scripts/agricharts-sweep.mjs from their own cashgrid board at https://cenfarmcoop.agricharts.com/markets/cashgrid.php. locationId 86860 is the l= parameter on this location's own chart links, which every row of every AgriCharts board carries; it is NOT the section heading, which is a display name and can be re-typed. This location's own rows were NOT seen when this file was written; see the offline-proof paragraph below.\n\nidentityAlternative: this board publishes a BASIS and the NAME of the CBOT contract it is against — writeBidCell(-34, ..., quotes['ZCZ26']) — and the browser adds them up. We do the same arithmetic from the same quote pages, which means cash - basis = futures is true by construction here and would be checking our own subtraction against itself. lib/board.mjs refuses such a source unless it names what it publishes on instead AND every row carries that stamp. Those checks were NOT run on this location: its rows were not seen. The poll runs them at its first read, and a wrong declaration is refused there.\n\nCompany is the sibling manifests'; branch is this board's own label; town, state, ZIP and phone are the Barchart roster row cited below (not data/known-elevators.json, which has no row for this location). Website is the site the sweep was pointed at.\n\nBUILT OFFLINE 2026-09-26, NOT BY A RUN. PROOF THE LOCATION IS ON THE BOARD: data/cenfarmcoop-*.json (the committed poll captures of the 10 live cenfarmcoop sources, checked 2026-09-26) each list \"Mt Vernon (86860)\" in otherLocationsOnPage, which is built from rows the adapter parsed off https://cenfarmcoop.agricharts.com/markets/cashgrid.php. No HTML of this board is committed, so the row count and commodities are unknown. ROSTER IDENTITY: Barchart roster row 2028: Central Farmers Coop (CFC), Mount Vernon SD 57363, 114 S Main St, locationId 86860 -- the same number as this board's l= parameter. Coordinate: geocodes/places.json holds Mount Vernon SD only as a COUNTY centroid (another operator's registry row), which the sweep's own rule refuses, so the roster's own point is used (see _pending).\n\nSAME AS KNOWN (2026-10-02): Sig confirmed in the Same Yard Review page that the Barchart roster row(s) 2252 (Central Farmers Coop (CFC), same town and state) are this elevator, so build_directory.mjs does not draw them as a second, grey pin. Phones were checked and do not disagree.",
   "publicNote": "Listed, not read: there is no price from this source.",
   "pinFrom": "Kept from this source's manifest of 2026-12-22 (town centre)."
 }

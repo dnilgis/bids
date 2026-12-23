@@ -20,7 +20,9 @@
   "sameAsKnown": [
     "Gold-Eagle Cooperative|HOLMES|Clarion|IA"
   ],
-  "note": "Listed, not read. AGSIST reads AgriCharts boards only from the mobile page, and this location's mobile page carried no bids when checked on 2026-12-23, so there is no price from this source. Name, town and pin are kept from the manifest it had.",
+  "registryId": "reg:IA|goldeaglecooperative|holmes",
+  "labelInFeed": "HOLMES",
+  "note": "Listed, not read. AGSIST reads AgriCharts boards only from the mobile page, and this location's mobile page carried no bids when checked on 2026-12-23, so there is no price from this source. Name, town and pin are kept from the manifest it had. Until 2026-12-22 it read: WRITTEN BY scripts/wire-captures.mjs from the elevsites capture captures-4/goldeaglecoop-com-grain-cash-bids (capture.yml run 39090126520, bids repo branch elevsites). The operator's own bid page (https://goldeaglecoop.com/grain/cash-bids) loads https://goldeagle.agricharts.com/inc/cashbids/cashbids-js.php, and the saved answer lists location 66470 \"HOLMES\" with 7 bid row(s) in CORN, SOYBEANS, published at 2150 Hancock Ave., Clarion, IA, 50525. locationId is that id, the same l= id every cashgrid row link carries (lib/agricharts-published.mjs). The poller reads https://goldeagle.agricharts.com/markets/cashgrid.php, the page all other agricharts-cashgrid sources read; that page was NOT fetched when this was written (the sandbox could not reach agricharts.com), so the first poll is the first run of the adapter's checks on this board.\n\nPLACE: company, branch, town, state, ZIP and phone are copied from data/known-elevators.json (row Gold-Eagle Cooperative | HOLMES | Clarion, IA), joined on the board's label by the sweep's own joinDirectory().\n\nCLAIMS: known:Gold-Eagle Cooperative|HOLMES|Clarion|IA, reg:IA|goldeaglecooperative|holmes (same company, same state and town; one yard on two lists).",
   "publicNote": "Listed, not read: there is no price from this source.",
   "pinFrom": "Kept from this source's manifest of 2026-12-22 (street address)."
 }
