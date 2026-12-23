@@ -21,11 +21,15 @@ import { buildFile, Refused } from "../lib/board.mjs";
 import { mergeQuotes } from "../lib/adapters/agricharts.mjs";
 import { extract } from "../lib/adapters/agricharts-cashgrid.mjs";
 import { toConfig, validateSource } from "../lib/sources.mjs";
+import { assertListedNoMobileBids, manifestAsRead } from "./listed-agricharts.mjs";
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
 const DIR = join(ROOT, "fixtures");
 const read = (f) => readFileSync(join(DIR, f), "utf8");
-const manifest = (id) => JSON.parse(readFileSync(join(ROOT, "sources", `${id}.json`), "utf8"));
+/* Since 2026-12-23 these locations are listed, not read (no mobile bids, owner's
+   decision: no /markets/ page is read); the adapter is tested against their
+   saved boards with the manifest as it was read until then. */
+const manifest = (id) => { assertListedNoMobileBids(id); return manifestAsRead(id); };
 const CONTRACTS = mergeQuotes(readdirSync(DIR).filter((f) => /^agricharts-quotes-/.test(f)).map(read));
 const NOW = new Date("2026-09-03T15:00:00Z");
 

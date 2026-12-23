@@ -28,3 +28,18 @@ export function assertListedNoMobileBids(id) {
   assert.equal(c.rows, 0, `${id}: the check found mobile bids for it`);
   return { manifest: m, checked: c };
 }
+
+/* THE MANIFEST AS IT WAS READ UNTIL 2026-12-23, for a test of the desktop
+ * cashgrid adapter against a saved board (the adapter still exists; no source
+ * uses it). Built from the listing record and the check's own board url and
+ * location id, with the cashgrid's fixed fields; never written anywhere. */
+export function manifestAsRead(id) {
+  const m = JSON.parse(readFileSync(join(ROOT, "sources", `${id}.json`), "utf8"));
+  const c = CHECKED.get(id);
+  assert.ok(c, `${id} was not in the mobile check`);
+  const { keepListed, pinFrom, _pending, ...rest } = m;
+  return { ...rest, platform: "agricharts-cashgrid", url: c.board, locationId: c.locationId, currency: "USD",
+           identityAlternative: "agricharts-cashgrid:contract-named+heading-agrees",
+           bands: { corn: [2, 12], soybean: [6, 32], wheat: [3, 20] }, cadence: "grain-day", enabled: true,
+           cashRounding: "round-cent-either" };
+}
