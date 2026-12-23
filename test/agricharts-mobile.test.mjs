@@ -291,10 +291,10 @@ test("the poller never asks a /markets/ page of an AgriCharts source, whatever i
  * block, name, phone or e-mail), checked against agsist's prices file as it
  * stood then (written 19:31Z on 2026-12-22, the 19:05Z hourly snapshot and the
  * 2026-12-21 settlements). */
-const CHECK = JSON.parse(fx("agricharts-mobile-check-2026-12-23.json"));
+const CHECK = JSON.parse(fx("mobile-check-2026-12-23.json"));
 const AGSIST_1222 = combineQuotes([{ source: "agsist", contracts: parseAgsistPrices(fx("agsist-prices-2026-12-22T1931Z.json")) }],
   { now: new Date("2026-12-23T00:21:00Z") });
-const PAGE_OF = (url) => `agricharts-mobile-2026-12-23-${new URL(url).hostname.replace(/^mobile\./, "")
+const PAGE_OF = (url) => `mobile-board-2026-12-23-${new URL(url).hostname.replace(/^mobile\./, "")
   .replace(/\.mobile\.agricharts\.com$/, "").replace(/\.(com|net)$/, "")}.html`;
 const KEPT = { balkgrain: [80, 2], cdrfarmsllc: [18, 0], doonelevator: [10, 0], melrosefarmservice: [12, 0],
                montrosegrain: [3, 0], premiumfeedgrain: [7, 0], scfmco: [7, 1], silveredgecoop: [8, 0] };
@@ -302,7 +302,7 @@ const KEPT = { balkgrain: [80, 2], cdrfarmsllc: [18, 0], doonelevator: [10, 0], 
 test("the real mobile pages publish on agsist's file alone, every kept row stamped and sourced", () => {
   assert.ok(AGSIST_1222.filter((c) => c.priced).length >= 20);
   for (const [name, [kept, refused]] of Object.entries(KEPT)) {
-    const rows = extract(fx(`agricharts-mobile-2026-12-23-${name}.html`), "u", { contracts: AGSIST_1222 });
+    const rows = extract(fx(`mobile-board-2026-12-23-${name}.html`), "u", { contracts: AGSIST_1222 });
     assert.equal(rows.length, kept, name);
     assert.equal(rows.unreconciled.length, refused, name);
     for (const r of rows) {
@@ -343,7 +343,7 @@ test("every location the check found no mobile bids for is listed, greyed, with 
 });
 
 test("no saved mobile page carries a phone number, an e-mail address or a contact link", () => {
-  for (const f of readdirSync(join(ROOT, "fixtures")).filter((x) => x.startsWith("agricharts-mobile-2026-12-23-"))) {
+  for (const f of readdirSync(join(ROOT, "fixtures")).filter((x) => x.startsWith("mobile-board-2026-12-23-"))) {
     const h = fx(f);
     assert.doesNotMatch(h, /[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/i, f);
     assert.doesNotMatch(h, /\(?\b\d{3}\)?[\s.-]\d{3}[\s.-]\d{4}\b/, f);

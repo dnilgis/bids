@@ -102,7 +102,9 @@ test("the sweep would rebuild the ids of the manifests already live", () => {
   assert.ok(live.length >= 20, `expected the live AgriCharts manifests, found ${live.length}`);
   for (const f of live) {
     const m = JSON.parse(read(`sources/${f}`));
-    const id = `${operatorSlug(m.url)}-${slug(m.location)}`;
+    /* a listing-only record (2026-12-23) has no url: the board it was read from */
+    const url = m.url ?? manifestAsRead(m.id).url;
+    const id = `${operatorSlug(url)}-${slug(m.location)}`;
     assert.equal(id, m.id, `${f} would be rewritten as ${id}`);
   }
 });
@@ -891,6 +893,7 @@ import { VERIFIED_BY as CASHGRID_STAMP, extract as extractCashgrid, cashDecimals
   from "../lib/adapters/agricharts-cashgrid.mjs";
 import { buildFile, CASH_ROUNDING } from "../lib/board.mjs";
 import { toConfig } from "../lib/sources.mjs";
+import { manifestAsRead, AS_READ } from "./listed-agricharts.mjs";
 
 const QUOTES = CONTRACTS;
 const fix = (f) => readFileSync(join(ROOT, "fixtures", f), "utf8");
@@ -1180,8 +1183,10 @@ test("the captured boards publish through the real guard, and refuse without the
      silent skip is exactly how a real refusal would be absorbed by this fix. */
   const notItsBoard = new Set();
   const newerThanCapture = [];
-  for (const f of readdirSync(join(ROOT, "sources")).filter((x) => x.endsWith(".json"))) {
-    const s = JSON.parse(readFileSync(join(ROOT, "sources", f), "utf8"));
+  /* Since 2026-12-23 no source reads a cashgrid (owner: the mobile board only);
+     the manifests as they were read until then are replayed instead. */
+  for (const id of Object.keys(AS_READ).sort()) {
+    const s = manifestAsRead(id);
     if (!/^agricharts-cashgrid(-browser)?$/.test(s.platform)) continue;
     const ff = fixFor[slugOf(s.url)];
     if (!ff) continue;
