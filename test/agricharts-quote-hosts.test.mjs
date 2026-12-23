@@ -17,7 +17,7 @@ import {
   parseQuotes, readQuotes, mergeQuotes, extract, AgriChartsRefused, QUOTE_FEED_ROOTS, quoteFeedRootUrl,
 } from "../lib/adapters/agricharts.mjs";
 import { SHARED_PAGES } from "../lib/adapters/index.mjs";
-import { QUOTE_PROVIDERS, readShared, AGSIST_PRICES_URL } from "../lib/quotes.mjs";
+import { QUOTE_PROVIDERS, AGRICHARTS_QUOTE_PROVIDER, readShared, AGSIST_PRICES_URL, isAgsistPrices } from "../lib/quotes.mjs";
 
 const fx = (f) => readFileSync(new URL(`../fixtures/${f}`, import.meta.url), "utf8");
 const FEED = "desktop-agricharts-quotes-www-marketdata-jsquote-php-varname-quotes-symbols-zc-1-zc-2-zc-3.html";
@@ -66,14 +66,26 @@ test("the desktop pages themselves carry no price table, so the feed is what is 
   assert.equal(isQuotePage(feed()), true);
 });
 
-test("every platform on the CBOT quote reads the same sets and rejects a non-quote page", () => {
-  const specs = Object.entries(SHARED_PAGES).filter(([, s]) => s.urls[0] === QUOTE_FEED_URL);
+/* SINCE 2026-12-23 NO AGRICHARTS QUOTE PAGE IS ASKED (owner). Every platform
+   on the CBOT quote reads agsist's prices file alone. */
+test("every platform on the CBOT quote reads agsist's file only and rejects a non-quote page", () => {
+  const specs = Object.entries(SHARED_PAGES).filter(([, s]) => s.providers);
   assert.ok(specs.length >= 10, `found ${specs.length}`);
   for (const [name, s] of specs) {
-    assert.deepEqual([s.urls, ...s.alternates], quoteSources(), name);
-    assert.equal(s.accepts, isQuotePage, `${name} would parse any 200`);
-    assert.equal(s.providers, QUOTE_PROVIDERS, `${name} reads the second quote source too`);
+    assert.deepEqual([s.urls, ...s.alternates], [[AGSIST_PRICES_URL]], name);
+    assert.equal(s.accepts, isAgsistPrices, `${name} would parse any 200`);
+    assert.equal(s.providers, QUOTE_PROVIDERS, name);
+    assert.deepEqual(s.providers.map((p) => p.source), ["agsist"], `${name} asks no AgriCharts quote page`);
+    for (const u of s.providers.flatMap((p) => p.sets.flat()))
+      assert.doesNotMatch(new URL(u).hostname, /agricharts\.com$/, `${name}: ${u}`);
   }
+});
+
+test("a pass's quote read asks agsist's file and nothing on an AgriCharts host", async () => {
+  const asked = [];
+  await readShared(SHARED_PAGES.agricharts, async (u) => { asked.push(u); return { ok: false, error: "HTTP 500" }; },
+    { now: new Date("2026-12-23T15:30:00Z") });
+  assert.deepEqual(asked, [AGSIST_PRICES_URL]);
 });
 
 test("a 500 page, an empty answer and a cash board are not quote pages", () => {
@@ -145,9 +157,14 @@ test("the check is exactly as strict: no quotes still refuses", () => {
    fetch to lib/quotes.mjs readShared, so this runs the order they run, against
    a fake network: which URLs are asked, in what order, and what comes back. */
 const FEED_SET = quoteSources()[0];
+/* The AgriCharts provider is never asked by a reader since 2026-12-23; its
+   set order is still the generic readSets fallback, run here against a fake
+   network with that provider put back beside agsist's in a spec of the test's
+   own. */
+const OLD_SPEC = { ...SHARED_PAGES.agricharts, providers: [AGRICHARTS_QUOTE_PROVIDER, ...QUOTE_PROVIDERS] };
 const run = async (answer) => {
   const asked = [];
-  const r = await readShared(SHARED_PAGES.agricharts, async (u) => { asked.push(u); return answer(u); },
+  const r = await readShared(OLD_SPEC, async (u) => { asked.push(u); return answer(u); },
     { now: new Date("2026-11-24T18:45:00Z") });
   return { asked, ...r };
 };

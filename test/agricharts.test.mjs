@@ -511,7 +511,8 @@ test("extract stamps every row once the two checks have passed", () => {
 test("extract refuses, and stamps nothing, when the rows do not fit the quotes", () => {
   // Every contract fifty cents from where it really is: the same shape a
   // misread column produces, and nothing may carry a stamp through it.
-  const wrong = CONTRACTS.map((c) => (c.priced ? { ...c, lastCents: c.lastCents + 50 } : c));
+  const shift = (st) => Object.fromEntries(Object.entries(st ?? {}).map(([d, v]) => [d, v + 50]));
+  const wrong = CONTRACTS.map((c) => (c.priced ? { ...c, lastCents: c.lastCents + 50, settlements: shift(c.settlements) } : c));
   assert.throws(() => extract(read("agricharts-kokomograin.html"), "u", { contracts: wrong }),
     (e) => e instanceof AgriChartsRefused && /nearest quoted/.test(e.message));
 });

@@ -27,6 +27,7 @@ import { join } from "node:path";
 import { buildFile, Refused } from "../lib/board.mjs";
 import { adapterFor, ADAPTERS, SHARED_PAGES } from "../lib/adapters/index.mjs";
 import { toConfig, PLATFORMS } from "../lib/sources.mjs";
+import { AGSIST_PRICES_URL } from "../lib/quotes.mjs";
 import { VERIFIED_BY, mergeQuotes, quoteUrls, QUOTE_FEED_URL, QUOTE_FEED_ROOTS, quoteFeedRootUrl }
   from "../lib/adapters/agricharts.mjs";
 
@@ -190,21 +191,17 @@ test("every adapter is a declared platform, and every declared platform has an a
       `adapter "${p}" exists and is not in PLATFORMS — every manifest naming it is dropped at load`);
 });
 
-test("the shared pages: the quote feed first, then seven absolute URLs on one host", () => {
+test("the shared pages: agsist's prices file, and no AgriCharts quote page", () => {
   const spec = SHARED_PAGES.agricharts;
   assert.ok(spec, "agricharts must declare the page it cannot fetch for itself");
-  /* The first set is the desktop site's quote feed: the strip, then one
-     request per root for rice and the deferred contracts. */
-  assert.deepEqual(spec.urls, [QUOTE_FEED_URL, ...QUOTE_FEED_ROOTS.map(quoteFeedRootUrl)]);
-  for (const u of spec.urls) assert.match(u, /^https:\/\/www\.agricharts\.com\/marketdata\/jsquote\.php\?/);
-  /* The fallback is the mobile pages, unchanged. */
-  assert.equal(spec.alternates.length, 1);
-  const mobile = spec.alternates[0];
-  assert.deepEqual(mobile, quoteUrls());
-  assert.equal(mobile.length, 7);
-  assert.equal(new Set(mobile.map((u) => new URL(u).host)).size, 1,
-    "one host answers for all 211 sites; more than one is a fetch per co-op waiting to happen");
-  for (const u of mobile) assert.match(u, /^https:\/\/[^/]+\/markets\/futures\.php\?/);
+  /* Since 2026-12-23 the quote is agsist's file alone (owner): the desktop
+     feed and the mobile futures pages under /markets/ are never asked. */
+  assert.deepEqual(spec.urls, [AGSIST_PRICES_URL]);
+  assert.deepEqual(spec.alternates, []);
+  for (const u of [...spec.urls, ...spec.alternates.flat(), ...spec.providers.flatMap((p) => p.sets.flat())])
+    assert.doesNotMatch(new URL(u).hostname, /agricharts\.com$/, u);
+  /* the old mobile pages are still the ones the saved quote fixtures answer */
+  assert.equal(quoteUrls().length, 7);
   assert.ok(spec.why && spec.build, "the poller prints why, and calls build");
 });
 

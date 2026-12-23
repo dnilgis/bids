@@ -20,8 +20,8 @@ import { readFileSync, readdirSync } from "node:fs";
 import {
   parseAgsistPrices, isAgsistPrices, combineQuotes, compareQuotes, freshness, readShared,
   agsistScheduleOpen, agsistOpenMinutes, AGSIST_PRICES_URL, QUOTE_MAX_AGE_DAYS, TICK_CENTS,
-  AGSIST_MAX_OPEN_MIN, AGSIST_MAX_OPEN_MIN_DAY, cbotDaySession, agsistAgeLimit, QUOTE_PROVIDERS,
-  describeQuotes, sharedWarnings,
+  AGSIST_MAX_OPEN_MIN, AGSIST_MAX_OPEN_MIN_DAY, AGSIST_MAX_OPEN_MIN_DAY_HOURLY, cbotDaySession, agsistAgeLimit,
+  QUOTE_PROVIDERS, AGRICHARTS_QUOTE_PROVIDER, describeQuotes, sharedWarnings,
 } from "../lib/quotes.mjs";
 import {
   parseQuoteFeed, mergeQuotes, quoteSources, fitToContracts, rootsFor, MAX_FIT_CENTS, extract,
@@ -46,7 +46,13 @@ const http500 = { ok: false, error: "HTTP 500" };
 /* The network as the poller sees it: AgriCharts answering `ac`, agsist answering `ag`. */
 const net = ({ ac = () => http500, ag = () => http500 } = {}) => async (u) =>
   (u === AGSIST_PRICES_URL ? ag(u) : AGRICHARTS_URLS.includes(u) ? ac(u) : { ok: false, error: "unknown url" });
-const read = (network, now) => readShared(SHARED_PAGES["agricharts-cashgrid"], network, { now: new Date(now) });
+/* TWO PROVIDERS, AS UNTIL 2026-12-23. No reader asks AgriCharts' quote pages
+   any more (QUOTE_PROVIDERS is agsist's file alone, tested below); the way two
+   providers are combined, compared and warned about is still lib/quotes.mjs's
+   and is run here on a spec of the test's own with the AgriCharts provider put
+   back in front, against the same saved pages. */
+const TWO = { ...SHARED_PAGES["agricharts-cashgrid"], providers: [AGRICHARTS_QUOTE_PROVIDER, ...QUOTE_PROVIDERS] };
+const read = (network, now) => readShared(TWO, network, { now: new Date(now) });
 const cashgrid = (ctx) => adapterFor("agricharts-cashgrid", ctx ?? undefined);
 
 /* ---------- the provider and its fields ---------- */
@@ -63,7 +69,8 @@ test("agsist's file reads into the board check's contract shape, dated contracts
     settled: false, flag: null, priceKind: "last", changeCents: 0.75, at: "11/24/26",
     /* close_time is agsist's fetch clock, kept as fetchedAt and never read as a trade time */
     tradedAt: null, fetchedAt: "2026-11-24T18:35:23.000Z",
-    settlements: undefined, fileWrittenAt: "2026-11-24T18:35:43.000Z", source: "agsist" });
+    settlements: undefined, fileWrittenAt: "2026-11-24T18:35:43.000Z",
+    snapshotAt: null, snapshotRule: null, source: "agsist" });
   assert.deepEqual(z.settlements, { "2026-11-19": 439, "2026-11-20": 434.5, "2026-11-23": 434.25 });
   /* the contracts it carries, by root; no rice (only the continuous ZR=F, no month) and no Minneapolis */
   const byRoot = {};
@@ -247,6 +254,29 @@ test("agsist prices from its settlement for the session when it has one, and eve
 
 /* ---------- agsist's file age ---------- */
 
+/* THE HOURLY FILE (2026-12-23): a file that declares the CME DS-45 hourly rule
+   is rewritten once an hour, so its day-session limit is 90 open minutes; one
+   without the rule keeps the 45 below. */
+test("agsist's hourly DS-45 file: 90 open minutes in the day session, and a missed run is stale", () => {
+  assert.equal(AGSIST_MAX_OPEN_MIN_DAY_HOURLY, 90);
+  assert.equal(agsistAgeLimit("2026-12-22T16:00:00Z", true), 90);
+  assert.equal(agsistAgeLimit("2026-12-22T16:00:00Z", false), 45);
+  assert.equal(agsistAgeLimit("2026-12-22T08:00:00Z", true), 120, "outside the day session the hourly rule changes nothing");
+  const j = JSON.parse(AG_1124);
+  j.fetched = "2026-12-22T15:31:00Z"; j.snapshot_at = "2026-12-22T15:05:00Z"; j.snapshot_rule = "ds45-v1";
+  for (const v of Object.values(j.quotes)) if (v && typeof v === "object") { v.close_date = "2026-12-22"; v.settles = {}; }
+  const qs = parseAgsistPrices(JSON.stringify(j));
+  assert.ok(qs.every((q) => q.snapshotRule === "ds45-v1" && q.snapshotAt === "2026-12-22T15:05:00.000Z"));
+  const z = qs.find((q) => q.symbol === "ZCZ26");
+  /* written 09:31 CT: still good at 10:31 CT (the next run's moment), stale at 11:05 CT (a run missed) */
+  assert.equal(freshness(z, new Date("2026-12-22T16:31:00Z")).ok, true);
+  assert.equal(freshness(z, new Date("2026-12-22T16:55:00Z")).ok, true);
+  assert.match(freshness(z, new Date("2026-12-22T17:05:00Z")).why, /95 minutes of its own schedule ago \(limit 90 in the day session\)/);
+  /* the same file without the rule is held to 45 */
+  const plain = { ...z, snapshotRule: null };
+  assert.match(freshness(plain, new Date("2026-12-22T16:31:00Z")).why, /limit 45 in the day session/);
+});
+
 test("agsist's file-age limit: 45 open minutes in the day session, 120 elsewhere", () => {
   assert.deepEqual([AGSIST_MAX_OPEN_MIN_DAY, AGSIST_MAX_OPEN_MIN], [45, 120]);
   assert.equal(cbotDaySession(new Date("2026-11-24T14:29:00Z")), false);   // Tue 08:29 CT
@@ -272,7 +302,7 @@ test("agsist's file-age limit: 45 open minutes in the day session, 120 elsewhere
 /* ---------- the run log ---------- */
 
 test("a failed agsist read logs its own warning when AgriCharts is healthy", async () => {
-  const spec = SHARED_PAGES["agricharts-cashgrid"];
+  const spec = TWO;
   const up = (u) => ({ ok: true, body: u.includes("allsymbols") ? ROOT_FEED(u.match(/allsymbols=(\w+)/)[1].toLowerCase()) : FEED });
   const now = "2026-11-24T18:45:00Z";
   const r = await read(net({ ac: up }), now);
@@ -401,10 +431,12 @@ test("both up: AgriCharts is used, agsist confirms, and a broken agsist file cha
     "a deferred the strip form leaves out comes from the per-root feed");
 });
 
-test("the providers are read in order: AgriCharts, then agsist", () => {
-  assert.deepEqual(QUOTE_PROVIDERS.map((p) => p.source), ["agricharts", "agsist"]);
-  assert.deepEqual(QUOTE_PROVIDERS[0].sets, quoteSources());
-  assert.deepEqual(QUOTE_PROVIDERS[1].sets, [[AGSIST_PRICES_URL]]);
+test("one provider is read: agsist's file; AgriCharts' quote pages are never asked", () => {
+  assert.deepEqual(QUOTE_PROVIDERS.map((p) => p.source), ["agsist"]);
+  assert.deepEqual(QUOTE_PROVIDERS[0].sets, [[AGSIST_PRICES_URL]]);
+  assert.deepEqual(AGRICHARTS_QUOTE_PROVIDER.sets, quoteSources(), "kept for the tests above, asked by no reader");
+  for (const spec of Object.values(SHARED_PAGES).filter((x) => x.providers))
+    assert.ok(!spec.providers.includes(AGRICHARTS_QUOTE_PROVIDER));
   assert.match(AGSIST_PRICES_URL, /^https:\/\/raw\.githubusercontent\.com\/dnilgis\/agsist\/main\/data\/prices\.json$/);
   const log = JSON.parse(fx("agsist-prices-captures.json"));
   for (const row of log) {
