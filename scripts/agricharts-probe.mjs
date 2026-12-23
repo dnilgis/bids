@@ -69,6 +69,7 @@
 
 import { writeFileSync, mkdirSync, readFileSync, existsSync } from "node:fs";
 import { safeFetch } from "../lib/safe-fetch.mjs";   /* no stopped host, no redirect to one */
+import { mayRead } from "../lib/robots.mjs";
 import { join } from "node:path";
 import { UA } from "../lib/ua.mjs";   /* AGSIST/1.0, one label for every reader (B16) */
 
@@ -232,7 +233,13 @@ export function looksLikeQuotes(body) {
 
 const squeeze = (s, n = 200) => String(s).replace(/\s+/g, " ").trim().slice(0, n);
 
+/* ROBOTS.TXT GOVERNS EVERY AGRICHARTS READ (owner, 2026-12-23): a path the
+   host's robots.txt disallows is not asked (lib/robots.mjs, once per host per
+   run). */
+const ROBOTS = new Map();
 async function ask(url, headers, timeoutMs) {
+  const may = await mayRead(url, ROBOTS);
+  if (!may.ok) return { ok: false, status: null, ms: 0, error: `not asked: ${may.why}` };
   const ac = new AbortController();
   const timer = setTimeout(() => ac.abort(), timeoutMs);
   const t0 = Date.now();

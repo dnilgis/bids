@@ -106,6 +106,8 @@ jobs:
 
       - name: Mobile check
         if: ${{ inputs.mobile_check }}
+        env:
+          MOBILE_CHECK_ONLY: ${{ inputs.urls }}
         run: node scripts/agricharts-mobile-check.mjs --out /tmp/agricharts-mobile
 
       - name: Keep the mobile check

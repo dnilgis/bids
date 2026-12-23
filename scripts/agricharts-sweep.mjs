@@ -41,6 +41,8 @@
 
 import { readFileSync, writeFileSync, existsSync, mkdirSync, readdirSync } from "node:fs";
 import { safeFetch } from "../lib/safe-fetch.mjs";   /* no stopped host, no redirect to one */
+import { mayRead } from "../lib/robots.mjs";
+import { mobileCandidates } from "../lib/agricharts-mobile.mjs";
 import { FACILITY, SUFFIX } from "../lib/place.mjs";
 import { fileURLToPath } from "node:url";
 import { join, dirname, isAbsolute } from "node:path";
@@ -95,29 +97,8 @@ export function parseArgs(argv) {
  *   zzznotarealcoopxyz.mobile.agricharts.com. So a 500 is "no mobile site
  *   provisioned" and this stops asking, rather than a reason to keep guessing.
  */
-export function mobileCandidates(siteUrl) {
-  let host;
-  try { host = new URL(siteUrl).hostname.toLowerCase().replace(/^www\./, ""); }
-  catch { return []; }
-  const out = [];
-  const push = (h) => { const u = `https://${h}/cash/prices.php`; if (!out.includes(u)) out.push(u); };
-
-  /* Already an AgriCharts host: the sub is right there and needs no guessing. */
-  const ac = host.match(/^([a-z0-9-]+)\.agricharts\.com$/);
-  if (ac) { push(`${ac[1]}.mobile.agricharts.com`); return out; }
-
-  push(`mobile.${host}`);
-  const label = host.split(".")[0];
-  if (label) {
-    push(`${label}.mobile.agricharts.com`);
-    /* Hyphens are a domain-name convenience and AgriCharts' own subs do not
-       carry them: pce-coops.com is served by pce-coops.agricharts.com, but
-       ag-land.com is agland. Both spellings are one request each. */
-    const flat = label.replace(/-/g, "");
-    if (flat !== label) push(`${flat}.mobile.agricharts.com`);
-  }
-  return out;
-}
+/* Moved to lib/agricharts-mobile.mjs (2026-12-23) so the poller can use it; kept exported here. */
+export { mobileCandidates };
 
 /* THE THIRD SHAPE, AND THE COMMON ONE.
  *
@@ -694,7 +675,13 @@ export function planBoard({ html, url, site, rows, known, byZip, existingIds, ru
 
 /* ---------- fetching ---------- */
 
+/* ROBOTS.TXT GOVERNS EVERY AGRICHARTS READ (owner, 2026-12-23): a path the
+   host's robots.txt disallows is not asked (lib/robots.mjs, once per host per
+   run). */
+const ROBOTS = new Map();
 async function get(url, timeoutMs) {
+  const may = await mayRead(url, ROBOTS);
+  if (!may.ok) return { ok: false, error: `not asked: ${may.why}` };
   const ac = new AbortController();
   const t = setTimeout(() => ac.abort(), timeoutMs);
   try {

@@ -46,7 +46,9 @@ async function main() {
   mkdirSync(join(out, "pages"), { recursive: true });
   const sources = readdirSync(join(ROOT, "sources")).filter((f) => f.endsWith(".json"))
     .map((f) => JSON.parse(readFileSync(join(ROOT, "sources", f), "utf8")));
-  const boards = boardsOf(sources);
+  /* MOBILE_CHECK_ONLY: comma-separated substrings of board urls, to re-ask a few. */
+  const only = String(process.env.MOBILE_CHECK_ONLY ?? "").split(",").map((x) => x.trim()).filter(Boolean);
+  const boards = boardsOf(sources).filter((b) => !only.length || only.some((o) => b.url.includes(o)));
   const gate = new HostGate();
   const robots = new Map();
   const fetchVia = (url, init) => gate.run([url], () => safeFetch(url, init));
@@ -109,6 +111,10 @@ async function main() {
       .map((t) => new URL(t.url).hostname))].sort(),
   };
   writeFileSync(join(out, "report.json"), JSON.stringify({ summary, report }, null, 1));
+  /* every robots.txt as it came, for the fixtures a robots test is written against */
+  mkdirSync(join(out, "robots"), { recursive: true });
+  for (const [origin, r] of robots)
+    writeFileSync(join(out, "robots", `${new URL(origin).hostname}.txt`), `# ${origin}/robots.txt HTTP ${r.status}\n${r.text}`);
   console.log(JSON.stringify(summary));
 }
 
