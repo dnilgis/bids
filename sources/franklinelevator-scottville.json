@@ -3,41 +3,28 @@
   "operator": "Franklin Elevator Inc.",
   "location": "Scottville",
   "state": "IL",
-  "platform": "agricharts-cashgrid",
-  "url": "https://franklinelevator.agricharts.com/markets/cashgrid.php",
-  "locationId": "37636",
-  "identityAlternative": "agricharts-cashgrid:contract-named+heading-agrees",
-  "bands": {
-    "corn": [
-      2,
-      12
-    ],
-    "soybean": [
-      6,
-      32
-    ],
-    "wheat": [
-      3,
-      20
-    ]
+  "platform": "not-read",
+  "readFrom": {
+    "host": "franklinelevator.agricharts.com",
+    "locationId": "37636"
   },
-  "cadence": "grain-day",
   "provenance": "scraped",
-  "enabled": true,
-  "cashRounding": "round-cent-either",
-  "note": "WRITTEN BY scripts/wire-captures.mjs from the elevsites capture captures-0/franklinelevator-com-markets-cash-php (capture.yml run 39090126520, bids repo branch elevsites). The operator's own bid page (https://franklinelevator.com/markets/cash.php) loads https://franklinelevator.com/inc/cashbids/cashbids-js.php, and the saved answer lists location 37636 \"Scottville\" in its own location selector (setLocation); the page was filtered to another location, so no rows for this one were in the saved copy. locationId is that id, the same l= id every cashgrid row link carries (lib/agricharts-published.mjs). The poller reads https://franklinelevator.com/markets/cashgrid.php, the page all other agricharts-cashgrid sources read; that page was NOT fetched when this was written (the sandbox could not reach agricharts.com), so the first poll is the first run of the adapter's checks on this board.\n\nPLACE: company, branch, town, state, ZIP and phone are copied from data/known-elevators.json (row Franklin Elevator Inc. | Scottville | Scottville, IL), joined on the board's label by the sweep's own joinDirectory().\n\nCLAIMS: known:1551 (same company, same state and town).\n\n2026-10-30: MOVED TO THEIR AGRICHARTS HOST. franklinelevator.com stopped answering (35 of 40 passes \"no answer within\"); the same board is served at franklinelevator.agricharts.com, which loaded in the runner's browser (capture.yml run 40981969844) with locations 3511 Franklin, 3512 Orleans and 37636 Scottville and 4 rows each (corn, soybeans, wheat). locationId is unchanged.",
-  "publicNote": "Their publicly posted cash board, read from the mobile page their own site serves. Cash and basis are their own commercial numbers. This platform publishes no futures price at all, so none is republished; the futures quote is used only to check that the two columns were read correctly.",
-  "address": null,
-  "zip": "62674",
+  "enabled": false,
+  "keepListed": true,
+  "_pending": "Listed, not read since 2026-12-23. AgriCharts boards are read only from the mobile page, where robots.txt allows it, and this location's mobile page carried no bids when checked (https://franklinelevator.mobile.agricharts.com/cash/prices.php robots.txt allowed, page HTTP 500). Its desktop board under /markets/ is not read. To read it again, its mobile page must carry rows for locationId 37636 (scripts/agricharts-mobile-check.mjs).",
   "lat": 39.48287,
   "lon": -90.10478,
-  "latPrecision": "street",
+  "zip": "62674",
+  "address": null,
   "phone": null,
   "email": null,
   "website": "https://franklinelevator.com/",
   "inMerge": true,
-  "_pending": "cashRounding is round-cent-either, the rule measured for the cashgrid page across 6,228 rows on 45 boards; this board's own rows have not been measured yet. lat/lon is street precision: the coordinate data/directory.json already draws for known:1551.",
+  "latPrecision": "street",
   "sameAsKnown": [
     "1551"
-  ]
+  ],
+  "note": "Listed, not read. AGSIST reads AgriCharts boards only from the mobile page, and this location's mobile page carried no bids when checked on 2026-12-23, so there is no price from this source. Name, town and pin are kept from the manifest it had. Until 2026-12-22 it read: WRITTEN BY scripts/wire-captures.mjs from the elevsites capture captures-0/franklinelevator-com-markets-cash-php (capture.yml run 39090126520, bids repo branch elevsites). The operator's own bid page (https://franklinelevator.com/markets/cash.php) loads https://franklinelevator.com/inc/cashbids/cashbids-js.php, and the saved answer lists location 37636 \"Scottville\" in its own location selector (setLocation); the page was filtered to another location, so no rows for this one were in the saved copy. locationId is that id, the same l= id every cashgrid row link carries (lib/agricharts-published.mjs). The poller reads https://franklinelevator.com/markets/cashgrid.php, the page all other agricharts-cashgrid sources read; that page was NOT fetched when this was written (the sandbox could not reach agricharts.com), so the first poll is the first run of the adapter's checks on this board.\n\nPLACE: company, branch, town, state, ZIP and phone are copied from data/known-elevators.json (row Franklin Elevator Inc. | Scottville | Scottville, IL), joined on the board's label by the sweep's own joinDirectory().\n\nCLAIMS: known:1551 (same company, same state and town).\n\n2026-10-30: MOVED TO THEIR AGRICHARTS HOST. franklinelevator.com stopped answering (35 of 40 passes \"no answer within\"); the same board is served at franklinelevator.agricharts.com, which loaded in the runner's browser (capture.yml run 40981969844) with locations 3511 Franklin, 3512 Orleans and 37636 Scottville and 4 rows each (corn, soybeans, wheat). locationId is unchanged.",
+  "publicNote": "Listed, not read: there is no price from this source.",
+  "pinFrom": "Kept from this source's manifest of 2026-12-22 (street address)."
 }

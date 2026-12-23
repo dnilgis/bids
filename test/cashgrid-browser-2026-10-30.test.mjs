@@ -16,6 +16,7 @@ import { adapterFor } from "../lib/adapters/index.mjs";
 import { mergeQuotes } from "../lib/adapters/agricharts.mjs";
 import { transportOf, validateSource, acceptOf, wireOf } from "../lib/sources.mjs";
 import { planLanes } from "../lib/lanes.mjs";
+import { assertListedNoMobileBids, manifestAsRead } from "./listed-agricharts.mjs";
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
 const ids = readdirSync(join(ROOT, "sources")).map((f) => f.replace(/\.json$/, ""));
@@ -24,20 +25,17 @@ const WANT = [...ids.filter((i) => i.startsWith("farmerswin-")), "kbqinc-kbqinc"
   "valleyspringsfarmerscoopsd-valleysprings", "gnpcograin-arcadia", "jewellgrain-thejewellgrainco",
   "cissnaparkcoop-cissnaparkwoodworthrankin", "faasfeed-websterkeswick"];
 
-test("twenty-five boards are on the browser lane, each loading its own cashgrid page", () => {
+/* Since 2026-12-23 no AgriCharts /markets/ page is read, in a browser or not
+   (owner), and none of these 25 had bids on its mobile page: all are listed,
+   not read. The browser platform and its lane are still tested below. */
+test("the twenty-five browser-lane boards are listed, not read, since 2026-12-23", () => {
   assert.equal(WANT.length, 25);
-  for (const id of WANT) {
-    const s = m(id);
-    assert.equal(s.platform, "agricharts-cashgrid-browser", id);
-    assert.equal(transportOf(s.platform), "browser", id);
-    assert.equal(s.browserPage, s.url, id);
-    assert.match(s.url, /\/markets\/cashgrid\.php$/, id);
-    assert.deepEqual(validateSource(s, new Set()), [], id);
-  }
+  for (const id of WANT) assertListedNoMobileBids(id);
 });
 
-test("they land in the browser lane, one job each; the plain lane keeps the rest of AgriCharts", () => {
-  const all = WANT.map(m).concat([{ id: "plain", platform: "agricharts-cashgrid", url: "https://x.example/markets/cashgrid.php" }]);
+test("a browser platform lands in the browser lane, one job each; the plain lane keeps the rest", () => {
+  const asRead = WANT.map((id) => { const s = manifestAsRead(id); return { ...s, platform: "agricharts-cashgrid-browser", browserPage: s.url }; });
+  const all = asRead.concat([{ id: "plain", platform: "agricharts-cashgrid", url: "https://x.example/markets/cashgrid.php" }]);
   const { browser, fetch } = planLanes(all, { transportOf });
   assert.equal(browser.flat().length, 25);
   assert.deepEqual(fetch.flat().map((s) => s.id), ["plain"]);
@@ -73,7 +71,9 @@ test("Franklin Elevator's three boards read franklinelevator.agricharts.com, the
   const contracts = mergeQuotes(readdirSync(dir).filter((f) => /^agricharts-quotes-/.test(f))
     .map((f) => readFileSync(join(dir, f), "utf8")));
   for (const id of ["franklinelevator-franklin", "franklinelevator-orleans", "franklinelevator-scottville"]) {
-    const s = m(id);
+    /* listed, not read since 2026-12-23 (no mobile bids); its saved board still reads */
+    assertListedNoMobileBids(id);
+    const s = manifestAsRead(id);
     assert.equal(s.url, "https://franklinelevator.agricharts.com/markets/cashgrid.php", id);
     assert.equal(new URL(s.url).hostname, fx.host, id);
     assert.deepEqual(validateSource(s, new Set()), [], id);

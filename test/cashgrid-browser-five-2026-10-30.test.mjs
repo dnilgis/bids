@@ -9,21 +9,17 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { transportOf, validateSource } from "../lib/sources.mjs";
+import { assertListedNoMobileBids } from "./listed-agricharts.mjs";
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
 const m = (id) => JSON.parse(readFileSync(join(ROOT, "sources", `${id}.json`), "utf8"));
 const FIVE = ["farmerscoop-baxtersprings", "farmerscoop-columbus", "farmerscoop-columbuseast",
   "farmerscoop-faulkner", "siouxlandenergy-siouxlandenergy"];
 
-test("the five chronic timeout boards read their own cashgrid page through the browser lane", () => {
-  for (const id of FIVE) {
-    const s = m(id);
-    assert.equal(s.platform, "agricharts-cashgrid-browser", id);
-    assert.equal(transportOf(s.platform), "browser", id);
-    assert.equal(s.browserPage, s.url, id);
-    assert.match(s.url, /\/markets\/cashgrid\.php$/, id);
-    assert.deepEqual(validateSource(s, new Set()), [], id);
-  }
+/* Since 2026-12-23 no AgriCharts /markets/ page is read (owner) and none of the
+   five had bids on its mobile page: listed, not read. */
+test("the five chronic timeout boards are listed, not read, since 2026-12-23", () => {
+  for (const id of FIVE) assertListedNoMobileBids(id);
 });
 
 test("Sioux Center stays on DTN (same operator, different feed)", () => {

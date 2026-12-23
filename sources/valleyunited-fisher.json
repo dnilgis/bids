@@ -3,39 +3,26 @@
   "operator": "Valley United Coop",
   "location": "Fisher",
   "state": "MN",
-  "platform": "agricharts-cashgrid",
-  "url": "https://valleyunited.agricharts.com/markets/cashgrid.php",
-  "locationId": "84643",
-  "identityAlternative": "agricharts-cashgrid:contract-named+heading-agrees",
-  "bands": {
-    "corn": [
-      2,
-      12
-    ],
-    "soybean": [
-      6,
-      32
-    ],
-    "wheat": [
-      3,
-      20
-    ]
+  "platform": "not-read",
+  "readFrom": {
+    "host": "valleyunited.agricharts.com",
+    "locationId": "84643"
   },
-  "cadence": "grain-day",
   "provenance": "scraped",
-  "enabled": true,
-  "cashRounding": "round-cent-either",
-  "note": "WRITTEN BY scripts/wire-captures.mjs from the elevsites capture captures-1/valleyunited-agricharts-com (capture.yml run 39090126520, bids repo branch elevsites). The operator's own bid page (https://valleyunited.agricharts.com/) loads https://valleyunited.agricharts.com/inc/cashbids/cashbids-js.php, and the saved answer lists location 84643 \"Fisher\" in its own location selector (setLocation); the page was filtered to another location, so no rows for this one were in the saved copy. locationId is that id, the same l= id every cashgrid row link carries (lib/agricharts-published.mjs). The poller reads https://valleyunited.agricharts.com/markets/cashgrid.php, the page all other agricharts-cashgrid sources read; that page was NOT fetched when this was written (the sandbox could not reach agricharts.com), so the first poll is the first run of the adapter's checks on this board.\n\nPLACE: only the board's label names this location. The licence roll holds exactly one row of this company whose town is that label (reg:MN|valleyunitedcoop|fisher: Fisher, MN), and that row is the town and the coordinate.\n\nCLAIMS: reg:MN|valleyunitedcoop|fisher (same company, same state and town).",
-  "publicNote": "Their publicly posted cash board, read from the mobile page their own site serves. Cash and basis are their own commercial numbers. This platform publishes no futures price at all, so none is republished; the futures quote is used only to check that the two columns were read correctly.",
-  "address": null,
-  "zip": null,
+  "enabled": false,
+  "keepListed": true,
+  "_pending": "Listed, not read since 2026-12-23. AgriCharts boards are read only from the mobile page, where robots.txt allows it, and this location's mobile page carried no bids when checked (https://valleyunited.mobile.agricharts.com/cash/prices.php robots.txt allowed, page HTTP 500). Its desktop board under /markets/ is not read. To read it again, its mobile page must carry rows for locationId 84643 (scripts/agricharts-mobile-check.mjs).",
   "lat": 47.8003,
   "lon": -96.8015,
-  "latPrecision": "town",
+  "zip": null,
+  "address": null,
   "phone": null,
   "email": null,
   "website": "https://valleyunited.agricharts.com/",
   "inMerge": true,
-  "_pending": "cashRounding is round-cent-either, the rule measured for the cashgrid page across 6,228 rows on 45 boards; this board's own rows have not been measured yet. lat/lon is town precision: the licence row's.",
-  "registryId": "reg:MN|valleyunitedcoop|fisher"
+  "latPrecision": "town",
+  "registryId": "reg:MN|valleyunitedcoop|fisher",
+  "note": "Listed, not read. AGSIST reads AgriCharts boards only from the mobile page, and this location's mobile page carried no bids when checked on 2026-12-23, so there is no price from this source. Name, town and pin are kept from the manifest it had. Until 2026-12-22 it read: WRITTEN BY scripts/wire-captures.mjs from the elevsites capture captures-1/valleyunited-agricharts-com (capture.yml run 39090126520, bids repo branch elevsites). The operator's own bid page (https://valleyunited.agricharts.com/) loads https://valleyunited.agricharts.com/inc/cashbids/cashbids-js.php, and the saved answer lists location 84643 \"Fisher\" in its own location selector (setLocation); the page was filtered to another location, so no rows for this one were in the saved copy. locationId is that id, the same l= id every cashgrid row link carries (lib/agricharts-published.mjs). The poller reads https://valleyunited.agricharts.com/markets/cashgrid.php, the page all other agricharts-cashgrid sources read; that page was NOT fetched when this was written (the sandbox could not reach agricharts.com), so the first poll is the first run of the adapter's checks on this board.\n\nPLACE: only the board's label names this location. The licence roll holds exactly one row of this company whose town is that label (reg:MN|valleyunitedcoop|fisher: Fisher, MN), and that row is the town and the coordinate.\n\nCLAIMS: reg:MN|valleyunitedcoop|fisher (same company, same state and town).",
+  "publicNote": "Listed, not read: there is no price from this source.",
+  "pinFrom": "Kept from this source's manifest of 2026-12-22 (town centre)."
 }

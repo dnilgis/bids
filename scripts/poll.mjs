@@ -62,6 +62,9 @@ import { readShared, describeQuotes, sharedWarnings } from "../lib/quotes.mjs";
 import { WITHDRAW_H, withdrawHFor } from "../lib/freshness.mjs";
 import { planLanes, drain } from "../lib/lanes.mjs";
 import { HostGate, gateKey } from "../lib/hostgate.mjs";
+import { RobotsBook, ROBOTS_BOOK_FILE } from "../lib/robots-book.mjs";
+import { safeFetch } from "../lib/safe-fetch.mjs";
+import { isAgriChartsSource, isAgriChartsMarketsPath } from "../lib/agricharts-mobile.mjs";
 
 /* THE RUN LOG IS PUBLIC TOO. This repository's Actions logs can be read by
    anyone, so a refusal, an unreconciled row or a quote disagreement printed
@@ -364,6 +367,16 @@ const hostHold = new HostHold();
 const hostHeld = hostHolds([...prevRow.values()]);
 /* One request at a time per host, ten seconds apart (lib/hostgate.mjs). */
 const hostGate = new HostGate();
+/* ROBOTS.TXT GOVERNS EVERY AGRICHARTS READ (owner, 2026-12-23). Asked through
+   the host gate like any request, kept a day in data/robots/agricharts.json
+   (lib/robots-book.mjs), and a path it disallows is not read. */
+const robotsBook = new RobotsBook({
+  saved: (() => { try { return JSON.parse(readFileSync(join(ROOT, ROBOTS_BOOK_FILE), "utf8")); } catch { return null; } })(),
+  fetchImpl: (u, init) => hostGate.run([u], () => safeFetch(u, init), { budgetLeftMs: () => budgetLeftMs() }),
+});
+const robotsSkip = (url, why) => Object.assign(new Skipped(`not asked: ${why}, and robots.txt governs every `
+  + `AgriCharts read. Its last good file is untouched and still published while it is inside the withdrawal `
+  + `window.`), { carry: "held", robots: true, url });
 
 /* ---------- THE WAY BACK ----------
  *
@@ -504,6 +517,23 @@ async function getPage(s) {
   const p = (async () => {
     const problems = [];
     const wire = wireOf(s.platform);
+
+    /* AN AGRICHARTS BOARD IS READ ONLY FROM ITS MOBILE PAGE, AND ONLY WHERE
+       ROBOTS.TXT ALLOWS IT (owner, 2026-12-23). A /markets/ page on an
+       AgriCharts source is never asked, whatever a manifest says. */
+    const agri = isAgriChartsSource(s);
+    if (agri) {
+      const marketsUrl = [s.url, s.browserPage, ...urlsFor(s)].find((u) => u && isAgriChartsMarketsPath(u));
+      if (marketsUrl)
+        throw Object.assign(new Skipped(`not asked: ${marketsUrl} is an AgriCharts /markets/ page, which robots.txt `
+          + `disallows on most AgriCharts sites and which this reader never reads (the mobile board only). Its last `
+          + `good file is untouched and still published while it is inside the withdrawal window.`), { carry: "held" });
+      if (transportOf(s.platform) === "browser")
+        for (const u of [...new Set([s.browserPage, s.url].filter(Boolean))]) {
+          const v = await robotsBook.verdict(u);
+          if (!v.ok) throw robotsSkip(u, v.why);
+        }
+    }
 
     /* A BROWSER SOURCE IS LOADED, NOT FETCHED. See lib/cdp.mjs for why. */
     if (transportOf(s.platform) === "browser") {
@@ -671,6 +701,10 @@ async function getPage(s) {
         problems.push(`${url} -> not asked: ${urlHost} answered 429 earlier this pass`);
         notAsked++; notAskedWhy ??= "held";
         continue;
+      }
+      if (agri) {
+        const v = await robotsBook.verdict(url);
+        if (!v.ok) { problems.push(`${url} -> not asked: ${v.why}`); notAsked++; notAskedWhy ??= "held"; continue; }
       }
       try {
         const res = await hostGate.run([url], () => {
@@ -1311,6 +1345,12 @@ scrubDeep(index.sources);
 if (!dryRun) {
   mkdirSync(DATA, { recursive: true });
   writeFileSync(join(DATA, "index.json"), JSON.stringify(index, null, 1) + "\n");
+  /* robots.txt answers kept for the next pass (lib/robots-book.mjs) */
+  if (robotsBook.hosts.size) {
+    mkdirSync(dirname(join(ROOT, ROBOTS_BOOK_FILE)), { recursive: true });
+    writeFileSync(join(ROOT, ROBOTS_BOOK_FILE), JSON.stringify(robotsBook, null, 1) + "\n");
+  }
+  if (robotsBook.asked) console.log(`robots.txt: asked ${robotsBook.asked} AgriCharts host(s) this pass`);
 }
 
 /* WHO MOVED, FOR THE STEP THAT TELLS THE SITES.

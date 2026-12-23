@@ -17,12 +17,16 @@ import { operatorSlug } from "../scripts/agricharts-sweep.mjs";
 import { validateSource, toConfig } from "../lib/sources.mjs";
 import { buildFile } from "../lib/board.mjs";
 import { adapterFor } from "../lib/adapters/index.mjs";
+import { manifestAsRead } from "./listed-agricharts.mjs";
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
 const rd = (p) => JSON.parse(readFileSync(join(ROOT, p), "utf8"));
 const all = readdirSync(join(ROOT, "sources")).filter((f) => f.endsWith(".json")).map((f) => rd(`sources/${f}`));
 const wired = all.filter((s) => /WRITTEN BY scripts\/wire-captures\.mjs/.test(s.note ?? ""));
 const zipTowns = rd("geocodes/zip-towns.json").zips;
+/* A wired board listed, not read, since 2026-12-23 (no mobile bids) has no url
+   or locationId; its manifest as it was read until then is checked instead. */
+const asRead = (s) => (s.keepListed === true && s.enabled === false ? manifestAsRead(s.id) : s);
 
 test("the wire1 sweep wrote sources, and every one validates", () => {
   assert.ok(wired.length >= 100, `only ${wired.length}`);
@@ -30,7 +34,7 @@ test("the wire1 sweep wrote sources, and every one validates", () => {
 });
 
 test("every wired source's host and locationId are on the board its fixture saved", () => {
-  for (const s of wired) {
+  for (const s of wired.map(asRead)) {
     const host = new URL(s.url).hostname;
     const fx = rd(`fixtures/wire1/agricharts-${operatorSlug(s.url)}.json`);
     assert.equal(fx.host, host, s.id);
@@ -184,7 +188,7 @@ test("a label that names one town while the record names another is held", () =>
 test("the ids1 sources: each is on its fixture with the published town, ZIP and coordinate", () => {
   const ids1 = wired.filter((s) => /full location list \(var locations\)/.test(s.note));
   assert.ok(ids1.length >= 15, `${ids1.length} sources placed from var locations`);
-  for (const s of ids1) {
+  for (const s of ids1.map(asRead)) {
     const fx = rd(`fixtures/wire1/agricharts-${operatorSlug(s.url)}.json`);
     const L = fx.locations[s.locationId];
     assert.ok(L, `${s.id}: ${s.locationId} on the fixture`);

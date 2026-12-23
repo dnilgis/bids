@@ -28,6 +28,7 @@ import { buildFile, Refused } from "../lib/board.mjs";
 import { extract as graindesk } from "../lib/adapters/graindesk.mjs";
 import { validateSource, toConfig } from "../lib/sources.mjs";
 import { roundAsBoard } from "../lib/board-rounding.mjs";
+import { assertListedNoMobileBids, manifestAsRead } from "./listed-agricharts.mjs";
 
 const ROOT = new URL("..", import.meta.url);
 const json = (p) => JSON.parse(readFileSync(new URL(p, ROOT), "utf8"));
@@ -42,10 +43,14 @@ const DEAD = "https://mobile.farmerseande.com/cash/prices.php";
 const MOVED = ["farmerseande-cedarrapids", "farmerseande-wapello"];
 
 test("farmerseande: the two moved locations read the board their live sibling reads", () => {
-  const sib = json("sources/farmerseande-kalona.json");
+  /* All three are listed, not read, since 2026-12-23 (owner: AgriCharts only
+     from the mobile board, and Farmers E&E's carried no bids); the move is
+     checked on the manifests as they were read until then. */
+  for (const id of ["farmerseande-kalona", ...MOVED]) assertListedNoMobileBids(id);
+  const sib = manifestAsRead("farmerseande-kalona");
   assert.equal(sib.platform, "agricharts-cashgrid", "the sibling is no longer the reference this rests on");
   for (const id of MOVED) {
-    const m = json(`sources/${id}.json`);
+    const m = manifestAsRead(id);
     assert.deepEqual(validateSource(m, new Set()), [], id);
     for (const k of ["platform", "url", "identityAlternative", "cashRounding"])
       assert.equal(m[k], sib[k], `${id}: ${k} differs from the sibling on the same board`);
@@ -94,7 +99,11 @@ test("farmerseande: the rounding the move carries is the one the board's own his
 
 test("farmerseande: since the board's own rounding is printed, every new residual is its round-down", () => {
   const before = json(ERA1).sources["farmerseande-kalona"];
-  const live = json("data/rounding-residuals.json").sources["farmerseande-kalona"];
+  /* Listed, not read, since 2026-12-23: the store drops it, and its final
+     history (main, its last read) is the live one this checks. */
+  const live = json("data/rounding-residuals.json").sources["farmerseande-kalona"]
+    ?? (assertListedNoMobileBids("farmerseande-kalona"),
+        json("fixtures/rounding-residuals-farmerseande-kalona-final.json").sources["farmerseande-kalona"]);
   assert.ok(live && live.reads >= before.reads, "the live history is missing or shorter than the frozen one");
   const gained = Object.entries(live.residuals)
     .filter(([r, n]) => n > (before.residuals[r] ?? 0)).map(([r]) => Number(r));

@@ -27,6 +27,7 @@ import { mergeQuotes } from "../lib/adapters/agricharts.mjs";
 import { extract as cashgrid, parseCells, longSymbol } from "../lib/adapters/agricharts-cashgrid.mjs";
 import { toConfig, validateSource } from "../lib/sources.mjs";
 import { filterLocation } from "../lib/parse.mjs";
+import { assertListedNoMobileBids } from "./listed-agricharts.mjs";
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
 const CAP = join(ROOT, "test", "fixtures", "bidslive-2026-10-30");
@@ -70,10 +71,12 @@ test("Southeast Farmers: the 2026-10-30 board parses, every cell named against a
   assert.deepEqual(per, { 76143: 18, 29212: 18, 29213: 18, 86966: 18 });
 });
 
+/* Since 2026-12-23 AgriCharts is read only from the mobile board (owner), and
+   Southeast Farmers' mobile page carried no bids: the four are listed, not read.
+   The short-form board above still parses, which is what this file pinned. */
 for (const id of ["sfccbjsi-beresford", "sfccbjsi-centerville", "sfccbjsi-meckling", "sfccbjsi-terminal"]) {
-  test(`${id}: publishes from the short-form board`, () => {
-    const b = publish(id, "cashgrid-sfccbjsi.html");
-    assert.equal(b.file.count, 18);
+  test(`${id}: listed, not read, since the mobile board carried no bids (2026-12-23)`, () => {
+    assertListedNoMobileBids(id);
   });
 }
 
@@ -88,17 +91,14 @@ const MOVED_TO_CASHGRID = [
   ["agplusinc-churubusco", "cashgrid-agplusinc.html", 8],
   ["siouxlandenergy-siouxlandenergy", "cashgrid-siouxlandenergy.html", 11],
 ];
+/* Their cashgrid was the only board they had (the mobile board went first, Oct
+   30). Since 2026-12-23 no /markets/ page is read (owner), so they are listed,
+   not read; the saved cashgrid still parses for each location. */
 for (const [id, file, n] of MOVED_TO_CASHGRID) {
-  test(`${id}: on its operator's cashgrid, and publishes from it`, () => {
-    const m = manifest(id);
-    // same cashgrid page and adapter; siouxlandenergy is read through the browser lane since Oct 30 (pinned in
-    // cashgrid-browser-five-2026-10-30.test.mjs)
-    assert.equal(m.platform, id === "siouxlandenergy-siouxlandenergy" ? "agricharts-cashgrid-browser" : "agricharts-cashgrid");
-    assert.equal(m.identityAlternative, "agricharts-cashgrid:contract-named+heading-agrees");
-    assert.match(m.note, /capture\.yml run 4098(1238561|1969844)/);
-    assert.doesNotMatch(m.url, /\/\/mobile\./);
-    const b = publish(id, file);
-    assert.equal(b.file.count, n);
+  test(`${id}: listed, not read (no mobile bids, 2026-12-23); its saved cashgrid still carries ${n} rows`, () => {
+    const { checked } = assertListedNoMobileBids(id);
+    const rows = cashgrid(cap(file), "https://x/", { contracts: CONTRACTS }).filter((r) => r.locationId === checked.locationId);
+    assert.equal(rows.length, n);
   });
 }
 
