@@ -69,6 +69,14 @@ on:
         description: "Commit any captured board under fixtures/"
         type: boolean
         default: true
+      # THE MOBILE CHECK (2026-12-23). For every enabled AgriCharts source:
+      # robots.txt of its mobile host, then the mobile page once if allowed,
+      # and whether that page carries the location's bids. Never a /markets/
+      # page. Commits nothing; the report and the pages are a run artifact.
+      mobile_check:
+        description: "Mobile check only: does each AgriCharts location's mobile page carry its bids? Commits nothing."
+        type: boolean
+        default: false
 
 permissions:
   contents: write         # only ever fixtures/, and only when a board came back
@@ -80,7 +88,7 @@ concurrency:
 jobs:
   probe:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
       - name: Engine checkout
@@ -96,7 +104,20 @@ jobs:
       - name: Test the guards
         run: node --test test/agricharts-probe.test.mjs
 
+      - name: Mobile check
+        if: ${{ inputs.mobile_check }}
+        run: node scripts/agricharts-mobile-check.mjs --out /tmp/agricharts-mobile
+
+      - name: Keep the mobile check
+        if: ${{ always() && inputs.mobile_check }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: agricharts-mobile
+          path: /tmp/agricharts-mobile
+          retention-days: 7
+
       - name: Ask
+        if: ${{ !inputs.mobile_check }}
         # THE INPUTS GO THROUGH env AND NOT INTO THE COMMAND LINE, the same way
         # dtn-probe does it. A URL a human typed is not a shell fragment.
         env:
@@ -126,7 +147,7 @@ jobs:
       # `if: always()` because the capture is the valuable half and a later step
       # failing must not throw it away. It commits nothing when nothing changed.
       - name: Keep whatever came back
-        if: ${{ always() && inputs.commit }}
+        if: ${{ always() && inputs.commit && !inputs.mobile_check }}
         run: |
           git add -A fixtures/ || true
           if git diff --cached --quiet; then
