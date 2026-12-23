@@ -3,41 +3,21 @@
   "operator": "Valley United Coop",
   "location": "Buxton",
   "state": "ND",
-  "platform": "agricharts-cashgrid",
-  "url": "https://valleyunited.agricharts.com/markets/cashgrid.php",
-  "locationId": "87650",
-  "identityAlternative": "agricharts-cashgrid:contract-named+heading-agrees",
-  "bands": {
-    "corn": [
-      2,
-      12
-    ],
-    "soybean": [
-      6,
-      32
-    ],
-    "wheat": [
-      3,
-      20
-    ]
-  },
-  "cadence": "grain-day",
+  "platform": "not-read",
   "provenance": "scraped",
-  "enabled": true,
-  "cashRounding": "round-cent-either",
-  "note": "WRITTEN BY scripts/wire-captures.mjs from the elevsites capture captures-1/valleyunited-agricharts-com (capture.yml run 39090126520, bids repo branch elevsites). The operator's own bid page (https://valleyunited.agricharts.com/) loads https://valleyunited.agricharts.com/inc/cashbids/cashbids-js.php, and the saved answer lists location 87650 \"Valley United Co-op (Hong Grain)\" in its location selector, and the same answer's full location list (var locations) publishes it at 1068 161st Ave NE, Buxton, ND, 58218; the saved copy held no bid rows for it. locationId is that id, the same l= id every cashgrid row link carries (lib/agricharts-published.mjs). The poller reads https://valleyunited.agricharts.com/markets/cashgrid.php, the page all other agricharts-cashgrid sources read; that page was NOT fetched when this was written (the sandbox could not reach agricharts.com), so the first poll is the first run of the adapter's checks on this board.\n\nPLACE: the directory has no row for this label. Town, state, ZIP and phone are the operator's own, as published for location 87650 in that same answer; the ZIP agrees with the state (geocodes/zip-towns.json).\n\nCLAIMS: reg:ND|valleyunitedcoop|buxton (same company, same state and town).",
-  "publicNote": "Their publicly posted cash board, read from the mobile page their own site serves. Cash and basis are their own commercial numbers. This platform publishes no futures price at all, so none is republished; the futures quote is used only to check that the two columns were read correctly.",
-  "address": null,
-  "zip": "58218",
+  "enabled": false,
+  "keepListed": true,
+  "_pending": "Listed, not read since 2026-12-23. AgriCharts boards are read only from the mobile page, where robots.txt allows it, and this location's mobile page carried no bids when checked (https://valleyunited.mobile.agricharts.com/cash/prices.php robots.txt allowed, page HTTP 500). Its desktop board under /markets/ is not read. To read it again, its mobile page must carry rows for locationId 87650 (scripts/agricharts-mobile-check.mjs).",
   "lat": 47.565409,
   "lon": -97.104388,
-  "latPrecision": "street",
+  "zip": "58218",
+  "address": null,
   "phone": null,
   "email": null,
   "website": "https://valleyunited.agricharts.com/",
   "inMerge": true,
-  "_pending": "cashRounding is round-cent-either, the rule measured for the cashgrid page across 6,228 rows on 45 boards; this board's own rows have not been measured yet. lat/lon is street precision: the operator's own published coordinate.",
-  "registryId": "reg:ND|valleyunitedcoop|buxton",
-  "sameYardAs": "valleyunited-reynoldsbuxton",
-  "sameYardWhy": "2026-12-13: Valley United's own board dropped this location (87650, Valley United Co-op (Hong Grain), Buxton) after its Dec 8 read and lists Reynolds-Buxton (37439), the board that names Buxton; this board's last rows were the futures price with a basis of 0 (held, not a real bid). Declared the same yard as Reynolds-Buxton (lib/same-yard.mjs): while that board is priced more recently it speaks for Buxton; this source, its id and its claim are kept, and it speaks again if it ever posts newer."
+  "latPrecision": "street",
+  "note": "Listed, not read. AGSIST reads AgriCharts boards only from the mobile page, and this location's mobile page carried no bids when checked on 2026-12-23, so there is no price from this source. Name, town and pin are kept from the manifest it had.",
+  "publicNote": "Listed, not read: there is no price from this source.",
+  "pinFrom": "Kept from this source's manifest of 2026-12-22 (street address)."
 }

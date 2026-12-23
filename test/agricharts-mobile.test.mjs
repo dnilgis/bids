@@ -21,6 +21,7 @@ import { isAgriChartsSource, isAgriChartsMarketsPath, mobileUrlsFor, boardLocati
          AGRICHARTS_PLATFORMS } from "../lib/agricharts-mobile.mjs";
 import { changeCents, fitToContracts, extract, AgriChartsRefused, MAX_FIT_CENTS } from "../lib/adapters/agricharts.mjs";
 import { urlsFor } from "../lib/sources.mjs";
+import { parseAgsistPrices, combineQuotes } from "../lib/quotes.mjs";
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
 const fx = (f) => readFileSync(join(ROOT, "fixtures", f), "utf8");
@@ -130,6 +131,24 @@ test("robots.txt is kept a day between passes, then asked again", async () => {
   await third.verdict("https://z.mobile.agricharts.com/cash/prices.php");
   assert.equal(net.asked.length, 2);
   assert.equal(ROBOTS_KEEP_H, 24);
+});
+
+/* THE REAL ONE. ceagrain.agricharts.com/robots.txt as the runner read it on
+   2026-12-23: every AgriCharts desktop site serves this shape. */
+const CEAGRAIN_ROBOTS = fx("robots-ceagrain-agricharts-2026-12-23.txt");
+
+test("the saved AgriCharts robots.txt: /markets/ is disallowed to us, the mobile board path is not", async () => {
+  const origin = "https://ceagrain.agricharts.com";
+  const net = fakeNet({ [`${origin}/robots.txt`]: CEAGRAIN_ROBOTS });
+  const book = new RobotsBook({ fetchImpl: net });
+  for (const p of ["/markets/cashgrid.php", "/markets/futures.php?category=Grains&root=ZC", "/markets/quotes.php?root=ZC"])
+    assert.equal((await book.verdict(origin + p)).ok, false, p);
+  assert.equal((await book.verdict(origin + "/markets/stocks.php")).ok, true, "the one Allow under /markets/");
+  assert.equal((await book.verdict(origin + "/cash/prices.php")).ok, true);
+  assert.equal(net.asked.length, 1, "asked once for the host");
+  /* kept as the rules that apply to us: the * group, not googlebot's */
+  assert.deepEqual(JSON.parse(JSON.stringify(book)).hosts[origin].rules,
+    [{ allow: true, value: "/markets/stocks.php" }, { allow: false, value: "/markets/" }]);
 });
 
 /* ---------- the futures change on the board ---------- */
@@ -248,13 +267,86 @@ test("the poller never asks a /markets/ page of an AgriCharts source, whatever i
   const asked = [];
   const srv = createServer((req, res) => { asked.push(req.url); res.writeHead(200); res.end(fx("agricharts-cashgrid-tettensgrain.html")); });
   const port = await listen(srv);
-  const base = JSON.parse(readFileSync(join(ROOT, "sources/acoop2-assumptionfacility.json"), "utf8"));
-  const m = { ...base, id: "marketstest-one", platform: "agricharts-cashgrid", enabled: true,
-              url: `http://127.0.0.1:${port}/markets/cashgrid.php` };
-  for (const k of ["keepListed", "altUrls", "browserPage"]) delete m[k];
+  /* a desktop cashgrid manifest as they were until 2026-12-23 */
+  const m = { id: "marketstest-one", operator: "Test Coop", location: "Test", state: "IL", country: "US", currency: "USD",
+    platform: "agricharts-cashgrid", url: `http://127.0.0.1:${port}/markets/cashgrid.php`, locationId: "21415",
+    identityAlternative: "agricharts-cashgrid:contract-named+heading-agrees",
+    bands: { corn: [2, 12], soybean: [6, 32], wheat: [3, 20] }, cadence: "grain-day", provenance: "scraped",
+    enabled: true, cashRounding: "round-cent-either", note: "test", publicNote: "test", address: null, zip: "62510",
+    lat: 39.5095, lon: -89.0398, phone: null, email: null, website: "https://example.com/", inMerge: true, latPrecision: "town" };
   const T = scratch([m], "markets-agri");
   try {
     const p = await runPoll(T);
     assert.deepEqual(asked, [], p.out.slice(-800));
+    const row = JSON.parse(readFileSync(join(T, "data/index.json"), "utf8")).sources.find((x) => x.id === m.id);
+    assert.ok(row, `the manifest loaded and was considered: ${p.out.slice(-800)}`);
+    assert.match(JSON.stringify(row), /AgriCharts \/markets\/ page/);
   } finally { srv.close(); }
+});
+
+/* ---------- the real mobile pages, 2026-12-23 ----------
+ *
+ * The eight mobile boards that carried bids when the check ran (run
+ * 51206768501, 00:19Z to 00:26Z), trimmed to their cash tables (no contact
+ * block, name, phone or e-mail), checked against agsist's prices file as it
+ * stood then (written 19:31Z on 2026-12-22, the 19:05Z hourly snapshot and the
+ * 2026-12-21 settlements). */
+const CHECK = JSON.parse(fx("agricharts-mobile-check-2026-12-23.json"));
+const AGSIST_1222 = combineQuotes([{ source: "agsist", contracts: parseAgsistPrices(fx("agsist-prices-2026-12-22T1931Z.json")) }],
+  { now: new Date("2026-12-23T00:21:00Z") });
+const PAGE_OF = (url) => `agricharts-mobile-2026-12-23-${new URL(url).hostname.replace(/^mobile\./, "")
+  .replace(/\.mobile\.agricharts\.com$/, "").replace(/\.(com|net)$/, "")}.html`;
+const KEPT = { balkgrain: [80, 2], cdrfarmsllc: [18, 0], doonelevator: [10, 0], melrosefarmservice: [12, 0],
+               montrosegrain: [3, 0], premiumfeedgrain: [7, 0], scfmco: [7, 1], silveredgecoop: [8, 0] };
+
+test("the real mobile pages publish on agsist's file alone, every kept row stamped and sourced", () => {
+  assert.ok(AGSIST_1222.filter((c) => c.priced).length >= 20);
+  for (const [name, [kept, refused]] of Object.entries(KEPT)) {
+    const rows = extract(fx(`agricharts-mobile-2026-12-23-${name}.html`), "u", { contracts: AGSIST_1222 });
+    assert.equal(rows.length, kept, name);
+    assert.equal(rows.unreconciled.length, refused, name);
+    for (const r of rows) {
+      assert.equal(r.verifiedBy, "agricharts:board-agrees+quotes-agree", name);
+      assert.equal(r.quoteSource, "agsist", name);
+      assert.equal(r.futuresPrice, null, `${name}: no futures price is carried from the board`);
+    }
+  }
+});
+
+test("every source switched to the mobile board has its own rows on its saved page", () => {
+  const switched = SOURCES.filter((s) => s.enabled !== false && isAgriChartsSource(s));
+  assert.equal(switched.length, 12);
+  for (const s of switched) {
+    const rows = extract(fx(PAGE_OF(s.url)), s.url, { contracts: AGSIST_1222 });
+    assert.ok(rows.some((r) => r.locationId === String(s.locationId)), `${s.id}: no row for ${s.locationId}`);
+  }
+});
+
+test("every location the check found no mobile bids for is listed, greyed, with no price and no board file", () => {
+  const byId = new Map(SOURCES.map((s) => [s.id, s]));
+  const none = CHECK.boards.flatMap((b) => b.sources.filter((x) => !(x.rows > 0)));
+  assert.equal(none.length, 1229);
+  assert.equal(CHECK.boards.flatMap((b) => b.sources).length, 1241);
+  for (const x of none) {
+    const s = byId.get(x.id);
+    assert.ok(s, x.id);
+    assert.equal(s.enabled, false, x.id);
+    assert.equal(s.keepListed, true, x.id);
+    assert.equal(s.platform, "not-read", x.id);
+    for (const k of ["url", "browserPage", "locationId", "bands"]) assert.ok(!(k in s), `${x.id} carries ${k}`);
+    assert.ok(s.operator && s.location, x.id);
+    assert.ok(!existsSync(join(ROOT, "data", `${x.id}.json`)), `${x.id}: its old board file is still in data/`);
+    assert.match(s.publicNote, /^Listed, not read/);
+  }
+  /* and nothing was read from /markets/ to decide it */
+  for (const b of CHECK.boards) for (const t of b.tries) assert.equal(isAgriChartsMarketsPath(t.url), false, t.url);
+});
+
+test("no saved mobile page carries a phone number, an e-mail address or a contact link", () => {
+  for (const f of readdirSync(join(ROOT, "fixtures")).filter((x) => x.startsWith("agricharts-mobile-2026-12-23-"))) {
+    const h = fx(f);
+    assert.doesNotMatch(h, /[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/i, f);
+    assert.doesNotMatch(h, /\(?\b\d{3}\)?[\s.-]\d{3}[\s.-]\d{4}\b/, f);
+    assert.doesNotMatch(h, /mailto:|tel:/i, f);
+  }
 });

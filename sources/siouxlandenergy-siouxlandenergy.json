@@ -4,41 +4,21 @@
   "location": "Siouxland Energy",
   "state": "IA",
   "country": "US",
-  "currency": "USD",
-  "countryVia": "state",
-  "platform": "agricharts-cashgrid-browser",
-  "url": "https://www.siouxlandenergy.com/markets/cashgrid.php",
-  "browserPage": "https://www.siouxlandenergy.com/markets/cashgrid.php",
-  "locationId": "20505",
-  "identityAlternative": "agricharts-cashgrid:contract-named+heading-agrees",
-  "bands": {
-    "corn": [
-      2,
-      12
-    ],
-    "soybean": [
-      6,
-      32
-    ],
-    "wheat": [
-      3,
-      20
-    ]
-  },
-  "cadence": "grain-day",
+  "platform": "not-read",
   "provenance": "scraped",
-  "enabled": true,
-  "cashRounding": "round-cent-either",
-  "note": "MOVED 2026-10-30 FROM THE AGRICHARTS MOBILE BOARD TO THE SAME OPERATOR'S CASHGRID. https://mobile.siouxlandenergy.com/cash/prices.php answered HTTP 500 on every pass since its last good read at 2026-09-23 13:51Z, the answer AgriCharts gives when a customer has no mobile board. capture.yml run 40981238561 loaded https://www.siouxlandenergy.com/markets/cashgrid.php: its own selector lists location 20505 and the grid carries 11 price cells for it, each naming its CBOT contract (test/fixtures/bidslive-2026-10-30/cashgrid-siouxlandenergy.html). The location id is the same l= id the mobile board keyed it by. EARLIER: WRITTEN BY scripts/agricharts-sweep.mjs (run 33787787494) from their own mobile board at https://mobile.siouxlandenergy.com/cash/prices.php. locationId 20505 is the l= parameter on this location's own chart links, which every row of every AgriCharts board carries; it is NOT the section heading, which is a display name and can be re-typed. At the time of writing this location showed 11 row(s) in Corn.\n\nidentityAlternative: this board publishes cash, basis and a futures CHANGE and no futures price, so cash - basis = futures can never run on it. lib/board.mjs refuses such a source unless it names what it publishes on instead AND every row carries that stamp from the adapter. The board was read and both of the adapter's checks passed before this file was written: every location on it implies the same futures for one commodity and one delivery code, and every row sits within 5c of a real quoted CBOT contract. futuresPriceCents publishes as null, because there is no quote to republish.\n\nCompany, branch, town, state, ZIP and phone are copied verbatim from data/known-elevators.json. Website is the \"Visit Our Main Website\" link on their own mobile board.\n\n2026-10-30: READ THROUGH A BROWSER. Our plain request got a good read on only 7 of about 70 polls from the cashgrid move (Oct 30 01:00Z) to Oct 30 11:00Z while a browser loads the same page; this is the same cashgrid page and adapter, asked the patient way (platform agricharts-cashgrid-browser). A bot check still ends the attempt.",
-  "publicNote": "Their publicly posted cash board, read from the mobile page their own site serves. Cash and basis are their own commercial numbers. This platform publishes no futures price at all, so none is republished; the futures quote is used only to check that the two columns were read correctly.",
-  "address": null,
-  "zip": "51250",
+  "enabled": false,
+  "keepListed": true,
+  "_pending": "Listed, not read since 2026-12-23. AgriCharts boards are read only from the mobile page, where robots.txt allows it, and this location's mobile page carried no bids when checked (https://mobile.siouxlandenergy.com/cash/prices.php robots.txt allowed, page HTTP 500; https://siouxlandenergy.mobile.agricharts.com/cash/prices.php robots.txt allowed, page HTTP 500). Its desktop board under /markets/ is not read. To read it again, its mobile page must carry rows for locationId 20505 (scripts/agricharts-mobile-check.mjs).",
   "lat": 43.07667,
   "lon": -96.17333,
-  "latPrecision": "town",
+  "zip": "51250",
+  "address": null,
   "phone": null,
   "email": null,
   "website": "https://www.siouxlandenergy.com/",
   "inMerge": true,
-  "_pending": "cashRounding is round-cent-either, the rule measured for the cashgrid page across 6,228 rows on 45 boards; this board's own rows have not been measured yet. BEFORE THE MOVE: cashRounding is NOT set and must not be guessed; it is measured from a real board against real futures. lat/lon is the CENTROID OF THE TOWN's ZIP and can be miles from the yard; a street fix needs a street address, which data/known-elevators.json does not carry."
+  "latPrecision": "town",
+  "note": "Listed, not read. AGSIST reads AgriCharts boards only from the mobile page, and this location's mobile page carried no bids when checked on 2026-12-23, so there is no price from this source. Name, town and pin are kept from the manifest it had.",
+  "publicNote": "Listed, not read: there is no price from this source.",
+  "pinFrom": "Kept from this source's manifest of 2026-12-22 (town centre)."
 }
