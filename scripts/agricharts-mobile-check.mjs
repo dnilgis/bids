@@ -47,7 +47,21 @@ async function main() {
   const sources = readdirSync(join(ROOT, "sources")).filter((f) => f.endsWith(".json"))
     .map((f) => JSON.parse(readFileSync(join(ROOT, "sources", f), "utf8")));
   /* MOBILE_CHECK_ONLY: comma-separated substrings of board urls, to re-ask a few. */
-  const only = String(process.env.MOBILE_CHECK_ONLY ?? "").split(",").map((x) => x.trim()).filter(Boolean);
+  const only = String(process.env.MOBILE_CHECK_ONLY ?? "").split(/[\s,]+/).map((x) => x.trim()).filter(Boolean);
+  /* An entry ending in /robots.txt asks that robots.txt alone and no board. */
+  const robotsOnly = only.filter((x) => /\/robots\.txt$/.test(x));
+  if (robotsOnly.length) {
+    const cache = new Map();
+    const gate0 = new HostGate();
+    mkdirSync(join(out, "robots"), { recursive: true });
+    for (const u of robotsOnly) {
+      const origin = new URL(u).origin;
+      const r = await robotsFor(origin, cache, (x, init) => gate0.run([x], () => safeFetch(x, init)));
+      writeFileSync(join(out, "robots", `${new URL(origin).hostname}.txt`), `# ${origin}/robots.txt HTTP ${r.status}\n${r.text}`);
+      console.log(`${origin}/robots.txt -> ${r.status} ${r.text.length} bytes`);
+    }
+    return;
+  }
   const boards = boardsOf(sources).filter((b) => !only.length || only.some((o) => b.url.includes(o)));
   const gate = new HostGate();
   const robots = new Map();
