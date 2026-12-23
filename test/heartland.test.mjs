@@ -398,11 +398,13 @@ test("the platform is declared everywhere a platform has to be declared", () => 
   assert.equal(typeof ADAPTERS.heartland, "function");
 });
 
-test("it shares the CBOT quote pages AgriCharts already fetches, not a second set", () => {
-  assert.deepEqual([SHARED_PAGES.heartland.urls, ...SHARED_PAGES.heartland.alternates], quoteSources());
+test("it shares the CBOT quote every AgriCharts board uses, not a second set", () => {
+  /* since 2026-12-23 that quote is agsist's prices file alone (lib/quotes.mjs) */
   assert.deepEqual(SHARED_PAGES.heartland.alternates, SHARED_PAGES.agricharts.alternates);
-  assert.deepEqual(SHARED_PAGES.heartland.alternates.at(-1), quoteUrls());
   assert.deepEqual(SHARED_PAGES.heartland.urls, SHARED_PAGES.agricharts.urls);
+  assert.equal(SHARED_PAGES.heartland.providers, SHARED_PAGES.agricharts.providers);
+  for (const u of [...SHARED_PAGES.heartland.urls, ...SHARED_PAGES.heartland.alternates.flat()])
+    assert.doesNotMatch(new URL(u).hostname, /agricharts\.com$/, u);
   const bound = adapterFor("heartland", quotes());
   assert.equal(bound(BOARD, URL_).length, 625);
 });

@@ -63,6 +63,7 @@ import { WITHDRAW_H, withdrawHFor } from "../lib/freshness.mjs";
 import { planLanes, drain } from "../lib/lanes.mjs";
 import { HostGate, gateKey } from "../lib/hostgate.mjs";
 import { RobotsBook, ROBOTS_BOOK_FILE } from "../lib/robots-book.mjs";
+import { safeFetch } from "../lib/safe-fetch.mjs";
 import { isAgriChartsSource, isAgriChartsMarketsPath } from "../lib/agricharts-mobile.mjs";
 
 /* THE RUN LOG IS PUBLIC TOO. This repository's Actions logs can be read by
@@ -371,7 +372,7 @@ const hostGate = new HostGate();
    (lib/robots-book.mjs), and a path it disallows is not read. */
 const robotsBook = new RobotsBook({
   saved: (() => { try { return JSON.parse(readFileSync(join(ROOT, ROBOTS_BOOK_FILE), "utf8")); } catch { return null; } })(),
-  fetchImpl: (u, init) => hostGate.run([u], () => globalThis.fetch(u, init), { budgetLeftMs: () => budgetLeftMs() }),
+  fetchImpl: (u, init) => hostGate.run([u], () => safeFetch(u, init), { budgetLeftMs: () => budgetLeftMs() }),
 });
 const robotsSkip = (url, why) => Object.assign(new Skipped(`not asked: ${why}, and robots.txt governs every `
   + `AgriCharts read. Its last good file is untouched and still published while it is inside the withdrawal `

@@ -58,9 +58,9 @@ test("agsist-portal is a platform with an adapter, read as JSON over a plain fet
   assert.equal(wireOf("agsist-portal"), "json");
   assert.equal(transportOf("agsist-portal"), "fetch");
   assert.deepEqual([SHARED_PAGES["agsist-portal"].urls, ...SHARED_PAGES["agsist-portal"].alternates],
-    quoteSources(),
-    "the same quote sources, so the pass fetches them once for every platform");
-  assert.deepEqual(SHARED_PAGES["agsist-portal"].alternates.at(-1), quoteUrls());
+    [SHARED_PAGES.agricharts.urls, ...SHARED_PAGES.agricharts.alternates],
+    "the same quote source, so the pass fetches it once for every platform");
+  assert.deepEqual(SHARED_PAGES["agsist-portal"].providers.map((p) => p.source), ["agsist"]);
 });
 
 /* ── a two-elevator feed ───────────────────────────────────────────────── */

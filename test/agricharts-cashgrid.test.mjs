@@ -420,14 +420,15 @@ test("the platform is declared, wired and reachable through the registry", () =>
   assert.equal(typeof adapterFor("agricharts-cashgrid"), "function");
 });
 
-test("it shares the same quote sources (the feed, then the seven mobile pages), fetched once", () => {
+test("it shares the same quote source (agsist's prices file since 2026-12-23), fetched once", () => {
   const a = SHARED_PAGES["agricharts"], b = SHARED_PAGES["agricharts-cashgrid"];
   assert.deepEqual(b.urls, a.urls);
   assert.deepEqual(b.alternates, a.alternates);
   assert.equal(b.providers, a.providers, "and the same quote providers");
-  /* the strip feed and the four per-root feeds (rice and the deferreds) */
-  assert.equal(b.urls.length, 5);
-  assert.equal(b.alternates.at(-1).length, 7);
+  /* one file, and no AgriCharts quote page */
+  assert.equal(b.urls.length, 1);
+  assert.equal(b.alternates.length, 0);
+  assert.doesNotMatch(new URL(b.urls[0]).hostname, /agricharts\.com$/);
   assert.ok(b.build([read("agricharts-quotes-corn.html")]).contracts.length > 0);
 });
 
