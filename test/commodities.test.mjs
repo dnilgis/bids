@@ -88,8 +88,11 @@ test("a board with nothing publishable is refused, not published empty", () => {
 });
 
 test("contact details reach the published file", () => {
-  const { file } = build(base);
-  assert.equal(file.source.contact.phone, "715-643-3133");
+  /* boyceville's own phone is held (no recorded clean source, 2026-12-23,
+     lib/phone-record.mjs), so the carry is checked with a fictional number. */
+  const withPhone = { ...JSON.parse(fs.readFileSync(new URL("../sources/boyceville.json", import.meta.url), "utf8")), phone: "715-555-0143" };
+  const { file } = buildFile(base, { now: new Date("2026-08-19T20:39:27Z"), sourceUrl: "t", source: toConfig(withPhone) });
+  assert.equal(file.source.contact.phone, "715-555-0143");
   assert.ok("email" in file.source.contact && "website" in file.source.contact);
   assert.ok(file.source.lat && file.source.lon, "and so do coordinates");
 });

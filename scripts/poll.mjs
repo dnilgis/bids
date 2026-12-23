@@ -48,6 +48,7 @@ import { publicBoardFile, scrubDeep, scrubText } from "../lib/ds45.mjs";
 import { rowsFromCapture, residualCents } from "../lib/rounding.mjs";
 import { pasteOf, stoppedOf } from "../lib/sources.mjs";
 import { dueNow, isScheduled, nextSlot } from "../lib/schedule.mjs";
+import { slotsBefore } from "../lib/schedule.mjs";
 import { loadSources, toConfig, urlsFor, wireOf, transportOf, captureOf, methodOf, paceOf, pacedIn, acceptOf,
          localPathOf, awaitingFirstFile, keepOf } from "../lib/sources.mjs";
 import { fetchWithin, deadlineFrom, shareOf, SOURCE_FETCH_MS_DEFAULT,
@@ -62,6 +63,9 @@ import { readShared, describeQuotes, sharedWarnings } from "../lib/quotes.mjs";
 import { WITHDRAW_H, withdrawHFor } from "../lib/freshness.mjs";
 import { planLanes, drain } from "../lib/lanes.mjs";
 import { HostGate, gateKey } from "../lib/hostgate.mjs";
+import { loadPhoneContext, phoneRecordOf } from "../lib/phone-record.mjs";
+import { hostOf, countedByHost, servedNoBoard, HostTally, nextHostRecord, applyHostOff, pruneHosts, hostBlocks }
+  from "../lib/host-off.mjs";
 
 /* THE RUN LOG IS PUBLIC TOO. This repository's Actions logs can be read by
    anyone, so a refusal, an unreconciled row or a quote disagreement printed
@@ -110,6 +114,19 @@ const { sources: loaded, errors, warnings } = loadSources(rows);
 /* A source whose first file has not been written yet (Bunge's email before the
    mailbox is set up) is not active: not read, not listed, nothing public. */
 const enabled = loaded.filter((s) => !awaitingFirstFile(s, ROOT, existsSync));
+/* A PHONE IS PUBLISHED ONLY WITH ITS CLEAN SOURCE RECORDED -- 2026-12-23 (lib/phone-record.mjs).
+   A manifest phone with no record is held (null on every file this pass writes),
+   and a recorded one carries its record onto the index row as phoneSource. */
+{
+  const phoneCtx = loadPhoneContext(ROOT);
+  let held = 0;
+  for (const s of loaded) {
+    const rec = phoneRecordOf(s, phoneCtx);
+    if (rec) s.phoneRecord = rec;
+    else if (s.phone) { s.phone = null; held++; }
+  }
+  if (held) console.log(`  phones: ${held} manifest phone(s) held, no clean source recorded (lib/phone-record.mjs)`);
+}
 if (enabled.length < loaded.length)
   console.log(`  ${loaded.length - enabled.length} source(s) not active until their first file is written: `
     + loaded.filter((s) => !enabled.includes(s)).map((s) => s.id).join(", "));
@@ -244,8 +261,11 @@ const backoff = new Backoff({ strikes: BACKOFF_STRIKES });
  * Its own parse failure must not stop a pass: with no file every streak is zero
  * and the order is the hash, which is still uncorrelated with the fault. */
 const prevFails = new Map(), prevSeen = new Map(), prevRow = new Map();
+/* Each host's answers per read slot, and whether it is switched off (lib/host-off.mjs). */
+let prevHosts = {};
 try {
   const pi = JSON.parse(readFileSync(join(DATA, "index.json"), "utf8"));
+  if (pi.hosts && typeof pi.hosts === "object" && !Array.isArray(pi.hosts)) prevHosts = pi.hosts;
   const urlNow = new Map(enabled.map((s) => [s.id, s.url]));
   for (const p of pi.sources ?? []) {
     /* Re-pointed source: the old address's streak and attempt stamp stay behind
@@ -465,6 +485,12 @@ async function getPage(s) {
   if (off)
     throw Object.assign(new Skipped(`not asked: ${off.why} Its last good file is untouched and still published `
       + `while it is inside the withdrawal window.`), { turnedOff: true, carry: "turned off" });
+  /* A HOST THAT SAID NO TWO SLOTS IN A ROW, OR SERVED NO BOARD FOUR (lib/host-off.mjs), is
+     switched off for every board on it, a board new since then included. */
+  const hostOffNow = countedByHost(s) ? hostBlocks(prevHosts[hostOf(s, transportOf(s.platform))], s, prevRow.get(s.id)) : null;
+  if (hostOffNow)
+    throw Object.assign(new Skipped(`not asked: ${hostOffNow.why} Its last good file is untouched and still published `
+      + `while it is inside the withdrawal window.`), { turnedOff: true, carry: "turned off" });
   const pace = paceOf(s.platform);
   if (pace && !PACED_IN.has(s.id))
     throw Object.assign(new Skipped(`not asked this pass: ${s.platform} is paced at ${pace.perPass} source(s) a pass, least `
@@ -662,8 +688,18 @@ async function getPage(s) {
     let deadline = null;
     const urls = urlsFor(s);
     let refusals = 0, refusal = null, answeredOther = false, notAsked = 0, notAskedWhy = null;
+    /* A REFUSAL IS THE HOST'S, AND www.X IS X -- 2026-12-23. Landus answered 429 on
+       www.landus.ag and was then asked again on landus.ag in the same breath. A host
+       that refused (401, 403 or 429) on one address of this list is not asked on its
+       twin, or on any other address of the list on the same host. */
+    const refusedHere = new Set();
     for (const [i, url] of urls.entries()) {
       let urlHost = url; try { urlHost = new URL(url).host; } catch {}
+      if (refusedHere.has(gateKey(url))) {
+        problems.push(`${url} -> not asked: ${gateKey(url)} refused us on this board's other address (a refusal is a no, `
+          + `and www.${gateKey(url)} is the same host)`);
+        continue;
+      }
       /* NOT ASKED IS NOT A NO -- 2026-12-22. A host that said 429 earlier this
          pass is not asked again; an address skipped for it says nothing about
          this board, so it is neither a refusal nor a hold of its own. */
@@ -686,6 +722,7 @@ async function getPage(s) {
           let host = url; try { host = new URL(finalUrl).host; } catch {}
           if (isRefusalStatus(res.status)) {
             refusals++;
+            refusedHere.add(gateKey(url)); refusedHere.add(gateKey(finalUrl));
             hostHold.hold(host, res.status);
             hostHold.hold(urlHost, res.status);
             const ra = res.headers?.get?.("retry-after") ?? null;
@@ -855,6 +892,8 @@ const notAskedCarry = new Map();
 /* What each source's attempt this pass came to, for the red edge only:
    live, refused (401/403/429 or a bot check), error (anything else), skipped. */
 const outcomeOf = new Map();
+/* What each host said this pass (lib/host-off.mjs). */
+const hostTally = new HostTally();
 /* A RUN THAT SAID NO, COUNTED; THE THIRD IN A ROW TURNS THE SOURCE OFF (lib/breaker.mjs
    REFUSALS_TO_STOP). A refusal is a page that answered 401, 403 or 429 on every address
    it was asked at, or a bot check. Only a read that brought a board back clears the
@@ -919,6 +958,8 @@ async function readOne(s) {
               labelInFeed: s.labelInFeed ?? null,
               zip: s.zip ?? null, lat: s.lat ?? null, lon: s.lon ?? null,
               phone: s.phone ?? null, email: s.email ?? null, website: s.website ?? null,
+              /* Where the phone came from: a page and the day it was read, or a licence roll. */
+              ...(s.phone && s.phoneRecord ? { phoneSource: s.phoneRecord } : {}),
               /* An elevator's own listing facts (agsist portal: hours, contact
                  name, note, closed-until). Only on those sources. */
               ...(s.portal ? { portal: s.portal } : {}),
@@ -953,7 +994,10 @@ async function readOne(s) {
                 ? { refusedRuns: prevRow.get(s.id).refusedRuns } : {}),
               ...(turnedOff(prevRow.get(s.id), s)
                 ? { offSince: prevRow.get(s.id).offSince, offWhy: prevRow.get(s.id).offWhy,
-                    ...(prevRow.get(s.id).offClearedBy ? { offClearedBy: prevRow.get(s.id).offClearedBy } : {}) } : {}),
+                    ...(prevRow.get(s.id).offClearedBy ? { offClearedBy: prevRow.get(s.id).offClearedBy } : {}),
+                    ...(prevRow.get(s.id).offHost ? { offHost: prevRow.get(s.id).offHost } : {}) } : {}),
+              /* A clearing already used on this board (lib/host-off.mjs applyHostOff). */
+              ...(!turnedOff(prevRow.get(s.id), s) && prevRow.get(s.id)?.offClearedBy ? { offClearedBy: prevRow.get(s.id).offClearedBy } : {}),
               rows: prev?.count ?? 0, wrote: false };
   if (prevUnreadable) {
     r.note = `previous file unreadable (${prevUnreadable}); pricedAt will be restamped`;
@@ -1020,7 +1064,8 @@ async function readOne(s) {
     delete r.botCheckAt;   /* the board answered: the bot check is over */
     if (!pasted) delete r.holdUntil;   /* and so is any refusal hold */
     if (!pasted) delete r.holdHost;
-    if (!pasted) { delete r.refusedRuns; delete r.offSince; delete r.offWhy; delete r.offClearedBy; }   /* and any run of refusals */
+    if (!pasted) { delete r.refusedRuns; delete r.offSince; delete r.offWhy; delete r.offClearedBy; delete r.offHost; }   /* and any run of refusals */
+    if (!pasted && countedByHost(s)) hostTally.note(hostOf(s, transportOf(s.platform)), "answered");
     if (pasted) {
       /* PUBLISHED FROM THE PASTE, AND SAYS SO. The live read still failed, so
          its streak, its attempt stamp and any bot-check mark are what that read
@@ -1116,6 +1161,11 @@ async function readOne(s) {
     if (e?.holdHost) r.holdHost = e.holdHost;
     else if (!isSkip(e)) delete r.holdHost;
     countRefusal(r, e, s);
+    /* What the host said, for lib/host-off.mjs: a refusal, or a page with no board on it. */
+    if (countedByHost(s) && !isSkip(e))
+      hostTally.note(hostOf(s, transportOf(s.platform)), (e?.refusalHold || e?.botCheck === true) ? "refused"
+        : servedNoBoard(e) ? "empty" : null);
+    else if (countedByHost(s) && e?.botCheck === true) hostTally.note(hostOf(s, transportOf(s.platform)), "refused");
     /* THE INDEX GETS A SUMMARY; THE LOG GETS THE WHOLE THING.
        index.json is read by the dashboard and wants a line, so it keeps the
        300-character cut. The console does not: on 2026-08-19 the 300th
@@ -1243,11 +1293,11 @@ function withCarried(rows) {
     if (prev) {
       /* The line comes from the manifest as it stands now, not from the row:
          a maxAgeH added or removed since that pass must take effect. */
-      const { maxAgeH: _was, notDue: _nd, notAsked: _na, ...rest } = prev;
+      const { maxAgeH: _was, notDue: _nd, notAsked: _na, phoneSource: _ps, ...rest } = prev;
       /* The phone comes from the manifest too, never the old row: a number
          the manifest no longer carries (lib/roster-phones.mjs) must not ride
          on a row the pass did not reach. */
-      carried.push({ ...rest, phone: s.phone ?? null, ...maxAgeOf(s), ...(s.portal ? { portal: s.portal } : {}), carried: true, carriedAt: now,
+      carried.push({ ...rest, phone: s.phone ?? null, ...(s.phone && s.phoneRecord ? { phoneSource: s.phoneRecord } : {}), ...maxAgeOf(s), ...(s.portal ? { portal: s.portal } : {}), carried: true, carriedAt: now,
                      /* left out on purpose: it is read twice a trading day (lib/schedule.mjs) */
                      ...(notDue.has(s.id) ? { notDue: true } : {}),
                      /* not asked this pass (paced, not reached, held, turned off); see notAskedCarry */
@@ -1269,6 +1319,7 @@ function withCarried(rows) {
       usState: s.state ?? null, labelInFeed: s.labelInFeed ?? null,
       zip: s.zip ?? null, lat: s.lat ?? null, lon: s.lon ?? null,
       phone: s.phone ?? null, email: s.email ?? null, website: s.website ?? null,
+      ...(s.phone && s.phoneRecord ? { phoneSource: s.phoneRecord } : {}),
       ...(s.portal ? { portal: s.portal } : {}),
       inMerge: s.inMerge !== false, platform: s.platform ?? null,
       url: s.url ?? null,
@@ -1289,6 +1340,24 @@ function withCarried(rows) {
   return [...rows, ...carried];
 }
 
+/* ---------- hosts that said no (lib/host-off.mjs) ---------- */
+/* slotsBefore gives instants (Dates or ms): the read slot this pass belongs to. */
+const [slotAt] = slotsBefore(Date.parse(now), 1);
+const slotNow = Number.isFinite(+slotAt) && slotAt != null ? new Date(+slotAt).toISOString() : null;
+const hostsNow = { ...prevHosts };
+for (const [h, outcome] of hostTally.entries()) {
+  const { rec, switched } = nextHostRecord(prevHosts[h], outcome, slotNow, now.slice(0, 10), h);
+  if (rec) hostsNow[h] = rec;
+  if (switched) console.error(`::warning title=${h} turned off::${rec.offWhy}`);
+  else if (prevHosts[h]?.offSince && !rec?.offSince)
+    console.log(`  host ${h} answered after a person cleared one of its boards: its boards are asked again`);
+}
+const sourceById = new Map(todo.map((s) => [s.id, s]));
+const hostOfRow = (r) => {
+  const s = sourceById.get(r.id);
+  return s && countedByHost(s) ? hostOf(s, transportOf(s.platform)) : null;
+};
+
 const ok = results.filter((r) => r.health === "live");
 const index = {
   generated: now,
@@ -1303,7 +1372,17 @@ const index = {
   },
   lanes: laneStats,
   sources: withCarried(results.map(({ wrote, ...keep }) => keep)),
+  hosts: pruneHosts(hostsNow, slotNow),
 };
+{
+  const { off, back } = applyHostOff(index.sources, index.hosts, (id) => sourceById.get(id), hostOfRow,
+    (id) => outcomeOf.has(id) && outcomeOf.get(id) !== "skipped");
+  if (off.length) console.error(`::warning title=${off.length} board(s) turned off with their host::`
+    + `${[...new Set(off.map((id) => hostOfRow({ id })))].join(", ")}: ${off.join(", ")}. They stay listed with their place.`);
+  if (back.length) console.log(`  ${back.length} board(s) asked again: their host answered (${back.join(", ")})`);
+  const offHosts = Object.entries(index.hosts).filter(([, r]) => r.offSince).map(([h]) => h);
+  if (offHosts.length) console.log(`  hosts turned off: ${offHosts.join(", ")} (data/index.json hosts)`);
+}
 /* No futures figure in what the index says about a source (a refusal quoting
    the contract, an unreconciled row, a withheld crop): CME DS-45, lib/ds45.mjs.
    The status page and the directory are built from these sentences. */

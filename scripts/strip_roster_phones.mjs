@@ -37,6 +37,7 @@ import { join, dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { buildGroups, digits10, ownPhoneCited, rosterPhoneCited, stripContact, operatorPublishes } from "../lib/roster-phones.mjs";
 import { ownSiteSourced } from "../lib/own-site-phones.mjs";
+import { phoneRecordOf } from "../lib/phone-record.mjs";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const DRY = process.argv.includes("--dry");
@@ -94,6 +95,8 @@ for (const m of manifests) {
 const isManifest = (j) => j && typeof j === "object" && !Array.isArray(j) && typeof j.id === "string" && "operator" in j && "platform" in j;
 const PUBLISHED = existsSync(P("geocodes/agricharts-published.json")) ? readJ(P("geocodes/agricharts-published.json")) : null;
 const OWN_SITE = existsSync(P("data/own-site-phones.json")) ? readJ(P("data/own-site-phones.json")) : { hosts: {} };
+const RECORD_CTX = { published: PUBLISHED, ownSite: OWN_SITE, registry: places.registry ?? {},
+                     registryOn: /^\d{4}-\d\d-\d\d/.test(String(places.generated ?? "")) ? places.generated.slice(0, 10) : null };
 const leaving = new Set();
 const sourcePhone = new Map();
 for (const m of manifests) {
@@ -115,6 +118,11 @@ for (const m of manifests) {
   /* "N/A" is what the roster printed where it had no number, copied by the
      generators that took the first roster hit. Not a phone either way. */
   if (typeof m.j.phone === "string" && !/\d/.test(m.j.phone)) { m.withhold = true; bump("manifestPlaceholderPhonesCleared"); }
+  /* NO RECORDED CLEAN SOURCE AT ALL (2026-12-23, lib/phone-record.mjs): held too,
+     roster number or not. The owner's rule is a clean source, recorded. */
+  if (d && !m.withhold && !phoneRecordOf(m.j, RECORD_CTX)) {
+    m.withhold = true; m.unrecorded = d; bump("manifestPhonesWithNoRecordedSource");
+  }
   m.keptOwn = Boolean(d && rosterDigits.has(d) && !m.withhold);
   if (m.withhold && m.where === "sources") leaving.add("src:" + m.j.id);
 }
@@ -218,6 +226,15 @@ for (const m of manifests) {
     else if (v && typeof v === "object") walk(v); } };
   walk(obj);
   txt = txt.replace(NUM, (mm, a, b, c) => (rosterDigits.has(a + b + c) && a + b + c !== keep ? "(phone withheld)" : mm));
+  /* A held number with no recorded source, quoted elsewhere in its own manifest. */
+  if (m.unrecorded) {
+    const hide = (v) => typeof v === "string" ? v.replace(NUM, (mm, a, b, c) => (a + b + c === m.unrecorded ? (bump("noteNumbersBlanked"), "(phone withheld)") : mm)) : v;
+    const walk2 = (o) => { for (const [k, v] of Object.entries(o)) {
+      if (typeof v === "string" && !(k === "phone" && o === obj)) o[k] = hide(v);
+      else if (v && typeof v === "object") walk2(v); } };
+    walk2(obj);
+    txt = txt.replace(NUM, (mm, a, b, c) => (a + b + c === m.unrecorded ? "(phone withheld)" : mm));
+  }
   if (!same(JSON.parse(txt), obj)) throw new Error(`${m.path}: the text edit does not match the object edit; nothing written`);
   if (txt !== m.txt) { bump("filesChanged"); put(m.path, txt); }
 }

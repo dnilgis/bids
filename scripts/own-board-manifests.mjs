@@ -27,6 +27,7 @@
 import { readFileSync, writeFileSync, existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { keepOwnSite } from "../lib/own-site-keep.mjs";
+import { loadPhoneContext, phoneRecordOf } from "../lib/phone-record.mjs";
 import { extract as newcoop, BOARD_URL as NEWCOOP_URL } from "../lib/adapters/newcoop.mjs";
 import { extract as nexus, BOARD_URL as NEXUS_URL } from "../lib/adapters/nexus.mjs";
 import { bidsUrl as landusUrl, VERIFIED_BY as LANDUS_VERIFIED } from "../lib/adapters/landus.mjs";
@@ -292,7 +293,8 @@ export function buildLandus() {
 
 export function build() {
   const r = buildRaw();
-  return { ...r, manifests: r.manifests.map((x) => ({ ...x, manifest: keepOwnSite(withLocated(withDecisions(x.manifest)), ROOT) })) };
+  const phoneCtx = loadPhoneContext(ROOT);
+  return { ...r, manifests: r.manifests.map((x) => ({ ...x, manifest: keepOwnSite(heldUnrecorded(withLocated(withDecisions(x.manifest)), phoneCtx), ROOT) })) };
 }
 
 /* WHERE A YARD IS, WHEN THE EVIDENCE ABOVE DOES NOT SAY. Added 2026-10-08.
@@ -312,7 +314,7 @@ export const LOCATED = {
   "landus-yetter": { address: "3265 Durant Ave, Yetter, IA 51433", zip: "51433",
     why: "Landus's own Yetter location page (landuscooperative.com/about-us/locations/yetter) gives 3265 Durant Ave, Yetter, IA 51433, (712) 464-3688. The USPS city table this repository uses (the zipcodes package behind geocodes/zip-towns.json) lists Yetter as a place name of ZIP 51433 (Auburn)." },
   "newcoop-cainsville": { address: "1301 E Main St, Cainsville, MO 64632", zip: "64632", on: "2026-11-12",
-    why: "NEW Cooperative's own locations page (newcoop.com/locations), read by the owner on 2026-11-12, gives Cainsville at 1301 E Main St, Cainsville, Harrison County, MO 64632 (county FIPS 29081). The Missouri licence roll in data/registries.json (registry-mo) has NEW Cooperative at 1301 E. Main Street, Cainsville, Harrison, MO 64632, (660) 893-5218." },
+    why: "NEW Cooperative's own locations page (newcoop.com/locations), read by the owner on 2026-11-12, gives Cainsville at 1301 E Main St, Cainsville, Harrison County, MO 64632 (county FIPS 29081). The Missouri licence roll in data/registries.json (registry-mo) has NEW Cooperative at 1301 E. Main Street, Cainsville, Harrison, MO 64632, (phone withheld)." },
   "newcoop-mortonmills": { address: "3107 155th St, Villisca, IA 50864", zip: "50864", on: "2026-11-12",
     why: "NEW Cooperative's own locations page (newcoop.com/locations), read by the owner on 2026-11-12, gives Morton Mills at 3107 155th St, Villisca, Montgomery County, IA 50864 (county FIPS 19137). Barchart's row for the Morton Mills branch in data/known-elevators.json files it at Villisca with ZIP 50864 (it writes the state as IL, which 50864 contradicts)." },
   "newcoop-mtayr": { address: "403 E South St, Mount Ayr, IA 50854", zip: "50854", on: "2026-11-12",
@@ -342,6 +344,12 @@ export const LOCATED = {
   "nexus-valerocharlescityia": { address: null, zip: "50616",
     why: "Valero's Charles City ethanol plant. Farmers Win Coop's Barchart row in data/known-elevators.json files it at Charles City, IA 50616 (Five Star's row prints 50516, a transposition: 50516 is Badger, IA). No street address was found." },
 };
+/* A PHONE WITH NO RECORDED CLEAN SOURCE IS HELD (2026-12-23, lib/phone-record.mjs): a
+   number a directory row gave is not the operator's own page unless something says so.
+   An own-site number read since (lib/own-site-keep.mjs) comes back with its record. */
+export function heldUnrecorded(m, ctx) {
+  return m.phone && !phoneRecordOf(m, ctx) ? { ...m, phone: null } : m;
+}
 export function withLocated(m) {
   const x = LOCATED[m.id];
   if (!x) return m;
