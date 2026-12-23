@@ -553,10 +553,14 @@ test("a corrupt manifest or merged place never stops the prices, and no phone ge
   try {
     const w = (p, s) => { mkdirSync(join(t, p, ".."), { recursive: true }); writeFileSync(join(t, p), typeof s === "string" ? s : JSON.stringify(s, null, 1) + "\n"); };
     for (const f of ["scripts/phone_column_guard.mjs", "lib/phone-column.mjs", "lib/roster-phones.mjs", "lib/clean-phones.mjs",
-      "lib/orgkey.mjs", "lib/agricharts-published.mjs"]) w(f, readFileSync(join(ROOT, f), "utf8"));
+      "lib/orgkey.mjs", "lib/agricharts-published.mjs",
+      /* the phone record (lib/phone-record.mjs) and what it reads with */
+      "lib/phone-record.mjs", "lib/own-site-phones.mjs", "lib/own-site-keep.mjs", "lib/area-codes.mjs", "lib/cdp.mjs", "lib/ua.mjs",
+      "lib/stopped-hosts.mjs", "lib/elevsites.mjs"]) w(f, readFileSync(join(ROOT, f), "utf8"));
     w("sources/a.json", { id: "a", phone: null });
     w("sources/b.json", { id: "b", phone: "319-555-0131" });
-    w("sources/c.json", { id: "c", phone: "319-555-0130" });
+    /* c's number is recorded (its note names the operator's own page), so it is published */
+    w("sources/c.json", { id: "c", phone: "319-555-0130", note: "Address and phone are the operator's own." });
     w("data/index.json", { sources: [{ id: "a", phone: "319-555-0110", cash: 4.01 }, { id: "b", phone: "319-555-0131", cash: 4.02 },
       { id: "c", phone: "319-555-0130", cash: 4.03 }] });
     w("data/a.json", { source: { contact: { phone: "319-555-0110" } }, cash: 4.01 });

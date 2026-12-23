@@ -176,7 +176,10 @@ test("the guard keeps a grey pin's clean number, and drops it when its source ca
   try {
     const w = (p, s) => { mkdirSync(join(t, p, ".."), { recursive: true }); writeFileSync(join(t, p), typeof s === "string" ? s : JSON.stringify(s, null, 1) + "\n"); };
     for (const f of ["scripts/phone_column_guard.mjs", "lib/phone-column.mjs", "lib/roster-phones.mjs", "lib/clean-phones.mjs",
-      "lib/orgkey.mjs", "lib/agricharts-published.mjs"]) w(f, readFileSync(join(ROOT, f), "utf8"));
+      "lib/orgkey.mjs", "lib/agricharts-published.mjs",
+      /* the phone record (lib/phone-record.mjs) and what it reads with */
+      "lib/phone-record.mjs", "lib/own-site-phones.mjs", "lib/own-site-keep.mjs", "lib/area-codes.mjs", "lib/cdp.mjs", "lib/ua.mjs",
+      "lib/stopped-hosts.mjs", "lib/elevsites.mjs"]) w(f, readFileSync(join(ROOT, f), "utf8"));
     w("sources/a.json", { id: "a", phone: null });
     const label = "Iowa grain licence list, read 2026-12-21";
     const dir = () => ({ elevators: [

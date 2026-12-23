@@ -47,7 +47,8 @@ import { decide, movedSources } from "../lib/decide.mjs";
 import { publicBoardFile, scrubDeep, scrubText } from "../lib/ds45.mjs";
 import { rowsFromCapture, residualCents } from "../lib/rounding.mjs";
 import { pasteOf, stoppedOf } from "../lib/sources.mjs";
-import { dueNow, isScheduled, nextSlot, slotsBefore } from "../lib/schedule.mjs";
+import { dueNow, isScheduled, nextSlot } from "../lib/schedule.mjs";
+import { slotsBefore } from "../lib/schedule.mjs";
 import { loadSources, toConfig, urlsFor, wireOf, transportOf, captureOf, methodOf, paceOf, pacedIn, acceptOf,
          localPathOf, awaitingFirstFile, keepOf } from "../lib/sources.mjs";
 import { fetchWithin, deadlineFrom, shareOf, SOURCE_FETCH_MS_DEFAULT,
