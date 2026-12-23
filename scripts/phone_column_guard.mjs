@@ -24,6 +24,7 @@ import { execFileSync } from "node:child_process";
 import { manifestPhones, permittedDigits, followIndex, followBoard, followMerged, followDirectory, followStatusPage }
   from "../lib/phone-column.mjs";
 import { cleanLabels } from "../lib/clean-phones.mjs";
+import { loadPhoneContext } from "../lib/phone-record.mjs";
 
 const argv = process.argv.slice(2);
 const flag = (name) => { const i = argv.indexOf(name); return i >= 0 ? argv[i + 1] : null; };
@@ -79,7 +80,12 @@ export function guard() {
     try { manifests.push(JSON.parse(readFileSync(join(ROOT, "sources", f), "utf8"))); }
     catch { manifests.push({ id: f.slice(0, -5), phone: null }); counts.manifestsUnreadable++; }
   }
-  const byId = manifestPhones(manifests);
+  /* Only a phone whose clean source is recorded (lib/phone-record.mjs). The
+     record's lists missing or unreadable record nothing but the notes. */
+  let ctx;
+  try { ctx = loadPhoneContext(ROOT); } catch { ctx = { published: null, ownSite: { hosts: {} }, registry: {} }; counts.recordUnreadable = 1; }
+  const byId = manifestPhones(manifests, ctx);
+  counts.held = manifests.filter((m) => m?.phone && byId.get(m.id) == null).length;
   const P = permittedDigits(byId);
   counts.manifests = byId.size;
 
