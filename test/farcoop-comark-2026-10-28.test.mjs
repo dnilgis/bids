@@ -23,6 +23,7 @@ import { fileURLToPath } from "node:url";
 import { adapterFor } from "../lib/adapters/index.mjs";
 import { filterLocation } from "../lib/parse.mjs";
 import { assignIds, readLedger } from "../lib/elevid.mjs";
+import { assertListedNoMobileBids } from "./listed-agricharts.mjs";
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
 const rd = (p) => readFileSync(join(ROOT, p), "utf8");
@@ -64,7 +65,11 @@ for (const [fc, [cea]] of Object.entries(TOWNS)) {
     assert.equal(m.inMerge, false);
     assert.match(m.retired, new RegExp(`same yard as sources/${cea}\\.json`));
     assert.doesNotMatch(m.retired, /—/);
-    assert.notEqual(s.enabled, false, `${cea}, the survivor, is read`);
+    /* Since 2026-12-23 the survivor is listed, not read (AgriCharts only from
+       the mobile board, owner, and CoMark's carried no bids): still the yard's
+       one listing, so the retire stands. */
+    if (s.keepListed === true) assertListedNoMobileBids(cea);
+    else assert.notEqual(s.enabled, false, `${cea}, the survivor, is read`);
     /* The fold the retire leans on: Barchart's Farmers Cooperative row in
        this town carries the survivor's own phone. The number itself left the
        public files on 2026-12-21 (lib/roster-phones.mjs); that the two shared

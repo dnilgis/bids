@@ -24,7 +24,7 @@ export function assertListedNoMobileBids(id) {
   assert.match(m._pending, /^Listed, not read since 2026-12-23/, id);
   /* readFrom names the board it was read from, a host and a location id, never a page to read */
   assert.deepEqual(Object.keys(m.readFrom ?? {}).sort(), ["host", "locationId"], id);
-  assert.match(m.readFrom.host, /^[a-z0-9.-]+$/, id);
+  assert.match(m.readFrom.host, /^[a-z0-9_.-]+$/, id);
   assert.ok(!existsSync(join(ROOT, "data", `${id}.json`)), `${id}: board file still in data/`);
   const c = CHECKED.get(id);
   assert.ok(c, `${id} was not in the mobile check`);

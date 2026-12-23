@@ -99,7 +99,11 @@ test("farmerseande: the rounding the move carries is the one the board's own his
 
 test("farmerseande: since the board's own rounding is printed, every new residual is its round-down", () => {
   const before = json(ERA1).sources["farmerseande-kalona"];
-  const live = json("data/rounding-residuals.json").sources["farmerseande-kalona"];
+  /* Listed, not read, since 2026-12-23: the store drops it, and its final
+     history (main, its last read) is the live one this checks. */
+  const live = json("data/rounding-residuals.json").sources["farmerseande-kalona"]
+    ?? (assertListedNoMobileBids("farmerseande-kalona"),
+        json("fixtures/rounding-residuals-farmerseande-kalona-final.json").sources["farmerseande-kalona"]);
   assert.ok(live && live.reads >= before.reads, "the live history is missing or shorter than the frozen one");
   const gained = Object.entries(live.residuals)
     .filter(([r, n]) => n > (before.residuals[r] ?? 0)).map(([r]) => Number(r));
