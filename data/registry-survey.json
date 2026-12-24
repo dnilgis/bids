@@ -1,5 +1,5 @@
 {
- "generated": "2026-12-23T07:29:49Z",
+ "generated": "2026-12-24T07:23:41Z",
  "note": "What each state publishes and in what shape. Candidates were found by search; most had never been opened when this list was written. Nothing here is parsed or trusted \u2014 this is reconnaissance.",
  "results": [
   {
@@ -64,7 +64,7 @@
    "url": "https://agriculture.mo.gov/grains/grainsearch.php",
    "status": 200,
    "contentType": "text/html",
-   "bytes": 279687,
+   "bytes": 279686,
    "ua": "ours",
    "rows": 304,
    "headerCells": [
@@ -275,7 +275,7 @@
    "url": "https://app.powerbigov.us/view?r=eyJrIjoiZDUyOGI4ZjgtOWY1MS00Nzc4LWFkMTQtNTk1MmVmMTk2NWJhIiwidCI6ImQ1ZmI3MDg3LTM3NzctNDJhZC05NjZhLTg5MmVmNDcyMjVkMSJ9",
    "status": 200,
    "contentType": "text/html",
-   "bytes": 29133,
+   "bytes": 29130,
    "ua": "ours",
    "rows": 0,
    "headerCells": [],
@@ -291,7 +291,7 @@
    "url": "https://app.powerbigov.us/view?r=eyJrIjoiNTgzYTIwYTQtMGUwZS00M2NhLTlhNTItYTU3NTEyZTRkNTQ3IiwidCI6ImQ1ZmI3MDg3LTM3NzctNDJhZC05NjZhLTg5MmVmNDcyMjVkMSJ9",
    "status": 200,
    "contentType": "text/html",
-   "bytes": 29133,
+   "bytes": 29130,
    "ua": "ours",
    "rows": 0,
    "headerCells": [],
@@ -307,7 +307,7 @@
    "url": "https://texasagriculture.gov/Home/Production-Agriculture/Grain-Warehouse",
    "status": 200,
    "contentType": "text/html",
-   "bytes": 68238,
+   "bytes": 68342,
    "ua": "ours",
    "rows": 36,
    "headerCells": [
@@ -338,7 +338,7 @@
    "expected": "grain warehouse programme",
    "confidence": "READ 2026-09-04: a programme page. Its 36 <tr> are FORMS, not warehouses \u2014 the survey's own row count called it a table and was wrong. The list is one link down",
    "kept": "debug/registries/survey/tx-grain-warehouse-programme.html",
-   "keptBytes": 56270
+   "keptBytes": 56374
   },
   {
    "url": "https://texasagriculture.gov/Portals/0/Reports/PIR/grain_warehouse.xls?ver=8h5xCiF7GXXNfllq9gtibA%3d%3d",
@@ -472,16 +472,26 @@
   },
   {
    "url": "https://prod-agr.mt.gov/Topics/A-D/Commodity-Pages/Commodity-Warehouse-License",
-   "status": 0,
-   "ua": "ours, slow",
-   "error": "URLError: <urlopen error timed out>",
-   "attempts": [
-    "URLError: <urlopen error timed out>",
-    "URLError: <urlopen error timed out>"
+   "status": 200,
+   "contentType": "text/html",
+   "bytes": 196631,
+   "ua": "ours",
+   "rows": 0,
+   "headerCells": [],
+   "dataLinks": [
+    "../../../Home/Montana-Dept-Agriculture-Annual-Plan.pdf",
+    "../../../_docs/Legislative-docs/Org-Chart.pdf",
+    "../../../_docs/commodities-docs/CommodityLic_CDForm.pdf",
+    "../../../_docs/commodities-docs/CommodityLic_LetterCreditForm.pdf",
+    "https://agr.mt.gov/_docs/weeds-docs/Fall-2025-EDRR-Webinar-Invite.pdf",
+    "../../../_docs/commodities-docs/CommodityLic_BondingForm.pdf"
    ],
+   "shape": "page offering a data file",
    "state": "MT",
    "expected": "commodity warehouse licence",
-   "confidence": "search 2026-09-04, unopened"
+   "confidence": "search 2026-09-04, unopened",
+   "kept": "debug/registries/survey/mt-commodity-warehouse-licence.html",
+   "keptBytes": 78169
   },
   {
    "url": "https://ag.ok.gov/licensing-permits/",
@@ -582,7 +592,7 @@
    "url": "http://agr.georgia.gov/warehouse.aspx",
    "status": 200,
    "contentType": "text/html",
-   "bytes": 113721,
+   "bytes": 114367,
    "ua": "ours",
    "rows": 0,
    "headerCells": [],
@@ -592,7 +602,7 @@
    "expected": "state licensed warehouses",
    "confidence": "from grainjournal.com 2026-09-04; unopened",
    "kept": "debug/registries/survey/ga-state-licensed-warehouses.html",
-   "keptBytes": 108194
+   "keptBytes": 108840
   },
   {
    "url": "http://mda.maryland.gov/foodfeedquality/Pages/grain.aspx",
@@ -660,12 +670,8 @@
   {
    "url": "https://mtplants.mt.gov/Licenses/External/ExternalLicenseSearch.aspx",
    "status": 0,
-   "ua": "ours, slow",
-   "error": "URLError: <urlopen error timed out>",
-   "attempts": [
-    "URLError: <urlopen error timed out>",
-    "URLError: <urlopen error timed out>"
-   ],
+   "ua": "ours",
+   "error": "HTTPError: HTTP Error 302: The HTTP server returned a redirect error that would lead to an infinite loop.\nThe last 30x error message was:\nFou -> /Licenses/External/ExternalLicenseSearch.aspx",
    "state": "MT",
    "expected": "licence search",
    "confidence": "from grainjournal.com 2026-09-04; unopened"
@@ -800,22 +806,30 @@
   },
   {
    "url": "http://www.grainscanada.gc.ca/licensee-licence/licensed-agreees-eng.htm",
-   "status": 0,
-   "ua": "ours, slow",
-   "error": "URLError: <urlopen error timed out>",
-   "attempts": [
-    "URLError: <urlopen error timed out>",
-    "URLError: <urlopen error timed out>"
+   "status": 200,
+   "contentType": "text/html",
+   "bytes": 53843,
+   "ua": "ours",
+   "rows": 183,
+   "headerCells": [
+    "Name",
+    "Head office",
+    "Class of licence",
+    "Licensed elevators"
    ],
+   "dataLinks": [],
+   "shape": "html table",
    "state": "CN",
    "expected": "Canadian Grain Commission licensees",
-   "confidence": "from grainjournal.com 2026-09-04; out of scope for now, recorded so nobody re-finds it"
+   "confidence": "from grainjournal.com 2026-09-04; out of scope for now, recorded so nobody re-finds it",
+   "kept": "debug/registries/survey/cn-canadian-grain-commission-licensees.html",
+   "keptBytes": 53251
   },
   {
    "url": "https://publicdashboards.dl.usda.gov/t/MRP_PUB/views/WCMDDashboard/WCMDDashboard?:isGuestRedirectFromVizportal=y&:embed=y",
    "status": 200,
    "contentType": "text/html",
-   "bytes": 9721,
+   "bytes": 9724,
    "ua": "ours",
    "rows": 0,
    "headerCells": [],
