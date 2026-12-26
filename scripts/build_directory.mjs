@@ -41,6 +41,7 @@ import { orgKey } from "../lib/orgkey.mjs";
 import { yardLosers } from "../lib/same-yard.mjs";
 import { awaitingFirstFile } from "../lib/sources.mjs";
 import { assignIds, readLedger, writeLedger } from "../lib/elevid.mjs";
+import { planRenames } from "../lib/registry-renames.mjs";
 import { decideMerges, loadAliases, fillEmpty } from "../lib/dup-merge.mjs";
 import { loadCounties, fipsFor } from "../lib/county.mjs";
 import { directoryPoint, manifestCoordWhy } from "../lib/directory-point.mjs";
@@ -595,14 +596,30 @@ elevators.sort((a, b) => (a.state || "").localeCompare(b.state || "") ||
    Additive fields only: nothing a consumer read before has moved. */
 const LEDGER = join(ROOT, "data", "elevator-ids.jsonl");
 const TODAY = new Date(NOW_MS).toISOString().slice(0, 10);
+const LEDGER_IN = readLedger(LEDGER);
+/* A LICENCE ROW WHOSE KEY CHANGED BECAUSE ITS READING WAS FIXED (2026-12-26, lib/registry-renames.mjs):
+   data/registry-renames.json names the old key and the new. The new row claims the old id, or, where the
+   fixed reading makes it the same yard as a row already drawn, that row lists the old key in mergedFrom. */
+const RENAMES = planRenames(read(join(ROOT, "data", "registry-renames.json"), {}).renames || {},
+                            elevators, LEDGER_IN, regRaw, foldedInto);
+{
+  const byId = new Map(elevators.map((e) => [e.id, e]));
+  for (const a of RENAMES.alias) {
+    const row = byId.get(a.into);
+    if ((row.mergedFrom ||= []).some((m) => m.id === a.id)) continue;
+    row.mergedFrom.push({ id: a.id, rule: "renamed",
+                          why: "the same yard under its old licence-list reading (data/registry-renames.json)" });
+  }
+}
 const idRows = elevators.map((e) => {
   const s = byIdSrc.get(e.id);
   const claims = s ? [...[].concat(s.registryId ?? []).filter(Boolean),
                       ...(Array.isArray(s.sameAsKnown) ? s.sameAsKnown : []).map((k) => "known:" + k)] : [];
+  claims.push(...(RENAMES.claims.get(e.id) ?? []));
   return { id: e.id, operator: e.operator, location: e.location, state: e.state,
            lat: e.lat ?? null, lon: e.lon ?? null, board: e.status !== "known", claims };
 });
-const idsOut = assignIds(idRows, readLedger(LEDGER), TODAY, { folded: foldedInto });
+const idsOut = assignIds(idRows, LEDGER_IN, TODAY, { folded: foldedInto });
 /* A new key that would have taken a board's folded id (docs/ELEVATOR-IDS.md
    rule 6): minted instead, and said here, because it is very often the same
    yard posted on a second board (farcoop-halstead and ceagrain-halsteadwest,
@@ -689,6 +706,7 @@ const counts = {
   operators: new Set(elevators.map((e) => e.operator)).size,
   /* elevId: every row has one. kept = key already in the ledger. */
   elevIds: idsOut.counts,
+  registryRenames: RENAMES.counts,
   fips: fipsTally,
 };
 

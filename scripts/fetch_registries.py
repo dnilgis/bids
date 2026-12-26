@@ -106,6 +106,7 @@ worthless when "CHS" is two hundred businesses.
 Stdlib only. No key, no secret.
 """
 import argparse
+import functools
 import json
 import re
 import sys
@@ -358,7 +359,7 @@ SOURCES = [
      # A location word may carry a bracket: "FAULKTON (TOWN)-340", "KIMBALL (PARAGON)" (Oct 23, 2026 list: both
      # were dropped for that alone, Nov 6). A word may not START with "-": "BOWDLE WEST -316" would then read as
      # permit W at a town "EST -316" (the name is greedy), so that one stays unread rather than misread.
-     "pattern": r"^(?P<name>.+)\s(?P<licence>[BFSW])(?P<city>[A-Z][A-Za-z0-9.'&/()-]*"
+     "pattern": r"^(?P<name>.+)\s(?P<licence>[BFSW]) ?(?P<city>[A-Z][A-Za-z0-9.'&/()-]*"
                 r"(?: [A-Z0-9(][A-Za-z0-9.'&/()-]*)*?)(?:,\s*(?P<st>[A-Z]{2}))?"
                 r"\s+(?P<cls>A\+VCS|A|B)\s*$",
      # THIS PATTERN SWALLOWED SIXTY-THREE COMPLETE RECORDS.
@@ -1108,7 +1109,53 @@ def pdf_text(raw, diag):
         return None
 
 
-def pdf_records(text, diag, pattern=None, cont=None, citystrip=None, carry=None):
+def _pdf_rec(m, citystrip=None):
+    """One match of a document's record pattern -> a record: its named groups,
+    the line number, class and status dropped, a foreign town kept as the town
+    and the facility number taken off the town."""
+    rec = {k: (v or "").strip() for k, v in m.groupdict().items() if v}
+    rec.pop("no", None); rec.pop("cls", None); rec.pop("status", None)
+    # A LICENSEE THE STATE LISTS OUTSIDE THE UNITED STATES.
+    # A pattern may capture that town as `fcity` — a branch that
+    # matched a foreign location and so set no `st`. It becomes the
+    # city, and the missing state is the truth about the record, not a
+    # gap to fill: this file already carries 31 businesses a state
+    # licenses and its own list places somewhere else.
+    if "fcity" in rec and not rec.get("city"):
+        rec["city"] = rec.pop("fcity")
+    rec.pop("fcity", None)
+    # AND A TWO-LETTER CODE THAT IS NOT A US STATE IS NOT A STATE.
+    #
+    # Nebraska and South Dakota both license C.B. Constantini Ltd of
+    # Vancouver, and the committed run filed it three times over:
+    #
+    #     "BC"  C.B. CONSTANTINI LTD            VANCOUVER
+    #     "ON"  SURESOURCE COMMODITIES LLC      PETROLIA
+    #     "CN"  C.B. CONSTANTINI LTD BVANCOUVER,  city "C"
+    #
+    # The first two are real businesses in the wrong column: the
+    # US branch matched "VANCOUVER, BC" and swallowed the trailing
+    # CANADA as the optional word after a state code. The third is
+    # South Dakota's glued permit letter making a company called
+    # "...BVANCOUVER," in a town called "C" — an invented town, which
+    # is the one thing this file must never produce.
+    #
+    # Anchoring one state's regex on CANADA fixes one document. The
+    # rule belongs here: US_STATES is the list of things that ARE
+    # states, and a code outside it means the location is foreign, so
+    # the record keeps its town, loses its state, and joins the
+    # businesses a state licenses and places somewhere else. Nothing
+    # is invented to fill the gap.
+    if rec.get("st") and rec["st"] not in US_STATES:
+        rec["outOfCountry"] = rec.pop("st")
+    # Agtegra's locations carry a facility number — "ALPENA-098",
+    # "ANDOVER-064". The town is the part a gazetteer has heard of.
+    if citystrip and rec.get("city"):
+        rec["city"] = re.sub(citystrip, "", rec["city"]).strip()
+    return rec
+
+
+def pdf_records(text, diag, pattern=None, cont=None, citystrip=None, carry=None, state=None):
     """With a pattern, read the document's own shape; without one, fall back to
     lines carrying a phone.
 
@@ -1199,49 +1246,30 @@ def pdf_records(text, diag, pattern=None, cont=None, citystrip=None, carry=None)
             m = rx.match(l)
             if not m:
                 continue
-            rec = {k: (v or "").strip() for k, v in m.groupdict().items() if v}
-            rec.pop("no", None); rec.pop("cls", None); rec.pop("status", None)
+            rec = _pdf_rec(m, citystrip)
             if rxcarry:
                 if not carried:
                     continue          # a location above its own company header
                 rec["name"] = carried
-            # A LICENSEE THE STATE LISTS OUTSIDE THE UNITED STATES.
-            # A pattern may capture that town as `fcity` — a branch that
-            # matched a foreign location and so set no `st`. It becomes the
-            # city, and the missing state is the truth about the record, not a
-            # gap to fill: this file already carries 31 businesses a state
-            # licenses and its own list places somewhere else.
-            if "fcity" in rec and not rec.get("city"):
-                rec["city"] = rec.pop("fcity")
-            rec.pop("fcity", None)
-            # AND A TWO-LETTER CODE THAT IS NOT A US STATE IS NOT A STATE.
-            #
-            # Nebraska and South Dakota both license C.B. Constantini Ltd of
-            # Vancouver, and the committed run filed it three times over:
-            #
-            #     "BC"  C.B. CONSTANTINI LTD            VANCOUVER
-            #     "ON"  SURESOURCE COMMODITIES LLC      PETROLIA
-            #     "CN"  C.B. CONSTANTINI LTD BVANCOUVER,  city "C"
-            #
-            # The first two are real businesses in the wrong column: the
-            # US branch matched "VANCOUVER, BC" and swallowed the trailing
-            # CANADA as the optional word after a state code. The third is
-            # South Dakota's glued permit letter making a company called
-            # "...BVANCOUVER," in a town called "C" — an invented town, which
-            # is the one thing this file must never produce.
-            #
-            # Anchoring one state's regex on CANADA fixes one document. The
-            # rule belongs here: US_STATES is the list of things that ARE
-            # states, and a code outside it means the location is foreign, so
-            # the record keeps its town, loses its state, and joins the
-            # businesses a state licenses and places somewhere else. Nothing
-            # is invented to fill the gap.
-            if rec.get("st") and rec["st"] not in US_STATES:
-                rec["outOfCountry"] = rec.pop("st")
-            # Agtegra's locations carry a facility number — "ALPENA-098",
-            # "ANDOVER-064". The town is the part a gazetteer has heard of.
-            if citystrip and rec.get("city"):
-                rec["city"] = re.sub(citystrip, "", rec["city"]).strip()
+            # THE SPLIT BETWEEN NAME AND TOWN, CHECKED AGAINST REAL PLACES.
+            # The name is greedy, so it runs up to the LAST place the town could
+            # start. South Dakota glues a permit letter onto the town and that
+            # letter is B, F, S or W, so any town with a later word starting
+            # with one of them was cut there:
+            #     POET GRAIN, LLC BBIG STONE CITY A+VCS
+            #       -> "POET GRAIN, LLC BBIG" in "TONE CITY"
+            # and Indiana's two-word towns and counties lost their first word to
+            # the name: "Ag Plus, Inc. Columbia" in "City", county Whitley.
+            # When the town read that way is no place in its state, every other
+            # split of the same line is tried and the first, longest name
+            # first, whose town is a real place there is kept. The place list
+            # is the ZIP table the geocoder already uses; a line with no split
+            # that names a known place keeps the greedy reading, unchanged.
+            fixed = False
+            if state and not rxcarry and not _split_is_placed(rec, state):
+                alt = _resolve_split(pattern, l, citystrip, state)
+                if alt is not None:
+                    rec, fixed = alt, True
             # NOT WHEN THE NAME CAME FROM ANOTHER LINE. _two_word_city guesses
             # that the last word of the company name might be the first word of
             # the town, and that guess is only meaningful where the two ran
@@ -1249,8 +1277,19 @@ def pdf_records(text, diag, pattern=None, cont=None, citystrip=None, carry=None)
             # name is from a header line and the town is delimited by the
             # document's own "/" — so it fired on "United Grain Corporation of
             # Oregon" + "Vancouver" and offered a town called "Oregon Vancouver".
-            if not rxcarry:
+            if not rxcarry and not fixed:
                 _two_word_city(rec)
+                # Idaho and Nebraska print a one-word town slot, so a two-word
+                # town can only come back through the alternative reading. When
+                # the town as read is no place in its state and the alternative
+                # is one, the alternative is the record ("Twin" + "Falls" ->
+                # Twin Falls, ID; "Guide" + "Rock" -> Guide Rock, NE).
+                if (state and rec.get("cityAlt") and not _split_is_placed(rec, state)
+                        and _split_is_placed(dict(rec, city=rec["cityAlt"]), state, prefix=False)):
+                    rec["name"], rec["city"] = rec.pop("nameAlt"), rec.pop("cityAlt")
+                    fixed = True
+            if fixed:
+                diag["pdfSplitsFixed"] = diag.get("pdfSplitsFixed", 0) + 1
             if len(rec.get("name", "")) > 2:
                 out.append(rec)
         diag["pdfLinesMatched"] = len(out)
@@ -1307,6 +1346,96 @@ def _two_word_city(rec):
         return
     rec["cityAlt"] = tail + " " + city
     rec["nameAlt"] = name[: -len(tail)].strip()
+
+
+# THE PLACES A TOWN IS CHECKED AGAINST: the ZIP table (geocodes/zip-towns.json,
+# the `zipcodes` package's primary city per ZIP, the table the geocoder and
+# merge_bids.mjs already read) and, for a county column, the Census county
+# outlines in vendor/census-counties/. A town missing from them is not wrong;
+# it only means no split of that line is changed on its account.
+_PLACES = None
+
+
+def _place_key(s):
+    s = re.sub(r"\s+county$", "", (s or "").strip(), flags=re.I).upper().replace(".", " ")
+    s = re.sub(r"\bST\b", "SAINT", s)
+    s = re.sub(r"\bMT\b", "MOUNT", s)
+    s = re.sub(r"\bFT\b", "FORT", s)
+    return re.sub(r"[^A-Z]", "", s)
+
+
+def _places():
+    global _PLACES
+    if _PLACES is None:
+        towns, counties = {}, {}
+        try:
+            zips = json.loads((ROOT / "geocodes" / "zip-towns.json").read_text("utf-8"))["zips"]
+            for city, st in zips.values():
+                towns.setdefault(st, set()).add(_place_key(city))
+        except (OSError, ValueError, KeyError, TypeError):
+            towns = {}
+        try:
+            geo = json.loads((ROOT / "vendor" / "census-counties" / "counties.geo.json").read_text("utf-8"))
+            for ft in geo.get("features") or []:
+                pr = ft.get("properties") or {}
+                if pr.get("st") and pr.get("name"):
+                    counties.setdefault(pr["st"], set()).add(_place_key(pr["name"]))
+        except (OSError, ValueError, AttributeError):
+            counties = {}
+        _PLACES = (towns, counties)
+    return _PLACES
+
+
+def _split_is_placed(rec, state, prefix=True):
+    """True when the record's town is a place in its state (with `prefix`, when
+    its first words are: "HARROLD WEST" and "HECLA CORN" are sites at a town),
+    and its county, when it has one, is a county of that state. A foreign
+    record, a record with no town and a state the tables do not cover are taken
+    as read: there is nothing to check them against."""
+    if rec.get("outOfCountry") or not rec.get("city"):
+        return True
+    st = rec.get("st") or state
+    towns, counties = _places()
+    have = towns.get(st)
+    if not have:
+        return True
+    if rec.get("county") and counties.get(st) and _place_key(rec["county"]) not in counties[st]:
+        return False
+    words = rec["city"].replace("-", " ").split()
+    spans = range(1, len(words) + 1) if prefix else [len(words)]
+    return any(_place_key(" ".join(words[:k])) in have for k in spans)
+
+
+@functools.lru_cache(maxsize=4096)
+def _split_rx(pattern, n, lazy):
+    p = pattern.replace("(?P<name>.+)", "(?P<name>.{%d})" % n, 1)
+    if lazy:
+        p = re.sub(r"\)\?(?![?:=!<P])", ")??", p)
+    return re.compile(p)
+
+
+def _resolve_split(pattern, line, citystrip, state):
+    """Every other reading of the line: the name cut at each length, longest
+    first, with the optional town and county words taken greedily and then
+    lazily. The first reading whose whole town is a place in its state (and
+    county a county of it) wins; failing that, the first whose town starts with
+    one. None when no reading names a place, and the greedy reading stands."""
+    if "(?P<name>.+)" not in (pattern or ""):
+        return None
+    prefixed = None
+    for n in range(len(line) - 1, 2, -1):
+        for lazy in (False, True):
+            m = _split_rx(pattern, n, lazy).match(line)
+            if not m:
+                continue
+            rec = _pdf_rec(m, citystrip)
+            if len(rec.get("name", "")) <= 2:
+                continue
+            if _split_is_placed(rec, state, prefix=False):
+                return rec
+            if prefixed is None and _split_is_placed(rec, state):
+                prefixed = rec
+    return prefixed
 
 
 def _pdf_phone_lines(text, diag):
@@ -1502,7 +1631,7 @@ def fetch_file(src, timeout, diag, dump):
             return []
         recs = pdf_records(text, diag, src.get("pattern"),
                            src.get("continuation"), src.get("cityStrip"),
-                           src.get("carry"))
+                           src.get("carry"), state=src.get("state"))
         told = stated_total(text)
         if told and told[1]:
             diag["statedTotal"] = {"total": told[1]}
