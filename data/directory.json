@@ -2,30 +2,30 @@
  "generated": "2026-12-27T15:50:36.261Z",
  "note": "Every elevator this project knows of. 'read' means we have its board; 'known' means we know it exists and have not built a way in yet. precision 'town' is a ZIP centroid, not the elevator itself. elevId is permanent (docs/ELEVATOR-IDS.md); fips is the county, fipsVia how it was found, fipsSure false when the point is near a county line on the 20m Census outline.",
  "counts": {
-  "total": 8266,
+  "total": 8249,
   "byStatus": {
    "read": 1784,
    "down": 420,
    "disabled": 157,
-   "known": 5836,
+   "known": 5819,
    "stale": 69
   },
   "byPrecision": {
    "unplaced": 123,
-   "town": 5997,
-   "street": 1573,
+   "town": 5993,
+   "street": 1560,
    "county": 573
   },
-  "placed": 8143,
+  "placed": 8126,
   "states": 48,
-  "knownOnly": 1098,
-  "fromRegistries": 4738,
+  "knownOnly": 1085,
+  "fromRegistries": 4734,
   "registryMergedByPhone": 116,
   "registryMergedByName": 1127,
   "registryClaimedBySource": 171,
   "registryMergedWithinRegistries": 58,
   "registryKeptOnADifferentPhone": 15,
-  "duplicateSuspects": 1222,
+  "duplicateSuspects": 1214,
   "dupMerge": {
    "suspects": 1482,
    "merged": 260,
@@ -37,31 +37,37 @@
    "ambiguous": 51,
    "phoneBoardUnplaced": 3,
    "stillFlagged": 1222,
-   "knownFolded": 243,
-   "registryFolded": 17
+   "knownFolded": 256,
+   "registryFolded": 21
   },
   "knownDeclaredSame": 237,
+  "sameYard": {
+   "decided": 17,
+   "folded": 17,
+   "suspectsFolded": 8,
+   "notApplied": []
+  },
   "knownMergedByName": 676,
   "knownKeptOnADifferentPhone": 20,
   "greyPhones": {
    "known": {
-    "pins": 1098,
+    "pins": 1085,
     "filled": 8,
     "licence": 5,
     "ownPage": 3,
     "ambiguous": 18,
     "vetoed": 13,
-    "none": 1059
+    "none": 1046
    },
    "registry": {
-    "pins": 4738,
-    "filled": 411,
+    "pins": 4734,
+    "filled": 409,
     "notClean": 10
    }
   },
-  "operators": 2679,
+  "operators": 2675,
   "elevIds": {
-   "kept": 8266,
+   "kept": 8249,
    "minted": 0,
    "claimed": 0,
    "renamed": 0,
@@ -72,7 +78,7 @@
    "renameHeld": 0,
    "splitHeld": 0,
    "heldRenames": [],
-   "folded": 260
+   "folded": 277
   },
   "registryRenames": {
    "listed": 42,
@@ -82,12 +88,12 @@
    "skipped": 0
   },
   "fips": {
-   "withFips": 8143,
-   "sure": 7668,
+   "withFips": 8126,
+   "sure": 7652,
    "byVia": {
-    "town-point": 2549,
-    "point": 1324,
-    "licence-county": 4266,
+    "town-point": 2548,
+    "point": 1312,
+    "licence-county": 4262,
     "county-point": 3,
     "nearest-in-state": 1
    },
@@ -6467,31 +6473,6 @@
    "fipsSure": true
   },
   {
-   "id": "known:2474",
-   "elevId": "e9garegfmp",
-   "operator": "CHS Grainland",
-   "location": "Stateline",
-   "state": "CO",
-   "status": "known",
-   "platform": null,
-   "website": null,
-   "commodities": null,
-   "rows": null,
-   "checkedAt": null,
-   "pricedAt": null,
-   "placed": true,
-   "lat": 40.58444,
-   "lon": -102.30241,
-   "precision": "street",
-   "branch": null,
-   "address": "20807 CR 65",
-   "knownFrom": "barchart",
-   "why": "known to exist; no adapter for it yet",
-   "fips": "08095",
-   "fipsVia": "point",
-   "fipsSure": true
-  },
-  {
    "id": "chshighplains-akron",
    "elevId": "evdr7en3h1",
    "operator": "CHS High Plains",
@@ -6717,6 +6698,21 @@
    "lon": -102.2825,
    "precision": "town",
    "why": "no readable response matching https://api.bushelpowered.com/api/markets/aggregator/bids/v1/GetBidsList within 45000ms. The page did make 29 request(s): cdn.cookielaw.org/scripttemplates/otSDKStub.js, cdn.cookielaw.org/consent/01a0625d-347c-79c3-885a-8bd72e9e190d/OtAutoBlock.js, bushel-web-offers-pro",
+   "address": "20807 CR 65",
+   "mergedFrom": [
+    {
+     "id": "known:2250",
+     "elevId": "e2pb66yd29",
+     "rule": "same-yard",
+     "why": "same yard, decided 2026-12-27: CHS Stateline yard near Holyoke: the operator's own locations page puts the board at the address this roster row gives"
+    },
+    {
+     "id": "known:2474",
+     "elevId": "e9garegfmp",
+     "rule": "same-yard",
+     "why": "same yard, decided 2026-12-27: CHS Stateline yard near Holyoke: the second roster row at the same address and point as the first"
+    }
+   ],
    "fips": "08095",
    "fipsVia": "town-point",
    "fipsSure": true
@@ -7463,31 +7459,6 @@
    "fipsSure": true
   },
   {
-   "id": "known:2250",
-   "elevId": "e2pb66yd29",
-   "operator": "CHS M&M Coop",
-   "location": "Stateline",
-   "state": "CO",
-   "status": "known",
-   "platform": null,
-   "website": null,
-   "commodities": null,
-   "rows": null,
-   "checkedAt": null,
-   "pricedAt": null,
-   "placed": true,
-   "lat": 40.58444,
-   "lon": -102.30241,
-   "precision": "street",
-   "branch": null,
-   "address": "20807 CR 65",
-   "knownFrom": "barchart",
-   "why": "known to exist; no adapter for it yet",
-   "fips": "08095",
-   "fipsVia": "point",
-   "fipsSure": true
-  },
-  {
    "id": "chsunitedplainsag-cheyennewells",
    "elevId": "ecza11m4k4",
    "operator": "CHS United Plains Ag",
@@ -7697,31 +7668,6 @@
    "fipsSure": true
   },
   {
-   "id": "known:237",
-   "elevId": "ekh3v8fe26",
-   "operator": "Flagler Coop",
-   "location": "Flagler Cooperative Assn",
-   "state": "CO",
-   "status": "known",
-   "platform": null,
-   "website": null,
-   "commodities": null,
-   "rows": null,
-   "checkedAt": null,
-   "pricedAt": null,
-   "placed": true,
-   "lat": 39.28971,
-   "lon": -103.06391,
-   "precision": "street",
-   "branch": null,
-   "address": "221 East 2nd Street",
-   "knownFrom": "barchart",
-   "why": "known to exist; no adapter for it yet",
-   "fips": "08063",
-   "fipsVia": "point",
-   "fipsSure": true
-  },
-  {
    "id": "reg:CO|flaglercooperativeassociation|arriba",
    "elevId": "ebzk76k218",
    "operator": "Flagler Cooperative Association",
@@ -7776,6 +7722,15 @@
    "lat": 39.3031,
    "lon": -102.9804,
    "precision": "town",
+   "address": "221 East 2nd Street",
+   "mergedFrom": [
+    {
+     "id": "known:237",
+     "elevId": "ekh3v8fe26",
+     "rule": "same-yard",
+     "why": "same yard, decided 2026-12-27: Flagler Cooperative Association at Flagler: the roster row is the same co-op in the same town and names the board's own website"
+    }
+   ],
    "fips": "08063",
    "fipsVia": "town-point",
    "fipsSure": true
@@ -29462,32 +29417,6 @@
    "fipsSure": true
   },
   {
-   "id": "known:2972",
-   "elevId": "exmngswpng",
-   "operator": "Lincolnway Energy LLC",
-   "location": "Lincolnway",
-   "state": "IA",
-   "status": "known",
-   "platform": null,
-   "website": null,
-   "commodities": null,
-   "rows": null,
-   "checkedAt": null,
-   "pricedAt": null,
-   "placed": true,
-   "lat": 42.02715,
-   "lon": -93.51073,
-   "precision": "street",
-   "branch": "Lincolnway",
-   "address": "59511 W Lincoln Hwy",
-   "knownFrom": "barchart",
-   "why": "we already read an elevator in this town — may be the same yard under another name",
-   "duplicateSuspect": true,
-   "fips": "19169",
-   "fipsVia": "point",
-   "fipsSure": true
-  },
-  {
    "id": "lincolnwayenergy-lincolnwayenergy",
    "elevId": "e6s5vp846g",
    "operator": "Lincolnway Energy LLC",
@@ -29507,6 +29436,15 @@
    "lat": 42.019,
    "lon": -93.4462,
    "precision": "town",
+   "address": "59511 W Lincoln Hwy",
+   "mergedFrom": [
+    {
+     "id": "known:2972",
+     "elevId": "exmngswpng",
+     "rule": "same-yard",
+     "why": "same yard, decided 2026-12-27: Lincolnway Energy at Nevada, IA: one plant; the roster row names the board's own website"
+    }
+   ],
    "fips": "19169",
    "fipsVia": "town-point",
    "fipsSure": true
@@ -31527,41 +31465,6 @@
    "fipsSure": true
   },
   {
-   "id": "reg:IA|nelsongraininc|marshalltown",
-   "elevId": "e5vg0dff27",
-   "operator": "Nelson Grain, Inc.",
-   "location": "MARSHALLTOWN",
-   "state": "IA",
-   "status": "known",
-   "platform": null,
-   "website": null,
-   "commodities": null,
-   "rows": null,
-   "checkedAt": null,
-   "pricedAt": null,
-   "placed": true,
-   "lat": 42.0405,
-   "lon": -92.9127,
-   "precision": "town",
-   "county": "Marshall",
-   "address": null,
-   "capacity": "2,178,000",
-   "facility": "NELSON GRAIN, INC.",
-   "licences": [
-    "warehouse"
-   ],
-   "knownFrom": "registry-wcmd",
-   "licenceClass": "State",
-   "licenceStatus": null,
-   "why": "holds a state warehouse licence; no bid feed found yet — and we already read an elevator in this town",
-   "duplicateSuspect": true,
-   "phone": "641-752-5550",
-   "phoneSource": "Iowa grain licence list, read 2026-12-27",
-   "fips": "19127",
-   "fipsVia": "licence-county",
-   "fipsSure": true
-  },
-  {
    "id": "nelsongrain-marshalltown",
    "elevId": "e1egdte6hk",
    "operator": "Nelson Grain, Inc.",
@@ -31582,6 +31485,19 @@
    "lat": 42.00176,
    "lon": -93.02612,
    "precision": "street",
+   "capacity": "2,178,000",
+   "facility": "NELSON GRAIN, INC.",
+   "licences": [
+    "warehouse"
+   ],
+   "mergedFrom": [
+    {
+     "id": "reg:IA|nelsongraininc|marshalltown",
+     "elevId": "e5vg0dff27",
+     "rule": "same-yard",
+     "why": "same yard, decided 2026-12-27: Nelson Grain at Marshalltown: the company's licence row for that town; its board posts one location"
+    }
+   ],
    "fips": "19127",
    "fipsVia": "point",
    "fipsSure": true
@@ -38332,34 +38248,17 @@
    "lat": 42.7061,
    "lon": -92.5888,
    "precision": "town",
+   "address": "30340 220th St",
+   "mergedFrom": [
+    {
+     "id": "known:3191",
+     "elevId": "ezevmbphsc",
+     "rule": "same-yard",
+     "why": "same yard, decided 2026-12-27: Shell Rock Soy Processing at Shell Rock: one plant; the roster row names the board's own website"
+    }
+   ],
    "fips": "19023",
    "fipsVia": "town-point",
-   "fipsSure": true
-  },
-  {
-   "id": "known:3191",
-   "elevId": "ezevmbphsc",
-   "operator": "Shell Rock Soy Processing LLC",
-   "location": "Shell Rock Soy Processing",
-   "state": "IA",
-   "status": "known",
-   "platform": null,
-   "website": null,
-   "commodities": null,
-   "rows": null,
-   "checkedAt": null,
-   "pricedAt": null,
-   "placed": true,
-   "lat": 42.7297,
-   "lon": -92.62831,
-   "precision": "street",
-   "branch": "Shell Rock Soy Processing",
-   "address": "30340 220th St",
-   "knownFrom": "barchart",
-   "why": "we already read an elevator in this town — may be the same yard under another name",
-   "duplicateSuspect": true,
-   "fips": "19023",
-   "fipsVia": "point",
    "fipsSure": true
   },
   {
@@ -38798,44 +38697,20 @@
    "lat": 41.17303,
    "lon": -95.82543,
    "precision": "street",
-   "fips": "19155",
-   "fipsVia": "point",
-   "fipsSure": false
-  },
-  {
-   "id": "reg:IA|southwestiowarenewableenergyllc|councilbluffs",
-   "elevId": "e1v6cdj5we",
-   "operator": "Southwest Iowa Renewable Energy, LLC",
-   "location": "Council Bluffs",
-   "state": "IA",
-   "status": "known",
-   "platform": null,
-   "website": null,
-   "commodities": null,
-   "rows": null,
-   "checkedAt": null,
-   "pricedAt": null,
-   "placed": true,
-   "lat": 41.25197,
-   "lon": -95.85367,
-   "precision": "town",
-   "county": "Pottawattamie",
-   "address": null,
-   "capacity": null,
-   "facility": null,
    "licences": [
     "dealer"
    ],
-   "knownFrom": "registry-ia",
-   "licenceClass": null,
-   "licenceStatus": null,
-   "why": "holds a state dealer licence; no bid feed found yet — and we already read an elevator in this town",
-   "duplicateSuspect": true,
-   "phone": "712-352-5045",
-   "phoneSource": "Iowa grain licence list, read 2026-12-27",
+   "mergedFrom": [
+    {
+     "id": "reg:IA|southwestiowarenewableenergyllc|councilbluffs",
+     "elevId": "e1v6cdj5we",
+     "rule": "same-yard",
+     "why": "same yard, decided 2026-12-27: Southwest Iowa Renewable Energy at Council Bluffs: one plant; the licence row is the company's only one"
+    }
+   ],
    "fips": "19155",
-   "fipsVia": "licence-county",
-   "fipsSure": true
+   "fipsVia": "point",
+   "fipsSure": false
   },
   {
    "id": "reg:IA|sovereigngraininc|cresco",
@@ -44127,31 +44002,6 @@
    "fipsSure": true
   },
   {
-   "id": "known:3214",
-   "elevId": "ejcbv8stfv",
-   "operator": null,
-   "location": "ADM (Havana)",
-   "state": "IL",
-   "status": "known",
-   "platform": null,
-   "website": null,
-   "commodities": null,
-   "rows": null,
-   "checkedAt": null,
-   "pricedAt": null,
-   "placed": true,
-   "lat": 40.29489,
-   "lon": -90.0666,
-   "precision": "street",
-   "branch": null,
-   "address": "546 S Water St",
-   "knownFrom": "barchart",
-   "why": "known to exist; no adapter for it yet",
-   "fips": "17125",
-   "fipsVia": "point",
-   "fipsSure": false
-  },
-  {
    "id": "known:3242",
    "elevId": "e3ns3x4ymj",
    "operator": null,
@@ -44340,7 +44190,14 @@
    "lat": 40.3,
    "lon": -90.061,
    "precision": "town",
+   "address": "546 S Water St",
    "mergedFrom": [
+    {
+     "id": "known:3214",
+     "elevId": "ejcbv8stfv",
+     "rule": "same-yard",
+     "why": "same yard, decided 2026-12-27: ADM at Havana, IL: the roster row is the listed board's yard, ADM's one site in that town on the licence roll"
+    },
     {
      "id": "known:ADM Grain|Havana, IL|Havana|IL",
      "elevId": "eht0tv43ws",
@@ -65826,41 +65683,21 @@
    "lat": 40.37371,
    "lon": -88.97679,
    "precision": "street",
-   "fips": "17113",
-   "fipsVia": "point",
-   "fipsSure": true
-  },
-  {
-   "id": "reg:IL|randolphcooperativegraincompany|heyworth",
-   "elevId": "ea6gwvdb3w",
-   "operator": "Randolph Cooperative Grain Company",
-   "location": "Heyworth",
-   "state": "IL",
-   "status": "known",
-   "platform": null,
-   "website": null,
-   "commodities": null,
-   "rows": null,
-   "checkedAt": null,
-   "pricedAt": null,
-   "placed": true,
-   "lat": 40.3307,
-   "lon": -88.9776,
-   "precision": "town",
-   "county": "McLean",
-   "address": null,
    "capacity": "4,814,000",
    "facility": "Randolph Cooperative Grain Company",
    "licences": [
     "warehouse"
    ],
-   "knownFrom": "registry-wcmd",
-   "licenceClass": "State",
-   "licenceStatus": null,
-   "why": "holds a state warehouse licence; no bid feed found yet — and we already read an elevator in this town",
-   "duplicateSuspect": true,
+   "mergedFrom": [
+    {
+     "id": "reg:IL|randolphcooperativegraincompany|heyworth",
+     "elevId": "ea6gwvdb3w",
+     "rule": "same-yard",
+     "why": "same yard, decided 2026-12-27: Randolph Cooperative Grain at Heyworth: the co-op's one licence row; its board posts one location"
+    }
+   ],
    "fips": "17113",
-   "fipsVia": "licence-county",
+   "fipsVia": "point",
    "fipsSure": true
   },
   {
@@ -81219,34 +81056,17 @@
    "lon": -85.4321,
    "precision": "town",
    "why": "not asked this pass: landus is paced at 5 source(s) a pass, least recently asked first (PLATFORM_PACE in lib/sources.mjs), and this one is waiting its turn. Its last good file is untouched and still published while it is inside the withdrawal window. Nothing about this source is known to be wrong.",
+   "address": "487 East Gings Rd",
+   "mergedFrom": [
+    {
+     "id": "known:2052",
+     "elevId": "esv5cy63p7",
+     "rule": "same-yard",
+     "why": "same yard, decided 2026-12-27: Landus Cooperative at Rushville, IN: the one roster row for the co-op in that town, naming the board's own website"
+    }
+   ],
    "fips": "18139",
    "fipsVia": "town-point",
-   "fipsSure": true
-  },
-  {
-   "id": "known:2052",
-   "elevId": "esv5cy63p7",
-   "operator": "Landus Cooperative",
-   "location": "Rushville, IN",
-   "state": "IN",
-   "status": "known",
-   "platform": null,
-   "website": null,
-   "commodities": null,
-   "rows": null,
-   "checkedAt": null,
-   "pricedAt": null,
-   "placed": true,
-   "lat": 39.67609,
-   "lon": -85.43596,
-   "precision": "street",
-   "branch": "Rushville, IN",
-   "address": "487 East Gings Rd",
-   "knownFrom": "barchart",
-   "why": "we already read an elevator in this town — may be the same yard under another name",
-   "duplicateSuspect": true,
-   "fips": "18139",
-   "fipsVia": "point",
    "fipsSure": true
   },
   {
@@ -84517,33 +84337,17 @@
    "lat": 41.6654,
    "lon": -86.2623,
    "precision": "town",
+   "address": "3201 W Calvert",
+   "mergedFrom": [
+    {
+     "id": "known:2986",
+     "elevId": "e7b427j892",
+     "rule": "same-yard",
+     "why": "same yard, decided 2026-12-27: South Bend Ethanol at South Bend: one plant; the roster row names the board's own website"
+    }
+   ],
    "fips": "18141",
    "fipsVia": "town-point",
-   "fipsSure": true
-  },
-  {
-   "id": "known:2986",
-   "elevId": "e7b427j892",
-   "operator": "South Bend Ethanol",
-   "location": "SOUTH BEND ETHANOL",
-   "state": "IN",
-   "status": "known",
-   "platform": null,
-   "website": null,
-   "commodities": null,
-   "rows": null,
-   "checkedAt": null,
-   "pricedAt": null,
-   "placed": true,
-   "lat": 41.65386,
-   "lon": -86.29322,
-   "precision": "street",
-   "branch": null,
-   "address": "3201 W Calvert",
-   "knownFrom": "barchart",
-   "why": "known to exist; no adapter for it yet",
-   "fips": "18141",
-   "fipsVia": "point",
    "fipsSure": true
   },
   {
@@ -91204,32 +91008,6 @@
    "fipsSure": true
   },
   {
-   "id": "known:1645",
-   "elevId": "epwk1jxd68",
-   "operator": "Agri Trails Coop",
-   "location": "Agri Trails Coop",
-   "state": "KS",
-   "status": "known",
-   "platform": null,
-   "website": null,
-   "commodities": null,
-   "rows": null,
-   "checkedAt": null,
-   "pricedAt": null,
-   "placed": true,
-   "lat": 38.6929,
-   "lon": -97.14839,
-   "precision": "street",
-   "branch": null,
-   "address": "681 Key Rd",
-   "knownFrom": "barchart",
-   "why": "we already read an elevator in this town — may be the same yard under another name",
-   "duplicateSuspect": true,
-   "fips": "20041",
-   "fipsVia": "point",
-   "fipsSure": true
-  },
-  {
    "id": "agritrails-carlton",
    "elevId": "epxq5tkqrw",
    "operator": "Agri Trails Coop",
@@ -91414,6 +91192,15 @@
    "lat": 38.6776,
    "lon": -97.1061,
    "precision": "town",
+   "address": "681 Key Rd",
+   "mergedFrom": [
+    {
+     "id": "known:1645",
+     "elevId": "epwk1jxd68",
+     "rule": "same-yard",
+     "why": "same yard, decided 2026-12-27: Agri Trails Coop at Hope, KS: the roster row carries the board's own location id"
+    }
+   ],
    "fips": "20041",
    "fipsVia": "town-point",
    "fipsSure": true
@@ -111427,7 +111214,7 @@
    "lon": -94.70105,
    "precision": "town",
    "county": "Crawford",
-   "address": null,
+   "address": "3708 North Free King Highway",
    "capacity": "2,174,000",
    "facility": "SCOULAR ELEVATOR",
    "licences": [
@@ -111437,6 +111224,14 @@
    "licenceClass": "State",
    "licenceStatus": null,
    "why": "holds a state warehouse licence; no bid feed found yet",
+   "mergedFrom": [
+    {
+     "id": "known:1680",
+     "elevId": "eg4wpqkzm1",
+     "rule": "same-yard",
+     "why": "same yard, decided 2026-12-27: Scoular at Pittsburg, KS: the roster row is the licence row's yard; no board, so the licence row is kept"
+    }
+   ],
    "fips": "20037",
    "fipsVia": "licence-county",
    "fipsSure": true
@@ -111490,31 +111285,6 @@
    "why": "known to exist; no adapter for it yet",
    "fips": "20169",
    "fipsVia": "town-point",
-   "fipsSure": true
-  },
-  {
-   "id": "known:1680",
-   "elevId": "eg4wpqkzm1",
-   "operator": "The Scoular Company",
-   "location": "Scoular Pittsburg Cash Bids",
-   "state": "KS",
-   "status": "known",
-   "platform": null,
-   "website": null,
-   "commodities": null,
-   "rows": null,
-   "checkedAt": null,
-   "pricedAt": null,
-   "placed": true,
-   "lat": 37.40152,
-   "lon": -94.6686,
-   "precision": "street",
-   "branch": "Scoular Pittsburg Cash Bids",
-   "address": "3708 North Free King Highway",
-   "knownFrom": "barchart",
-   "why": "known to exist; no adapter for it yet",
-   "fips": "20037",
-   "fipsVia": "point",
    "fipsSure": true
   },
   {
@@ -156329,34 +156099,17 @@
    "lat": 46.2007,
    "lon": -97.4772,
    "precision": "town",
+   "address": "621 3rd Street P.O. Box 308",
+   "mergedFrom": [
+    {
+     "id": "known:3185",
+     "elevId": "etzqgvcjaq",
+     "rule": "same-yard",
+     "why": "same yard, decided 2026-12-27: Milnor Grain at Milnor: the one roster row for the company, naming the board's own website"
+    }
+   ],
    "fips": "38081",
    "fipsVia": "town-point",
-   "fipsSure": true
-  },
-  {
-   "id": "known:3185",
-   "elevId": "etzqgvcjaq",
-   "operator": "Milnor Grain Company",
-   "location": "Milnor Grain Co",
-   "state": "ND",
-   "status": "known",
-   "platform": null,
-   "website": null,
-   "commodities": null,
-   "rows": null,
-   "checkedAt": null,
-   "pricedAt": null,
-   "placed": true,
-   "lat": 46.25913,
-   "lon": -97.4562,
-   "precision": "street",
-   "branch": "Milnor Grain Co",
-   "address": "621 3rd Street P.O. Box 308",
-   "knownFrom": "barchart",
-   "why": "we already read an elevator in this town — may be the same yard under another name",
-   "duplicateSuspect": true,
-   "fips": "38081",
-   "fipsVia": "point",
    "fipsSure": true
   },
   {
@@ -182323,6 +182076,14 @@
    "address": "425 E. Front St.",
    "knownFrom": "barchart",
    "why": "known to exist; no adapter for it yet",
+   "mergedFrom": [
+    {
+     "id": "known:Countyline Cooperative Inc.|Pemberville|Pemberville|OH",
+     "elevId": "enveyctg6n",
+     "rule": "same-yard",
+     "why": "same yard, decided 2026-12-27: Countyline Co-op at Pemberville: a town-only copy of the roster row; no board or licence row, so the row with the street address is kept"
+    }
+   ],
    "fips": "39173",
    "fipsVia": "point",
    "fipsSure": true
@@ -182349,31 +182110,6 @@
    "knownFrom": "barchart",
    "why": "known to exist; no adapter for it yet",
    "fips": "39143",
-   "fipsVia": "town-point",
-   "fipsSure": true
-  },
-  {
-   "id": "known:Countyline Cooperative Inc.|Pemberville|Pemberville|OH",
-   "elevId": "enveyctg6n",
-   "operator": "Countyline Cooperative Inc.",
-   "location": "Pemberville",
-   "state": "OH",
-   "status": "known",
-   "platform": null,
-   "website": null,
-   "commodities": null,
-   "rows": null,
-   "checkedAt": null,
-   "pricedAt": null,
-   "placed": true,
-   "lat": 41.4023,
-   "lon": -83.4736,
-   "precision": "town",
-   "branch": "Pemberville",
-   "address": null,
-   "knownFrom": "barchart",
-   "why": "known to exist; no adapter for it yet",
-   "fips": "39173",
    "fipsVia": "town-point",
    "fipsSure": true
   },
@@ -185575,39 +185311,6 @@
    "county": "DEFIANCE",
    "address": "259 EAST HIGH STREET",
    "capacity": "1,598,000",
-   "facility": "Jewell Grain Company",
-   "licences": [
-    "dealer",
-    "warehouse"
-   ],
-   "knownFrom": "registry-oh",
-   "licenceClass": "State",
-   "licenceStatus": null,
-   "why": "holds both a dealer and a warehouse licence; no bid feed found yet",
-   "fips": "39039",
-   "fipsVia": "licence-county",
-   "fipsSure": true
-  },
-  {
-   "id": "reg:OH|jewellgrainco|jewell",
-   "elevId": "ehk2sxm0x3",
-   "operator": "JEWELL GRAIN CO.",
-   "location": "JEWELL",
-   "state": "OH",
-   "status": "known",
-   "platform": null,
-   "website": null,
-   "commodities": null,
-   "rows": null,
-   "checkedAt": null,
-   "pricedAt": null,
-   "placed": true,
-   "lat": 41.32441,
-   "lon": -84.285,
-   "precision": "street",
-   "county": "DEFIANCE",
-   "address": "PO BOX 30008, 8049 INDEPENDENCE RD.",
-   "capacity": "1,032,000",
    "facility": "Jewell Grain Company",
    "licences": [
     "dealer",
@@ -191078,6 +190781,21 @@
    "lon": -84.3626,
    "precision": "town",
    "why": "Page.navigate did not answer in 45000ms — the browser stopped responding on this page [browser said: [11231:11231:1224/195504.234231:ERROR:dbus/object_proxy.cc:572] Failed to call method: org.freedesktop.DBus.NameHasOwner: object_path= /org/freedesktop/DBus: unknown error type: | [11231:11254:1224/1",
+   "address": "PO BOX 30008, 8049 INDEPENDENCE RD.",
+   "capacity": "1,032,000",
+   "facility": "Jewell Grain Company",
+   "licences": [
+    "dealer",
+    "warehouse"
+   ],
+   "mergedFrom": [
+    {
+     "id": "reg:OH|jewellgrainco|jewell",
+     "elevId": "ehk2sxm0x3",
+     "rule": "same-yard",
+     "why": "same yard, decided 2026-12-27: Jewell Grain at Jewell near Defiance: Barchart lists the board's name at the licence row's site"
+    }
+   ],
    "fips": "39039",
    "fipsVia": "town-point",
    "fipsSure": true
@@ -212211,33 +211929,17 @@
    "lat": 45.0805,
    "lon": -96.5557,
    "precision": "town",
+   "address": "200 N 2nd Ave",
+   "mergedFrom": [
+    {
+     "id": "known:1457",
+     "elevId": "eh8syf6z79",
+     "rule": "same-yard",
+     "why": "same yard, decided 2026-12-27: Revillo Farmers Elevator at Revillo: the one roster row for the elevator, naming the board's own website"
+    }
+   ],
    "fips": "46051",
    "fipsVia": "town-point",
-   "fipsSure": true
-  },
-  {
-   "id": "known:1457",
-   "elevId": "eh8syf6z79",
-   "operator": "Revillo Farmers Elevator",
-   "location": "Revillo Farmers",
-   "state": "SD",
-   "status": "known",
-   "platform": null,
-   "website": null,
-   "commodities": null,
-   "rows": null,
-   "checkedAt": null,
-   "pricedAt": null,
-   "placed": true,
-   "lat": 45.0155,
-   "lon": -96.57312,
-   "precision": "street",
-   "branch": null,
-   "address": "200 N 2nd Ave",
-   "knownFrom": "barchart",
-   "why": "known to exist; no adapter for it yet",
-   "fips": "46051",
-   "fipsVia": "point",
    "fipsSure": true
   },
   {
