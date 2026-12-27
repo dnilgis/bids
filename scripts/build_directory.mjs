@@ -500,28 +500,13 @@ elevators.push(...registry);
    alone. The folded row's key keeps its own elevId in the ledger (rule 1) and
    is held there by the board, so no rename can hand it out
    (docs/ELEVATOR-IDS.md, rule 6). */
-const ALIASES = loadAliases(join(ROOT, "data", "operator-aliases.json"));
-const suspectsBefore = elevators.filter((e) => e.duplicateSuspect);
-const boardsForMerge = elevators.filter((e) => e.status !== "known")
-  .map((e) => ({ ...e, phone: digits(byIdSrc.get(e.id)?.phone) || null }));
-const dup = decideMerges(suspectsBefore.map((e) => ({ ...e, phone: digits(e.phone) || null })), boardsForMerge, ALIASES);
 const foldedInto = new Map();            // suspect key -> { board, state, operator, location }
-{
-  const byId = new Map(elevators.map((e) => [e.id, e]));
-  for (const [sid, m] of dup.merges) {
-    const board = byId.get(m.board), row = byId.get(sid);
-    /* A roster row's group key is not a phone and fills nothing. */
-    fillEmpty(board, isGroupKey(row.phone) ? { ...row, phone: null } : row);
-    (board.mergedFrom ||= []).push({ id: sid, rule: m.rule, why: m.reason });
-    foldedInto.set(sid, { board: m.board, rule: m.rule, state: row.state, operator: row.operator, location: row.location });
-  }
-  for (let i = elevators.length - 1; i >= 0; i--) if (foldedInto.has(elevators[i].id)) elevators.splice(i, 1);
-}
 /* ONE YARD, TWO ROWS, DECIDED BY A PERSON. 2026-12-27: data/same-yard-decisions.json `rows` lists pairs of
-   rows Sig confirmed are one yard (a board and its roster or licence row, or two roster rows at one address),
-   each with the evidence. The fold is the dup-merge fold above: the kept row takes the folded row's empty
-   fields, lists it in mergedFrom (rule "same-yard") and holds its id (docs/ELEVATOR-IDS.md rule 6), so
-   anything joined to the folded id follows it here. A pair whose row is gone, already folded, or itself a
+   rows a person confirmed are one yard (a board and its roster or licence row, or two roster rows at one
+   address), each with the evidence. It is the dup-merge fold below, run first so a decision is settled before
+   the evidence rules look: the kept row takes the folded row's empty fields, lists it in mergedFrom (rule
+   "same-yard") and holds its id (docs/ELEVATOR-IDS.md rule 6), so anything joined to the folded id follows it
+   here. A pair whose row is gone, already folded, or itself a
    kept row of another pair is reported and left alone, never guessed. */
 const SAME_ROWS = (read(join(ROOT, "data", "same-yard-decisions.json"), {}).rows) || [];
 const sameYard = { decided: SAME_ROWS.length, folded: 0, suspectsFolded: 0, notApplied: [] };
@@ -535,13 +520,29 @@ const sameYard = { decided: SAME_ROWS.length, folded: 0, suspectsFolded: 0, notA
       : keeps.has(p.fold) ? `${p.fold} is a kept row of another pair` : gone.has(p.keep) ? `${p.keep} was folded` : null;
     if (why) { sameYard.notApplied.push({ keep: p.keep, fold: p.fold, why }); console.warn(`  same-yard: ${why}; ${p.fold} not folded`); continue; }
     fillEmpty(board, isGroupKey(row.phone) ? { ...row, phone: null } : row);
-    (board.mergedFrom ||= []).push({ id: p.fold, rule: "same-yard", why: `same yard, decided ${p.decided}: ${p.why}` });
+    (board.mergedFrom ||= []).push({ id: p.fold, rule: "same-yard", why: `dup-merge: same yard, decided ${p.decided} (data/same-yard-decisions.json): ${p.why}` });
     foldedInto.set(p.fold, { board: p.keep, rule: "same-yard", state: row.state, operator: row.operator, location: row.location });
     gone.add(p.fold);
     sameYard.folded++;
     if (row.duplicateSuspect) sameYard.suspectsFolded++;
   }
   for (let i = elevators.length - 1; i >= 0; i--) if (gone.has(elevators[i].id)) elevators.splice(i, 1);
+}
+const ALIASES = loadAliases(join(ROOT, "data", "operator-aliases.json"));
+const suspectsBefore = elevators.filter((e) => e.duplicateSuspect);
+const boardsForMerge = elevators.filter((e) => e.status !== "known")
+  .map((e) => ({ ...e, phone: digits(byIdSrc.get(e.id)?.phone) || null }));
+const dup = decideMerges(suspectsBefore.map((e) => ({ ...e, phone: digits(e.phone) || null })), boardsForMerge, ALIASES);
+{
+  const byId = new Map(elevators.map((e) => [e.id, e]));
+  for (const [sid, m] of dup.merges) {
+    const board = byId.get(m.board), row = byId.get(sid);
+    /* A roster row's group key is not a phone and fills nothing. */
+    fillEmpty(board, isGroupKey(row.phone) ? { ...row, phone: null } : row);
+    (board.mergedFrom ||= []).push({ id: sid, rule: m.rule, why: m.reason });
+    foldedInto.set(sid, { board: m.board, rule: m.rule, state: row.state, operator: row.operator, location: row.location });
+  }
+  for (let i = elevators.length - 1; i >= 0; i--) if (foldedInto.has(elevators[i].id)) elevators.splice(i, 1);
 }
 /* A RETIRED BOARD NAMES WHERE ITS YARD IS READ. 2026-10-28 (bids#14, farcoop/CoMark): a disabled manifest with
    retiredInto: "<board id>" is listed in that board's mergedFrom (rule "retired"), so its ledger id follows the
@@ -634,7 +635,7 @@ const RENAMES = planRenames(read(join(ROOT, "data", "registry-renames.json"), {}
     const row = byId.get(a.into);
     if ((row.mergedFrom ||= []).some((m) => m.id === a.id)) continue;
     row.mergedFrom.push({ id: a.id, rule: "renamed",
-                          why: "the same yard under its old licence-list reading (data/registry-renames.json)" });
+                          why: "dup-merge: renamed, the same yard under its old licence-list reading (data/registry-renames.json)" });
   }
 }
 const idRows = elevators.map((e) => {
