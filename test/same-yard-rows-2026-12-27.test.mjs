@@ -42,6 +42,8 @@ const DECIDED = [
   ["e43b6chvbr", "epwk1jxd68"],   // Agri Trails Coop, Hope KS
   ["ejpne6qb1a", "eca7rdfsea"],   // Premier Grain, Lyndon OH (licence row "South Salem (Lyndon)")
   ["ea2xyw2922", "ejx99j1dkp"],   // Ridgeville Elevator, Ridgeville Corners OH
+  ["e2rnmjcpn2", "e22btjxy6d"],   // The Scoular Company, Pittsburg KS, second roster row
+  ["evxyn8k0ye", "evphjthhzn"],   // Shell Rock Soy Origination, Shell Rock IA, licence row
 ];
 
 test("every decided pair resolves to one record, the survivor's", () => {

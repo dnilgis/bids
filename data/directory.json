@@ -2,32 +2,32 @@
  "generated": "2026-12-27T16:30:35.026Z",
  "note": "Every elevator this project knows of. 'read' means we have its board; 'known' means we know it exists and have not built a way in yet. precision 'town' is a ZIP centroid, not the elevator itself. elevId is permanent (docs/ELEVATOR-IDS.md); fips is the county, fipsVia how it was found, fipsSure false when the point is near a county line on the 20m Census outline.",
  "counts": {
-  "total": 8247,
+  "total": 8245,
   "byStatus": {
    "read": 1784,
    "down": 420,
    "disabled": 157,
-   "known": 5817,
+   "known": 5815,
    "stale": 69
   },
   "byPrecision": {
    "unplaced": 123,
-   "town": 5991,
+   "town": 5989,
    "street": 1560,
    "county": 573
   },
-  "placed": 8124,
+  "placed": 8122,
   "states": 48,
-  "knownOnly": 1085,
-  "fromRegistries": 4732,
+  "knownOnly": 1084,
+  "fromRegistries": 4731,
   "registryMergedByPhone": 116,
   "registryMergedByName": 1127,
   "registryClaimedBySource": 171,
   "registryMergedWithinRegistries": 58,
   "registryKeptOnADifferentPhone": 15,
-  "duplicateSuspects": 1214,
+  "duplicateSuspects": 1213,
   "dupMerge": {
-   "suspects": 1474,
+   "suspects": 1473,
    "merged": 260,
    "byRule": {
     "phone": 226,
@@ -36,38 +36,38 @@
    },
    "ambiguous": 51,
    "phoneBoardUnplaced": 3,
-   "stillFlagged": 1214,
-   "knownFolded": 256,
-   "registryFolded": 23
+   "stillFlagged": 1213,
+   "knownFolded": 257,
+   "registryFolded": 24
   },
   "knownDeclaredSame": 237,
   "sameYard": {
-   "decided": 19,
-   "folded": 19,
-   "suspectsFolded": 8,
+   "decided": 21,
+   "folded": 21,
+   "suspectsFolded": 9,
    "notApplied": []
   },
   "knownMergedByName": 676,
   "knownKeptOnADifferentPhone": 20,
   "greyPhones": {
    "known": {
-    "pins": 1085,
+    "pins": 1084,
     "filled": 8,
     "licence": 5,
     "ownPage": 3,
     "ambiguous": 18,
     "vetoed": 13,
-    "none": 1046
+    "none": 1045
    },
    "registry": {
-    "pins": 4732,
-    "filled": 409,
+    "pins": 4731,
+    "filled": 408,
     "notClean": 10
    }
   },
-  "operators": 2674,
+  "operators": 2672,
   "elevIds": {
-   "kept": 8247,
+   "kept": 8245,
    "minted": 0,
    "claimed": 0,
    "renamed": 0,
@@ -78,7 +78,7 @@
    "renameHeld": 0,
    "splitHeld": 0,
    "heldRenames": [],
-   "folded": 279
+   "folded": 281
   },
   "registryRenames": {
    "listed": 42,
@@ -88,12 +88,12 @@
    "skipped": 0
   },
   "fips": {
-   "withFips": 8124,
-   "sure": 7650,
+   "withFips": 8122,
+   "sure": 7648,
    "byVia": {
-    "town-point": 2548,
+    "town-point": 2547,
     "point": 1312,
-    "licence-county": 4260,
+    "licence-county": 4259,
     "county-point": 3,
     "nearest-in-state": 1
    },
@@ -38194,41 +38194,6 @@
    "fipsSure": true
   },
   {
-   "id": "reg:IA|shellrocksoyoriginationllc|shellrock",
-   "elevId": "evphjthhzn",
-   "operator": "Shell Rock Soy Origination, LLC",
-   "location": "Shell Rock",
-   "state": "IA",
-   "status": "known",
-   "platform": null,
-   "website": null,
-   "commodities": null,
-   "rows": null,
-   "checkedAt": null,
-   "pricedAt": null,
-   "placed": true,
-   "lat": 42.7061,
-   "lon": -92.5888,
-   "precision": "town",
-   "county": "Butler",
-   "address": null,
-   "capacity": null,
-   "facility": null,
-   "licences": [
-    "dealer"
-   ],
-   "knownFrom": "registry-ia",
-   "licenceClass": null,
-   "licenceStatus": null,
-   "why": "holds a state dealer licence; no bid feed found yet — and we already read an elevator in this town",
-   "duplicateSuspect": true,
-   "phone": "319-419-6321",
-   "phoneSource": "Iowa grain licence list, read 2026-12-27",
-   "fips": "19023",
-   "fipsVia": "licence-county",
-   "fipsSure": true
-  },
-  {
    "id": "shellrocksoyprocessing-shellrocksoyorigination",
    "elevId": "evxyn8k0ye",
    "operator": "Shell Rock Soy Processing LLC",
@@ -38255,7 +38220,16 @@
      "elevId": "ezevmbphsc",
      "rule": "same-yard",
      "why": "dup-merge: same yard, decided 2026-12-27 (data/same-yard-decisions.json): Shell Rock Soy Processing at Shell Rock: one plant; the roster row names the board's own website"
+    },
+    {
+     "id": "reg:IA|shellrocksoyoriginationllc|shellrock",
+     "elevId": "evphjthhzn",
+     "rule": "same-yard",
+     "why": "dup-merge: same yard, decided 2026-12-27 (data/same-yard-decisions.json): Shell Rock Soy Origination at Shell Rock: the licence row carries the board's own name, the plant's only licence row in that town"
     }
+   ],
+   "licences": [
+    "dealer"
    ],
    "fips": "19023",
    "fipsVia": "town-point",
@@ -106307,31 +106281,6 @@
    "fipsSure": true
   },
   {
-   "id": "known:Scoular Company - Missouri|Scoular Pittsburg Cash Bids|Pittsburg|KS",
-   "elevId": "e22btjxy6d",
-   "operator": "Scoular Company - Missouri",
-   "location": "Pittsburg",
-   "state": "KS",
-   "status": "known",
-   "platform": null,
-   "website": null,
-   "commodities": null,
-   "rows": null,
-   "checkedAt": null,
-   "pricedAt": null,
-   "placed": true,
-   "lat": 37.3951,
-   "lon": -94.7105,
-   "precision": "town",
-   "branch": "Scoular Pittsburg Cash Bids",
-   "address": null,
-   "knownFrom": "barchart",
-   "why": "known to exist; no adapter for it yet",
-   "fips": "20037",
-   "fipsVia": "town-point",
-   "fipsSure": true
-  },
-  {
    "id": "reg:KS|scoularcompanythe|overlandpark",
    "elevId": "ek4znmnykt",
    "operator": "Scoular Company (The)",
@@ -111230,6 +111179,12 @@
      "elevId": "eg4wpqkzm1",
      "rule": "same-yard",
      "why": "dup-merge: same yard, decided 2026-12-27 (data/same-yard-decisions.json): Scoular at Pittsburg, KS: the roster row is the licence row's yard; no board, so the licence row is kept"
+    },
+    {
+     "id": "known:Scoular Company - Missouri|Scoular Pittsburg Cash Bids|Pittsburg|KS",
+     "elevId": "e22btjxy6d",
+     "rule": "same-yard",
+     "why": "dup-merge: same yard, decided 2026-12-27 (data/same-yard-decisions.json): Scoular at Pittsburg, KS: a town-only roster copy under Scoular's Missouri company with the same branch name as the yard's other roster row; the licence row is kept"
     }
    ],
    "fips": "20037",
