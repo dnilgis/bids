@@ -2,24 +2,24 @@
  "generated": "2026-12-27T16:10:45.790Z",
  "note": "Every elevator this project knows of. 'read' means we have its board; 'known' means we know it exists and have not built a way in yet. precision 'town' is a ZIP centroid, not the elevator itself. elevId is permanent (docs/ELEVATOR-IDS.md); fips is the county, fipsVia how it was found, fipsSure false when the point is near a county line on the 20m Census outline.",
  "counts": {
-  "total": 8249,
+  "total": 8247,
   "byStatus": {
    "read": 1784,
    "down": 420,
    "disabled": 157,
-   "known": 5819,
+   "known": 5817,
    "stale": 69
   },
   "byPrecision": {
    "unplaced": 123,
-   "town": 5993,
+   "town": 5991,
    "street": 1560,
    "county": 573
   },
-  "placed": 8126,
+  "placed": 8124,
   "states": 48,
   "knownOnly": 1085,
-  "fromRegistries": 4734,
+  "fromRegistries": 4732,
   "registryMergedByPhone": 116,
   "registryMergedByName": 1127,
   "registryClaimedBySource": 171,
@@ -38,12 +38,12 @@
    "phoneBoardUnplaced": 3,
    "stillFlagged": 1214,
    "knownFolded": 256,
-   "registryFolded": 21
+   "registryFolded": 23
   },
   "knownDeclaredSame": 237,
   "sameYard": {
-   "decided": 17,
-   "folded": 17,
+   "decided": 19,
+   "folded": 19,
    "suspectsFolded": 8,
    "notApplied": []
   },
@@ -60,14 +60,14 @@
     "none": 1046
    },
    "registry": {
-    "pins": 4734,
+    "pins": 4732,
     "filled": 409,
     "notClean": 10
    }
   },
-  "operators": 2675,
+  "operators": 2674,
   "elevIds": {
-   "kept": 8249,
+   "kept": 8247,
    "minted": 0,
    "claimed": 0,
    "renamed": 0,
@@ -78,7 +78,7 @@
    "renameHeld": 0,
    "splitHeld": 0,
    "heldRenames": [],
-   "folded": 277
+   "folded": 279
   },
   "registryRenames": {
    "listed": 42,
@@ -88,12 +88,12 @@
    "skipped": 0
   },
   "fips": {
-   "withFips": 8126,
-   "sure": 7652,
+   "withFips": 8124,
+   "sure": 7650,
    "byVia": {
     "town-point": 2548,
     "point": 1312,
-    "licence-county": 4262,
+    "licence-county": 4260,
     "county-point": 3,
     "nearest-in-state": 1
    },
@@ -188702,6 +188702,19 @@
    "lat": 39.3545,
    "lon": -83.31174,
    "precision": "street",
+   "capacity": "150,000",
+   "facility": "PREMIER GRAIN LLC",
+   "licences": [
+    "warehouse"
+   ],
+   "mergedFrom": [
+    {
+     "id": "reg:OH|premiergrainllc|southsalemlyndon",
+     "elevId": "eca7rdfsea",
+     "rule": "same-yard",
+     "why": "dup-merge: same yard, decided 2026-12-27 (data/same-yard-decisions.json): Premier Grain at Lyndon: the company's licence row names the Lyndon yard; its board is the Lyndon elevator"
+    }
+   ],
    "fips": "39141",
    "fipsVia": "point",
    "fipsSure": true
@@ -188753,38 +188766,6 @@
    "precision": "town",
    "fips": "39027",
    "fipsVia": "town-point",
-   "fipsSure": true
-  },
-  {
-   "id": "reg:OH|premiergrainllc|southsalemlyndon",
-   "elevId": "eca7rdfsea",
-   "operator": "Premier Grain, LLC",
-   "location": "South Salem (Lyndon)",
-   "state": "OH",
-   "status": "known",
-   "platform": null,
-   "website": null,
-   "commodities": null,
-   "rows": null,
-   "checkedAt": null,
-   "pricedAt": null,
-   "placed": true,
-   "lat": 39.3021,
-   "lon": -83.272,
-   "precision": "town",
-   "county": "Ross",
-   "address": null,
-   "capacity": "150,000",
-   "facility": "PREMIER GRAIN LLC",
-   "licences": [
-    "warehouse"
-   ],
-   "knownFrom": "registry-wcmd",
-   "licenceClass": "State",
-   "licenceStatus": null,
-   "why": "holds a state warehouse licence; no bid feed found yet",
-   "fips": "39141",
-   "fipsVia": "licence-county",
    "fipsSure": true
   },
   {
@@ -189058,41 +189039,21 @@
    "lat": 41.4351,
    "lon": -84.2544,
    "precision": "town",
-   "fips": "39069",
-   "fipsVia": "town-point",
-   "fipsSure": false
-  },
-  {
-   "id": "reg:OH|ridgevilleelevatorinc|ridgevillecorners",
-   "elevId": "ejx99j1dkp",
-   "operator": "Ridgeville Elevator, Inc.",
-   "location": "Ridgeville Corners",
-   "state": "OH",
-   "status": "known",
-   "platform": null,
-   "website": null,
-   "commodities": null,
-   "rows": null,
-   "checkedAt": null,
-   "pricedAt": null,
-   "placed": true,
-   "lat": 41.4351,
-   "lon": -84.2544,
-   "precision": "town",
-   "county": "Henry",
-   "address": null,
-   "capacity": null,
    "facility": "RIDGEVILLE ELEVATOR, INC.",
    "licences": [
     "warehouse"
    ],
-   "knownFrom": "registry-wcmd",
-   "licenceClass": "State",
-   "licenceStatus": null,
-   "why": "holds a state warehouse licence; no bid feed found yet",
+   "mergedFrom": [
+    {
+     "id": "reg:OH|ridgevilleelevatorinc|ridgevillecorners",
+     "elevId": "ejx99j1dkp",
+     "rule": "same-yard",
+     "why": "dup-merge: same yard, decided 2026-12-27 (data/same-yard-decisions.json): Ridgeville Elevator at Ridgeville Corners: the company's licence row for that town, on the board's own point"
+    }
+   ],
    "fips": "39069",
-   "fipsVia": "licence-county",
-   "fipsSure": true
+   "fipsVia": "town-point",
+   "fipsSure": false
   },
   {
    "id": "reg:OH|ridgevilleelevatorinc|elery",

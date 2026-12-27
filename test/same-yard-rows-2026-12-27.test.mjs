@@ -40,6 +40,8 @@ const DECIDED = [
   ["e6s5vp846g", "exmngswpng"],   // Lincolnway Energy, Nevada IA
   ["evxyn8k0ye", "ezevmbphsc"],   // Shell Rock Soy Processing, Shell Rock IA
   ["e43b6chvbr", "epwk1jxd68"],   // Agri Trails Coop, Hope KS
+  ["ejpne6qb1a", "eca7rdfsea"],   // Premier Grain, Lyndon OH (licence row "South Salem (Lyndon)")
+  ["ea2xyw2922", "ejx99j1dkp"],   // Ridgeville Elevator, Ridgeville Corners OH
 ];
 
 test("every decided pair resolves to one record, the survivor's", () => {
