@@ -35,7 +35,38 @@
  */
 import { readFileSync } from "node:fs";
 import { capture } from "../lib/cdp.mjs";
-import { extract } from "../lib/adapters/bushel.mjs";
+import { extract, VERIFIED_NAMED } from "../lib/adapters/bushel.mjs";
+import { SHARED_PAGES } from "../lib/adapters/index.mjs";
+import { readShared, describeQuotes } from "../lib/quotes.mjs";
+import { safeFetch } from "../lib/safe-fetch.mjs";
+import { UA } from "../lib/ua.mjs";
+
+/* THE PASS'S QUOTES, READ ONCE PER RUN -- 2026-12-28. Bushel's public bid list
+   names each row's contract and prints no price (lib/adapters/bushel.mjs), so
+   its rows can only be checked against the CBOT quotes the poller reads every
+   pass. The probe reads the same pages the same way (lib/quotes.mjs
+   readShared, the bushel spec in lib/adapters/index.mjs), once, so what it
+   prints is what a pass would publish. It prints counts and the reasons rows
+   were refused, which name contracts and never a price. */
+let quotesOnce = null;
+async function quotes() {
+  if (quotesOnce) return quotesOnce;
+  quotesOnce = (async () => {
+    const get = async (u) => {
+      try {
+        const res = await safeFetch(u, { headers: { "User-Agent": UA, Accept: "text/html" },
+                                         signal: AbortSignal.timeout(20000) });
+        if (!res.ok) return { ok: false, error: `HTTP ${res.status}` };
+        return { ok: true, body: await res.text() };
+      } catch (e) { return { ok: false, error: e.message }; }
+    };
+    const { ctx, problems } = await readShared(SHARED_PAGES.bushel, get, { now: new Date() });
+    const said = describeQuotes(ctx?.contracts);
+    console.log(`   quotes    ${said || "none read"}${problems.length ? ` (${problems.length} page(s) failed)` : ""}`);
+    return ctx;
+  })();
+  return quotesOnce;
+}
 
 /* TWO GENERATIONS, AND THIS KNEW ONE — 2026-08-29.
  *
@@ -227,7 +258,16 @@ export async function probeOne(where, opts = {}) {
   const { body, from } = await bodyFor(opts);
   if (from) console.log(`   read from ${from}`);
   if (from) console.log(`   shape     ${shapeOf(body)}`);
-  const rows = extract(body, opts.page || opts.fixture || where);
+  const shared = opts.fixture ? (opts.shared ?? null) : await quotes();
+  const rows = extract(body, opts.page || opts.fixture || where, shared);
+  const named = rows.filter((r) => r.verifiedBy === VERIFIED_NAMED).length;
+  if (named || rows.unreconciled?.length) {
+    console.log(`   named     ${named} row(s) checked against the quotes and kept; `
+      + `${rows.unreconciled?.length ?? 0} refused`);
+    const why = new Map();
+    for (const u of rows.unreconciled ?? []) why.set(u.why, (why.get(u.why) ?? 0) + 1);
+    for (const [w, n] of why) console.log(`      ${n} x ${w}`);
+  }
   const byLoc = new Map();
   for (const r of rows) {
     const k = `${r.locationId}${SEP}${r.location}`;
