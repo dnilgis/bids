@@ -59,7 +59,7 @@ import { Breaker, Backoff, Skipped, isSkip, nextStreak, carriesStreak, botCheckM
          holdUntilFor, HostHold, isRefusalStatus, nextRefusedRuns, offNoteFor, turnedOff,
          REFUSALS_TO_STOP, offCleared, hostHolds } from "../lib/breaker.mjs";
 import { adapterFor, optionsFor, withPageContext, SHARED_PAGES } from "../lib/adapters/index.mjs";
-import { readShared, describeQuotes, sharedWarnings } from "../lib/quotes.mjs";
+import { readShared, describeQuotes, sharedWarnings, quoteCutForTime } from "../lib/quotes.mjs";
 import { WITHDRAW_H, withdrawHFor } from "../lib/freshness.mjs";
 import { planLanes, drain } from "../lib/lanes.mjs";
 import { HostGate, gateKey } from "../lib/hostgate.mjs";
@@ -801,6 +801,17 @@ async function getPage(s) {
  * publishing rows nothing checked -- is the one this whole file exists to
  * avoid. */
 const sharedCtx = new Map();
+/* Page list -> true when a page the boards rely on was not asked for want of
+   time this pass (lib/quotes.mjs quoteCutForTime). */
+const sharedCut = new Map();
+const QUOTE_NOT_ASKED = "not asked this pass";
+const notAskedForTime = (ms, of) => `${QUOTE_NOT_ASKED}: ${Math.round(Math.max(0, ms))}ms ${of} were left, under the `
+  + `${FETCH_FLOOR_MS}ms floor a fetch is given`;
+/** Whether this platform's shared quote pages were cut short by the clock this pass. */
+const sharedWasCut = (platform) => {
+  const spec = SHARED_PAGES[platform];
+  return Boolean(spec) && sharedCut.get(spec.urls.join("|")) === true;
+};
 /* THE PROMISE, NOT THE VALUE — and this is what the concurrency below forced.
  *
  * This cached `ctx` only after the seven quote pages had been fetched and
@@ -829,19 +840,39 @@ function sharedFor(platform) {
      the entries are one site written two ways and the first good answer ends
      it. Still clamped to the budget, so hung quote pages cannot spend more of
      the pass than there was left. */
+  /* AND THE SAME FLOOR AS A BOARD'S OWN FETCH -- 2026-12-29. A quote page
+     asked with 23ms left fails on the clock, and every board that needs it then
+     refuses for a quote nobody had time to read, its streak moved for it. Under
+     FETCH_FLOOR_MS (lib/deadline.mjs) the page is not asked; the boards that
+     needed it are carried as not reached (quoteCutForTime below), never
+     published unchecked. */
   const get = async (u) => {
+    if (budgetLeftMs() < FETCH_FLOOR_MS) return { ok: false, error: notAskedForTime(budgetLeftMs(), "of the pass budget") };
     try {
-      const res = await hostGate.run([u], () => fetchWithin(u, { headers: { "User-Agent": UA, Accept: "text/html" },
-                                       redirect: "follow" }, fetchDeadline()), { budgetLeftMs });
+      const res = await hostGate.run([u], () => {
+        const mark = attemptMark(fetchDeadline(), 1);
+        if (mark === null) throw Object.assign(new Skipped(notAskedForTime(budgetLeftMs(), "of the pass budget")), { carry: "not reached" });
+        return fetchWithin(u, { headers: { "User-Agent": UA, Accept: "text/html" }, redirect: "follow" }, mark);
+      }, { budgetLeftMs });
       if (!res.ok) return { ok: false, error: `HTTP ${res.status}` };
       return { ok: true, body: await res.text() };
-    } catch (e) { return { ok: false, error: e.message }; }
+    } catch (e) {
+      /* The host gate had no time left for its wait, or the mark was under the floor: not asked. */
+      if (isSkip(e)) return { ok: false, error: /^not asked this pass/.test(e.message) ? e.message
+        : `${QUOTE_NOT_ASKED}: ${e.message}` };
+      return { ok: false, error: e.message };
+    }
   };
   /* THE NEXT SET ONLY WHEN THIS ONE GAVE NOTHING, and for the CBOT quote
      every provider on its own, combined per contract: lib/quotes.mjs
      readShared, the one function the poller and both sweeps run. */
   const { ctx, problems } = await readShared(spec, get, {
     now: new Date(now), log: (line) => console.log(`   ${platform}: ${line}`) });
+  sharedCut.set(key, quoteCutForTime(spec, problems, QUOTE_NOT_ASKED));
+  if (sharedCut.get(key))
+    console.error(`::warning title=${platform} quote pages not asked::the pass had under ${FETCH_FLOOR_MS}ms left, `
+      + `so a quote page was not asked. Boards on ${platform} that could not be checked without it are carried as not `
+      + `reached, nothing published unchecked and nothing counted against them.`);
   const said = describeQuotes(ctx?.contracts);
   if (said) console.log(`   ${platform}: ${said}`);
   if (problems.length)
@@ -867,8 +898,15 @@ function getPaste(platform) {
   if (!url || fixtures.size) return Promise.resolve(null);
   if (pasteCache.has(platform)) return pasteCache.get(platform);
   const p = (async () => {
+    /* Under the fetch floor the paste is not asked (lib/deadline.mjs FETCH_FLOOR_MS): null, and the
+       live read's own failure stands, as it does when there is no paste. */
+    const mark = budgetLeftMs() < FETCH_FLOOR_MS ? null : attemptMark(fetchDeadline(), 1);
+    if (mark === null) {
+      console.log(`   ${platform}: paste ${notAskedForTime(budgetLeftMs(), "of the pass budget")}`);
+      return null;
+    }
     try {
-      const res = await fetchWithin(url, { headers: { "User-Agent": UA, Accept: "application/json" } }, fetchDeadline());
+      const res = await fetchWithin(url, { headers: { "User-Agent": UA, Accept: "application/json" } }, mark);
       if (!res.ok) return null;
       const body = await res.text();
       const j = JSON.parse(body);
@@ -933,6 +971,12 @@ async function readOne(s) {
      the wall anyway. */
   if (budgetLeftMs() <= 0) {
     skippedForTime++;
+    /* NOT REACHED, AND SAID SO ON THE ROW -- 2026-12-29. These were carried with
+       no notAsked, so a reader of the index could not tell a board the clock ran
+       out on from one that was read. 776 rows of the pass stamped
+       2026-12-28T19:50:39Z were. Only the mark is added: status, streak,
+       attemptedAt and checkedAt are the last row's (withCarried). */
+    notAskedCarry.set(s.id, "not reached");
     return;
   }
   /* A FILE THAT WILL NOT PARSE MUST NOT KILL THE RUN.
@@ -1035,10 +1079,28 @@ async function readOne(s) {
        A page that kept the widget's own side responses (StoneHedge delivery
        periods) adds what they say, and the operator whose last good layout a
        changed table is compared with (lib/relocate.mjs). */
-    const shared = withPageContext(optionsFor(s) ?? await sharedFor(s.platform), s, page);
+    const own = optionsFor(s);
+    const shared = withPageContext(own ?? await sharedFor(s.platform), s, page);
     /* A pasted board is as old as the paste: that is its checkedAt, never our clock. */
-    const built = buildFile(html, { now: pasted ? pasted.at : now, sourceUrl: url, source: toConfig(s),
-                                    extract: adapterFor(s.platform, shared) });
+    let built;
+    try {
+      built = buildFile(html, { now: pasted ? pasted.at : now, sourceUrl: url, source: toConfig(s),
+                                extract: adapterFor(s.platform, shared) });
+    } catch (be) {
+      /* THE QUOTE WAS NOT READ, SO THE BOARD WAS NOT CHECKED -- 2026-12-29. Its
+         shared quote pages were not asked for want of time (sharedFor), so a
+         board that could not be checked says nothing about the operator: carried
+         as not reached, its last row and streak kept, nothing published. A
+         pasted board keeps the live read's own failure instead. */
+      if (!own && sharedWasCut(s.platform)) {
+        if (pasted) throw pasted.liveErr;
+        throw Object.assign(new Skipped(`not checked this pass: the shared quote pages were not asked, under the `
+          + `${FETCH_FLOOR_MS}ms floor a fetch is given, so this board could not be checked against them. What the `
+          + `adapter said: ${String(be?.message ?? be).replace(/\s+/g, " ").trim().slice(0, 200)}. Nothing about this `
+          + `source is known to be wrong.`), { carry: "not reached" });
+      }
+      throw be;
+    }
     /* A withheld commodity is something the elevator IS buying that we are not
        publishing. It must never be a silent omission -- it goes in the index,
        onto the status board, and into the Actions annotations. */
