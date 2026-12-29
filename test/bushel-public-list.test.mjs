@@ -1,10 +1,11 @@
 /* BUSHEL'S 8.0.0 FRONT END, AND THE PUBLIC BID LIST IT ASKS FOR -- 2026-12-28.
  *
- * From Dec 23 every first-generation Bushel page (CHS regions, Michigan Ag,
- * Meyer Brothers, River Country, Synergy, Northside) loads the 8.0.0 front end.
- * It asks GetPublicBidsList and never GetBidsList, so the reader waited 45
- * seconds a page for an address the page no longer asks, and on Dec 28 139
- * Bushel boards were broken. Nothing refused us.
+ * From Dec 23 the CHS regions' and Michigan Ag's Bushel pages load the 8.0.0
+ * front end. It asks GetPublicBidsList and never GetBidsList, so the reader
+ * waited 45 seconds a page for an address the page no longer asks, and on
+ * Dec 28 139 Bushel boards were broken. River Country, Synergy, Northside and
+ * Meyer Brothers still read on GetBidsList with priced rows that day, so both
+ * addresses are listened for. Nothing refused us.
  *
  * WHAT IS REAL HERE AND WHAT IS NOT.
  *   - The request list is the one poll run 52372529341 printed for
@@ -159,7 +160,7 @@ test("a row is refused by name when its contract is the wrong grain, unquoted, o
 test("most rows failing is a bad read, and the whole board is refused", () => {
   const wrong = QUOTES.map((q) => ({ ...q, lastCents: q.lastCents + 40 }));
   assert.throws(() => extract(body(), NEW, { contracts: wrong }),
-    (e) => e instanceof BushelRefused && /6 of 6 row\(s\) that name a contract do not fit/.test(e.message));
+    (e) => e instanceof BushelRefused && /6 of 6 row\(s\) on this board \(6 that name a contract and print no price\) do not fit/.test(e.message));
 });
 
 test("rows on one contract must agree with each other", () => {
@@ -226,4 +227,32 @@ test("Bushel reads the shared quote pages, and says plainly what happens when no
   const [line] = sharedWarnings("bushel", spec, ["HTTP 503"], null);
   assert.match(line, /boards that only name their contract refuse rather than publish unchecked/);
   assert.doesNotMatch(line, /every bushel source will refuse/);
+});
+
+test("one bad unpriced row on a priced board is refused by itself, not the board (checker repro, Dec 29)", () => {
+  const real = readFileSync(new URL("../fixtures/bushel-chsfarmersalliance.json", import.meta.url), "utf8");
+  const mixed = JSON.parse(real);
+  mixed.locations[0].groups[0].bids[0].futuresPrice = null;
+  const rows = extract(JSON.stringify(mixed), OLD, { contracts: [{ symbol: "ZCZ99", lastCents: 1, priced: true }] });
+  assert.equal(rows.length, 23, "the 23 priced rows still read");
+  assert.ok(rows.every((r) => typeof r.futuresPrice === "number"));
+  assert.equal(rows.unreconciled.length, 1);
+  assert.match(rows.unreconciled[0].why, /this pass's quotes do not price/);
+  /* most of a board failing still refuses it, priced rows counted */
+  const all = JSON.parse(real);
+  for (const l of all.locations) for (const g of l.groups) for (const b of g.bids) b.futuresPrice = null;
+  assert.throws(() => extract(JSON.stringify(all), OLD, { contracts: [{ symbol: "ZCZ99", lastCents: 1, priced: true }] }),
+    (e) => e instanceof BushelRefused && /24 of 24 row\(s\) on this board/.test(e.message));
+});
+
+test("an unpriced row that states no currency is not taken to be in dollars", () => {
+  const base = { location: "A", commodity: "Corn", delivery: "Jan", cash: 3.70, basis: -0.80, perBushel: true,
+    futures: "ZCH27", impliedFuturesCents: 450 };
+  const kept = checkNamed([{ ...base, currency: "USD" }, { ...base, currency: "USD" }, { ...base, currency: null }], QUOTES);
+  assert.equal(kept.length, 2);
+  assert.match(kept.unreconciled[0].why, /no currency is stated/);
+  const nogroup = JSON.parse(body());
+  for (const l of nogroup.locations) for (const g of l.groups) delete g.bidPriceCurrency;
+  assert.throws(() => extract(JSON.stringify(nogroup), NEW, { contracts: QUOTES }),
+    (e) => e instanceof BushelRefused && /no currency is stated/.test(e.message));
 });
