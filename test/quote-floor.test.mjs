@@ -67,7 +67,8 @@ test("poll.mjs: the quote pages and the paste are not asked under the fetch floo
   const src = readFileSync(join(ROOT, "scripts/poll.mjs"), "utf8");
   const shared = src.slice(src.indexOf("function sharedFor("), src.indexOf("function getPaste("));
   assert.match(shared, /budgetLeftMs\(\) < FETCH_FLOOR_MS/, "sharedFor checks the floor before asking");
-  assert.match(shared, /attemptMark\(fetchDeadline\(\), 1\)/, "and again on the mark inside the host gate");
+  assert.match(shared, /attemptMark\(fetchDeadline\(\), 1\)/, "and again on the mark");
+  assert.match(shared, /hostGate\.run\(\[u\], \(\) => fetchWithin\(u, [^;]*quoteMark\(\)\)/, "taken inside the host gate, after its wait");
   const paste = src.slice(src.indexOf("function getPaste("), src.indexOf("/* ---------- read each source"));
   assert.match(paste, /budgetLeftMs\(\) < FETCH_FLOOR_MS/, "getPaste checks the floor before asking");
   assert.doesNotMatch(paste, /fetchWithin\([^)]*fetchDeadline\(\)\)/, "the paste is asked on the floored mark, not the raw deadline");

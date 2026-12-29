@@ -59,7 +59,8 @@ import { Breaker, Backoff, Skipped, isSkip, nextStreak, carriesStreak, botCheckM
          holdUntilFor, HostHold, isRefusalStatus, nextRefusedRuns, offNoteFor, turnedOff,
          REFUSALS_TO_STOP, offCleared, hostHolds } from "../lib/breaker.mjs";
 import { adapterFor, optionsFor, withPageContext, SHARED_PAGES } from "../lib/adapters/index.mjs";
-import { readShared, describeQuotes, sharedWarnings, quoteCutForTime } from "../lib/quotes.mjs";
+import { readShared, describeQuotes, sharedWarnings } from "../lib/quotes.mjs";
+import { quoteCutForTime } from "../lib/quotes.mjs";
 import { WITHDRAW_H, withdrawHFor } from "../lib/freshness.mjs";
 import { planLanes, drain } from "../lib/lanes.mjs";
 import { HostGate, gateKey } from "../lib/hostgate.mjs";
@@ -846,14 +847,17 @@ function sharedFor(platform) {
      FETCH_FLOOR_MS (lib/deadline.mjs) the page is not asked; the boards that
      needed it are carried as not reached (quoteCutForTime below), never
      published unchecked. */
+  /* The mark, taken inside the gate after its wait; under the floor the page is not asked. */
+  const quoteMark = () => {
+    const mark = attemptMark(fetchDeadline(), 1);
+    if (mark === null) throw Object.assign(new Skipped(notAskedForTime(budgetLeftMs(), "of the pass budget")), { carry: "not reached" });
+    return mark;
+  };
   const get = async (u) => {
     if (budgetLeftMs() < FETCH_FLOOR_MS) return { ok: false, error: notAskedForTime(budgetLeftMs(), "of the pass budget") };
     try {
-      const res = await hostGate.run([u], () => {
-        const mark = attemptMark(fetchDeadline(), 1);
-        if (mark === null) throw Object.assign(new Skipped(notAskedForTime(budgetLeftMs(), "of the pass budget")), { carry: "not reached" });
-        return fetchWithin(u, { headers: { "User-Agent": UA, Accept: "text/html" }, redirect: "follow" }, mark);
-      }, { budgetLeftMs });
+      const res = await hostGate.run([u], () => fetchWithin(u, { headers: { "User-Agent": UA, Accept: "text/html" },
+                                       redirect: "follow" }, quoteMark()), { budgetLeftMs });
       if (!res.ok) return { ok: false, error: `HTTP ${res.status}` };
       return { ok: true, body: await res.text() };
     } catch (e) {
