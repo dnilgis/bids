@@ -3,39 +3,52 @@
 
 WHAT THIS IS
 
-The daily bid snapshots (one file per Central-time weekday at 15:00, and a second at 18:00) are kept in a private
-archive. This script writes one public line per snapshot file to data/fingerprints.jsonl:
+The daily bid snapshots (one file per Central-time weekday from 15:00, and a second from 18:00) are kept in a
+private archive. This script writes one public line per snapshot file to data/fingerprints.jsonl:
 
-    {"day":"2026-12-28","file":"2026-12-28.json.gz","bytes":151234,"sha256":"<64 hex>","hashed":"2026-12-29"}
+    {"day":"2026-12-28","file":"2026-12-28.json.gz","bytes":199932,"sha256":"<64 hex>","git":"<40 hex>",
+     "hashed":"2026-12-29"}
 
-  day     the snapshot's own Central-time day, from its file name
-  file    the file name in the archive (a second snapshot that day ends -1800)
-  bytes   the length of the stored file, in bytes
-  sha256  the sha256 of the exact stored bytes (the .json.gz file as kept, not the JSON inside it)
-  hashed  the Central-time day this line was written. Lines written on 2026-12-29 for days before it are the
-          one-time backfill: they say when the hash was taken, never that it was taken earlier.
+  day      the snapshot's own Central-time day, from its file name
+  file     the file name in the archive (a second snapshot that day ends -1800)
+  bytes    the length of the stored file, in bytes
+  sha256   the sha256 of the exact stored bytes (the .json.gz file as kept, not the JSON inside it)
+  git      the git blob id of the same bytes (sha1 of "blob <bytes>\\0" + the bytes), so every run can compare the
+           whole archive with the ledger from its file listing alone
+  hashed   the Central-time day this line was written. Lines written on 2026-12-29 for days before it are the
+           one-time backfill: they say when the hash was taken, never that it was taken earlier.
+  rebuilt  only on files that were rebuilt after their day (2026-10-27: 42 snapshots from Aug 20 to Oct 16 were
+           rebuilt from the public bids history). The day the stored file was written.
 
-No prices, no elevator names, nothing from inside the file: only its length and hash. Once this repository's history
-holds a line, the file it names cannot be changed later without the hash showing it.
+No prices, no elevator names, nothing from inside the file. Once this repository's history holds a line, the file it
+names cannot change without the hash showing it.
+
+EVERY RUN CHECKS THE WHOLE ARCHIVE
+
+`run` first compares every file the archive lists with the ledger (git blob id and length, from the listing, no
+download). A file whose bytes changed, or a file the ledger names that the archive no longer has, fails the run
+loudly and nothing is written. Only then are lines added for new files.
 
 APPEND ONLY
 
-A line, once written, never changes. `run` only adds lines for files the ledger does not name yet, and refuses to
-write when the ledger on disk is not a byte-for-byte prefix of what it would write. `check-prefix OLD NEW` is the same
-check between two copies of the ledger (the workflow runs it against the last commit before it commits).
+A line, once written, never changes. `run` refuses to write a different line for a file the ledger names and checks
+the old ledger is a byte prefix of the new one. `check-prefix OLD NEW` is that check between two copies; `check-base
+REF` runs it between the ledger at a git ref (origin/main, in the pull request check) and the working copy.
 
 HOW TO RECOMPUTE A LINE (docs/FINGERPRINTS.md has the long form)
 
     sha256sum 2026-12-28.json.gz      # must equal the line's sha256
     wc -c < 2026-12-28.json.gz        # must equal the line's bytes
+    git hash-object 2026-12-28.json.gz   # must equal the line's git
     python3 scripts/snapshot_fingerprints.py hash 2026-12-28.json.gz
 
 COMMANDS
 
-    run    --ledger data/fingerprints.jsonl (--from-api | --from-git DIR | --from-dir DIR) [--ref raw] [--hashed DAY]
-    verify --ledger data/fingerprints.jsonl (--from-git DIR | --from-dir DIR | --from-api)
+    run    [--ledger L] (--from-api | --from-git DIR | --from-dir DIR) [--ref raw] [--hashed DAY]
+    verify [--ledger L] (--from-git DIR | --from-dir DIR | --from-api)
     hash   FILE...
     check-prefix OLD NEW
+    check-base REF [--ledger L]
 """
 import argparse
 import datetime as dt
@@ -53,14 +66,16 @@ FOLDER = "bids-daily"
 NAME = re.compile(r"^(\d{4})-(\d{2})-(\d{2})(?:-(\d{4}))?\.json\.gz$")
 DAY = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 SHA = re.compile(r"^[0-9a-f]{64}$")
-FIELDS = ("day", "file", "bytes", "sha256", "hashed")
+GIT = re.compile(r"^[0-9a-f]{40}$")
+FIELDS = ("day", "file", "bytes", "sha256", "git", "hashed")
+OPTIONAL = ("rebuilt",)
 UA = "AGSIST/1.0 agsist-bidreader (+https://agsist.com; snapshot fingerprints)"
 API = "https://api.github.com"
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 
 class Refused(Exception):
-    """The ledger would change in a way it must never change."""
+    """The ledger would change in a way it must never change, or the archive changed under it."""
 
 
 def central_today():
@@ -93,7 +108,7 @@ def order(name):
     return (day_of(name) or "", m.group(4) or "1500") if m else ("", name)
 
 
-def line_for(name, data, hashed):
+def line_for(name, data, hashed, rebuilt=None):
     day = day_of(name)
     if not day:
         raise ValueError(f"not a snapshot file name: {name}")
@@ -101,11 +116,16 @@ def line_for(name, data, hashed):
         raise ValueError(f"hashed must be a day (YYYY-MM-DD): {hashed!r}")
     if hashed < day:
         raise Refused(f"{name}: a hash cannot be dated {hashed}, before the snapshot's own day {day}")
-    return {"day": day, "file": name, "bytes": len(data), "sha256": hashlib.sha256(data).hexdigest(), "hashed": hashed}
+    line = {"day": day, "file": name, "bytes": len(data), "sha256": hashlib.sha256(data).hexdigest(),
+            "git": git_blob_sha(data), "hashed": hashed}
+    if rebuilt:
+        line["rebuilt"] = rebuilt
+    return line
 
 
 def dumps(line):
-    return json.dumps({k: line[k] for k in FIELDS}, separators=(",", ":"))
+    keys = FIELDS + tuple(k for k in OPTIONAL if k in line)
+    return json.dumps({k: line[k] for k in keys}, separators=(",", ":"))
 
 
 def parse(text):
@@ -118,8 +138,9 @@ def parse(text):
             obj = json.loads(raw)
         except json.JSONDecodeError as e:
             raise ValueError(f"line {i}: not JSON ({e.msg})")
-        if not isinstance(obj, dict) or tuple(obj) != FIELDS:
-            raise ValueError(f"line {i}: fields must be exactly {', '.join(FIELDS)} in that order")
+        if not isinstance(obj, dict) or tuple(obj)[:len(FIELDS)] != FIELDS \
+                or tuple(obj)[len(FIELDS):] not in ((), OPTIONAL):
+            raise ValueError(f"line {i}: fields must be exactly {', '.join(FIELDS)} (then rebuilt, if any) in order")
         if dumps(obj) != raw:
             raise ValueError(f"line {i}: not in the one written form (spacing or key order)")
         if day_of(obj["file"]) != obj["day"]:
@@ -128,8 +149,14 @@ def parse(text):
             raise ValueError(f"line {i}: bytes must be a positive whole number")
         if not SHA.match(str(obj["sha256"])):
             raise ValueError(f"line {i}: sha256 must be 64 lowercase hex characters")
+        if not GIT.match(str(obj["git"])):
+            raise ValueError(f"line {i}: git must be 40 lowercase hex characters")
         if not DAY.match(str(obj["hashed"])) or obj["hashed"] < obj["day"]:
             raise ValueError(f"line {i}: hashed {obj['hashed']} is not a day on or after {obj['day']}")
+        if "rebuilt" in obj and (not DAY.match(str(obj["rebuilt"]))
+                                 or not obj["day"] <= obj["rebuilt"] <= obj["hashed"]):
+            raise ValueError(f"line {i}: rebuilt {obj['rebuilt']} must be a day between {obj['day']} and "
+                             f"{obj['hashed']}")
         if obj["file"] in seen:
             raise ValueError(f"line {i}: {obj['file']} is already in the ledger")
         seen.add(obj["file"])
@@ -170,7 +197,20 @@ def append(ledger_text, new_lines):
     return out, add
 
 
-# ---- where the snapshot files are read from. Each source yields (name, blob_sha or None, fetch()) per file. ----
+def changed(lines, listed):
+    """Problems between the ledger and the archive listing, one sentence each. listed: {name: (blob id, size)}."""
+    out = []
+    for o in lines:
+        got = listed.get(o["file"])
+        if got is None:
+            out.append(f"{o['file']} is in the ledger and no longer in the archive")
+        elif got != (o["git"], o["bytes"]):
+            out.append(f"{o['file']} changed in the archive: ledger {o['bytes']} bytes git {o['git'][:12]}, "
+                       f"archive {got[1]} bytes git {got[0][:12]}")
+    return out
+
+
+# ---- where the snapshot files are read from. Each source is a list of (name, blob id, size, fetch()). ----
 
 def _keep(path):
     parts = path.split("/")
@@ -181,34 +221,41 @@ def _keep(path):
     return name if day and day[:4] == year else None
 
 
+def read_bytes(path):
+    with open(path, "rb") as f:
+        return f.read()
+
+
 def from_dir(root):
-    base = os.path.join(root, FOLDER)
+    rows, base = [], os.path.join(root, FOLDER)
     for year in sorted(os.listdir(base)) if os.path.isdir(base) else []:
         d = os.path.join(base, year)
         if not os.path.isdir(d):
             continue
-        for name in sorted(os.listdir(d), key=order):
+        for name in os.listdir(d):
             if _keep(f"{FOLDER}/{year}/{name}"):
                 p = os.path.join(d, name)
-                yield name, None, (lambda p=p: read_bytes(p))
+                data = read_bytes(p)
+                rows.append((name, git_blob_sha(data), len(data), (lambda p=p: read_bytes(p))))
+    return sorted(rows, key=lambda r: order(r[0]))
 
 
 def from_git(repo, ref):
-    out = subprocess.run(["git", "-C", repo, "ls-tree", "-r", ref, "--", FOLDER + "/"],
+    out = subprocess.run(["git", "-C", repo, "ls-tree", "-r", "-l", ref, "--", FOLDER + "/"],
                          capture_output=True, text=True, check=True).stdout
     rows = []
     for row in out.splitlines():
         meta, path = row.split("\t", 1)
-        _mode, kind, sha = meta.split()
+        _mode, kind, sha, size = meta.split()
         name = _keep(path)
         if kind == "blob" and name:
-            rows.append((name, sha))
-    for name, sha in sorted(rows, key=lambda r: order(r[0])):
-        yield name, sha, (lambda sha=sha: subprocess.run(["git", "-C", repo, "cat-file", "blob", sha],
-                                                         capture_output=True, check=True).stdout)
+            rows.append((name, sha, int(size),
+                         (lambda sha=sha: subprocess.run(["git", "-C", repo, "cat-file", "blob", sha],
+                                                         capture_output=True, check=True).stdout)))
+    return sorted(rows, key=lambda r: order(r[0]))
 
 
-def _get(url, token, raw=False):
+def _get(url, token, raw=False, what="the archive listing"):
     headers = {"User-Agent": UA, "Accept": "application/vnd.github.raw" if raw else "application/vnd.github+json",
                "X-GitHub-Api-Version": "2022-11-28"}
     if token:
@@ -217,8 +264,10 @@ def _get(url, token, raw=False):
     try:
         with urllib.request.urlopen(req, timeout=60) as r:
             body = r.read()
-    except urllib.error.HTTPError as e:  # the message names the path only, never the key
-        raise RuntimeError(f"HTTP {e.code} reading {url.split('?')[0].replace(API, '')}") from None
+    except urllib.error.HTTPError as e:  # public log: the file name and the status, never the archive's address
+        raise RuntimeError(f"HTTP {e.code} reading {what}") from None
+    except urllib.error.URLError as e:
+        raise RuntimeError(f"could not read {what} ({type(e.reason).__name__})") from None
     return body if raw else json.loads(body)
 
 
@@ -227,12 +276,15 @@ def from_api(repo, ref, token, get=_get):
     rows = []
     for d in sorted((x for x in top if x.get("type") == "dir" and re.match(r"^\d{4}$", x.get("name", ""))),
                     key=lambda x: x["name"]):
-        for f in get(f"{API}/repos/{repo}/contents/{FOLDER}/{d['name']}?ref={ref}", token):
+        for f in get(f"{API}/repos/{repo}/contents/{FOLDER}/{d['name']}?ref={ref}", token,
+                     what=f"the archive listing for {d['name']}"):
             name = _keep(f"{FOLDER}/{d['name']}/{f.get('name', '')}")
             if f.get("type") == "file" and name:
-                rows.append((name, f["sha"]))
-    for name, sha in sorted(rows, key=lambda r: order(r[0])):
-        yield name, sha, (lambda sha=sha: get(f"{API}/repos/{repo}/git/blobs/{sha}", token, raw=True))
+                sha = f["sha"]
+                rows.append((name, sha, int(f["size"]),
+                             (lambda sha=sha, name=name: get(f"{API}/repos/{repo}/git/blobs/{sha}", token,
+                                                             raw=True, what=name))))
+    return sorted(rows, key=lambda r: order(r[0]))
 
 
 def stored_bytes(name, sha, fetch):
@@ -262,11 +314,6 @@ def source_of(a):
     return from_api(a.repo or engine_repo(), a.ref, token)
 
 
-def read_bytes(path):
-    with open(path, "rb") as f:
-        return f.read()
-
-
 def read_text(path):
     return read_bytes(path).decode("utf-8") if os.path.exists(path) else ""
 
@@ -274,11 +321,19 @@ def read_text(path):
 def cmd_run(a):
     hashed = a.hashed or central_today()
     text = read_text(a.ledger)
-    have = {o["file"] for o in parse(text)}
+    lines = parse(text)
+    have = {o["file"] for o in lines}
+    rows = source_of(a)
+    problems = changed(lines, {name: (sha, size) for name, sha, size, _f in rows})
+    if problems:
+        for p in problems:
+            print(f"::error title=snapshot fingerprints::{p}")
+        print(f"fingerprints: {len(problems)} archive file(s) differ from the ledger; nothing written")
+        return 1
     new = []
-    for name, sha, fetch in source_of(a):
+    for name, sha, _size, fetch in rows:
         if name in have:
-            continue  # never re-read, never rewritten
+            continue  # checked above against its blob id and length; never rewritten
         if day_of(name) > hashed:
             print(f"skip {name}: dated after {hashed}")
             continue
@@ -286,8 +341,9 @@ def cmd_run(a):
         if a.max and len(new) >= a.max:
             break
     out, added = append(text, new)
+    print(f"fingerprints: {len(lines)} files in the ledger match the archive")
     if not added:
-        print(f"fingerprints: nothing new ({len(have)} files already in {a.ledger})")
+        print("fingerprints: nothing new")
         return 0
     os.makedirs(os.path.dirname(os.path.abspath(a.ledger)), exist_ok=True)
     with open(a.ledger, "a", encoding="utf-8") as f:  # append mode: the old bytes are never rewritten
@@ -295,7 +351,7 @@ def cmd_run(a):
     check_prefix(text, read_text(a.ledger))
     for x in added:
         print(f"fingerprint {x['file']} {x['bytes']} bytes sha256 {x['sha256']} hashed {x['hashed']}")
-    print(f"fingerprints: {len(added)} added to {a.ledger}")
+    print(f"fingerprints: {len(added)} added")
     return 0
 
 
@@ -303,34 +359,59 @@ def cmd_verify(a):
     lines = {o["file"]: o for o in parse(read_text(a.ledger))}
     bad = seen = 0
     missing = []
-    for name, sha, fetch in source_of(a):
+    rows = source_of(a)
+    names = {r[0] for r in rows}
+    for name, sha, _size, fetch in rows:
         o = lines.get(name)
         if o is None:
             missing.append(name)
             continue
         data = stored_bytes(name, sha, fetch)
         seen += 1
-        if len(data) != o["bytes"] or hashlib.sha256(data).hexdigest() != o["sha256"]:
+        if len(data) != o["bytes"] or hashlib.sha256(data).hexdigest() != o["sha256"] or git_blob_sha(data) != o["git"]:
             bad += 1
             print(f"DIFFERS {name}: ledger {o['bytes']} bytes {o['sha256']}, "
                   f"now {len(data)} bytes {hashlib.sha256(data).hexdigest()}")
+    gone = [n for n in lines if n not in names]
+    for name in gone:
+        print(f"GONE {name}: in the ledger, not in the archive")
     for name in missing:
         print(f"not in the ledger yet: {name}")
-    print(f"verify: {seen} files recomputed, {bad} differ, {len(missing)} not in the ledger yet")
-    return 1 if bad else 0
+    print(f"verify: {seen} files recomputed, {bad} differ, {len(gone)} gone, {len(missing)} not in the ledger yet")
+    return 1 if bad or gone else 0
 
 
 def cmd_hash(a):
     for p in a.files:
         data = read_bytes(p)
-        print(json.dumps({"file": os.path.basename(p), "bytes": len(data), "sha256": hashlib.sha256(data).hexdigest()},
-                         separators=(",", ":")))
+        print(json.dumps({"file": os.path.basename(p), "bytes": len(data), "sha256": hashlib.sha256(data).hexdigest(),
+                          "git": git_blob_sha(data)}, separators=(",", ":")))
     return 0
 
 
 def cmd_check_prefix(a):
     check_prefix(read_bytes(a.old), read_bytes(a.new))
     print("append only: the old ledger is an exact prefix of the new one")
+    return 0
+
+
+def at_ref(ref, path, cwd):
+    """The ledger's bytes at a git ref; empty only when the ref has no such file yet."""
+    rel = os.path.relpath(os.path.abspath(path), cwd).replace(os.sep, "/")
+    have = subprocess.run(["git", "-C", cwd, "cat-file", "-e", f"{ref}:{rel}"], capture_output=True)
+    if have.returncode != 0:
+        subprocess.run(["git", "-C", cwd, "rev-parse", "--verify", "--quiet", ref + "^{commit}"],
+                       capture_output=True, check=True)  # a ref that does not exist is an error, not "empty"
+        return b""
+    return subprocess.run(["git", "-C", cwd, "show", f"{ref}:{rel}"], capture_output=True, check=True).stdout
+
+
+def cmd_check_base(a):
+    cwd = subprocess.run(["git", "-C", os.path.dirname(os.path.abspath(a.ledger)), "rev-parse", "--show-toplevel"],
+                         capture_output=True, text=True, check=True).stdout.strip()
+    old = at_ref(a.ref, a.ledger, cwd)
+    check_prefix(old, read_bytes(a.ledger) if os.path.exists(a.ledger) else b"")
+    print(f"append only: the ledger at {a.ref} is an exact prefix of this one")
     return 0
 
 
@@ -354,10 +435,19 @@ def main(argv=None):
     s = sub.add_parser("check-prefix")
     s.add_argument("old")
     s.add_argument("new")
+    s = sub.add_parser("check-base")
+    s.add_argument("ref")
+    s.add_argument("--ledger", default=os.path.join(ROOT, LEDGER))
     a = ap.parse_args(argv)
+    cmds = {"run": cmd_run, "verify": cmd_verify, "hash": cmd_hash, "check-prefix": cmd_check_prefix,
+            "check-base": cmd_check_base}
     try:
-        return {"run": cmd_run, "verify": cmd_verify, "hash": cmd_hash, "check-prefix": cmd_check_prefix}[a.cmd](a)
-    except (Refused, ValueError, RuntimeError, subprocess.CalledProcessError) as e:
+        return cmds[a.cmd](a)
+    except subprocess.CalledProcessError as e:
+        print(f"::error title=snapshot fingerprints::git {e.cmd[3] if len(e.cmd) > 3 else ''} failed "
+              f"(exit {e.returncode})")
+        return 1
+    except (Refused, ValueError, RuntimeError, OSError) as e:
         print(f"::error title=snapshot fingerprints::{e}")
         return 1
 
