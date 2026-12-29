@@ -85,3 +85,10 @@ sources/portal-*.json  merge=generated
 # sides' lines are kept, one key per line, so two runs that each added a key
 # keep both. readLedger() tolerates a key twice and the next write tidies it.
 data/elevator-ids.jsonl  merge=union
+
+
+# data/fingerprints.jsonl, 2026-12-29, IS DELIBERATELY ABSENT. It is the public
+# fingerprint ledger (docs/FINGERPRINTS.md), append only, with one writer
+# (.github/workflows/fingerprints.yml, one run at a time). A rebase that meets
+# another change to it is a real disagreement: no driver merges it, the rebase
+# stops and the push fails, so a duplicate or edited line can never be pushed.

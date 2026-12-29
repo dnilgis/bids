@@ -255,6 +255,10 @@ def main():
         # Survey output kept for reading, rebuilt only by the monthly
         # registries run, so two writers cannot overlap.
         "debug/",
+        # The public snapshot fingerprint ledger (scripts/snapshot_fingerprints.py,
+        # 2026-12-29): append only, one writer. Any conflict on it is a real one
+        # and must stop the push rather than merge lines. See .gitattributes.
+        "data/fingerprints.jsonl",
     }
     # A LEDGER IS NEITHER. data/elevator-ids.jsonl (lib/elevid.mjs) is
     # appended to, never regenerated and never edited by hand in a way two
