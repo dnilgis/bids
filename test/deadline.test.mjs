@@ -17,7 +17,7 @@ import net from "node:net";
 import { readFileSync } from "node:fs";
 import {
   fetchWithin, deadlineFrom, shareOf, SOURCE_FETCH_MS_DEFAULT,
-  NODE_HEADERS_TIMEOUT_MS, BROWSER_FLOOR_MS,
+  NODE_HEADERS_TIMEOUT_MS, BROWSER_FLOOR_MS, FETCH_FLOOR_MS, attemptMark,
 } from "../lib/deadline.mjs";
 
 /** A socket that completes the TCP handshake and then says nothing at all.
@@ -213,4 +213,57 @@ test("scripts/poll.mjs CLAMPS THE BROWSER READ TO THE BUDGET", () => {
       "every capture() in the live reader carries a budget-clamped timeout");
   assert.match(code, /BROWSER_FLOOR_MS/,
     "and it must skip rather than record a browser read it never gave time to");
+});
+
+/* ── THE FETCH FLOOR ─────────────────────────────────────────────────────── */
+
+/* The pass stamped 2026-12-28T19:50:39Z, data/index.json: every board whose
+   error read "no answer within Nms" with N under three seconds, as platform,
+   N and how many boards. Each was recorded broken and its streak moved. */
+const DEC28 = [["heartland", 23, 54], ["agricharts-cashgrid", 188, 23], ["agricharts-cashgrid", 12, 16],
+  ["agricharts-cashgrid", 7, 8], ["agricharts-cashgrid", 2, 7], ["agricharts-cashgrid", 5, 3],
+  ["agricharts-cashgrid", 24, 2], ["agricharts-cashgrid", 30, 2], ["agricharts-cashgrid", 92, 2],
+  ["agricharts-cashgrid", 1, 1], ["agricharts-cashgrid", 3, 1], ["agricharts-cashgrid", 4, 1],
+  ["agricharts-cashgrid", 118, 1], ["cashbidssingle", 8, 1], ["cashbidssingle", 15, 1], ["cashbidssingle", 46, 1],
+  ["cashbidssingle", 48, 1], ["cashbidssingle", 96, 1], ["aghost", 59, 1]];
+
+test("THE DEC 28 PASS: no address handed 1 to 188ms is asked", () => {
+  assert.equal(DEC28.reduce((n, [, , k]) => n + k, 0), 127, "the boards that pass recorded broken on the clock");
+  const now = 1_000_000;
+  for (const [platform, ms] of DEC28) {
+    /* The source's deadline was the budget left (deadlineFrom clamps to it), split over a host and its twin. */
+    const deadline = deadlineFrom(now, ms * 2);
+    assert.equal(attemptMark(deadline, 2, now), null, `${platform} at ${ms}ms would still be asked`);
+    assert.equal(attemptMark(deadlineFrom(now, ms), 1, now), null, `${platform}: nor its twin with all of it`);
+  }
+});
+
+test("a pass with time left is never cut by the fetch floor", () => {
+  const now = 1_000_000;
+  /* Not ending: 12s for a host and its twin, 6s each, exactly as before the floor. */
+  const d = deadlineFrom(now, 300_000);
+  assert.equal(attemptMark(d, 2, now), now + 6_000);
+  assert.equal(attemptMark(d, 1, now + 6_000), now + 12_000);
+  assert.ok(FETCH_FLOOR_MS <= SOURCE_FETCH_MS_DEFAULT / 2,
+    "the floor sits at or under each address's share of a full deadline, so it bites only when the budget clamps");
+});
+
+test("a deadline the budget cut is one real attempt, not two that each fail on the clock", () => {
+  const now = 1_000_000;
+  const d = deadlineFrom(now, 5_000);
+  /* 2.5s each would be under the floor; the first address gets three seconds. */
+  assert.equal(attemptMark(d, 2, now), now + FETCH_FLOOR_MS);
+  /* Its twin is left two, under the floor, and is not asked. */
+  assert.equal(attemptMark(d, 1, now + FETCH_FLOOR_MS), null);
+  /* At exactly the floor it is asked, and never past the deadline. */
+  assert.equal(attemptMark(now + FETCH_FLOOR_MS, 2, now), now + FETCH_FLOOR_MS);
+  assert.equal(attemptMark(now + 12_000, 0, now), null);
+});
+
+test("scripts/poll.mjs FLOORS THE FETCH, AS IT DOES THE BROWSER READ", () => {
+  const src = readFileSync(new URL("../scripts/poll.mjs", import.meta.url), "utf8");
+  const code = src.replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, "");
+  assert.match(code, /budgetLeftMs\(\) < FETCH_FLOOR_MS/, "the pass budget is checked against the floor before the host gate");
+  assert.match(code, /attemptMark\(deadline, urls\.length - i\)/, "and each address's mark comes from attemptMark");
+  assert.doesNotMatch(code, /shareOf\(deadline/, "no address is handed a bare share that can be under the floor");
 });

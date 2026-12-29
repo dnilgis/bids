@@ -51,8 +51,8 @@ import { dueNow, isScheduled, nextSlot } from "../lib/schedule.mjs";
 import { slotsBefore } from "../lib/schedule.mjs";
 import { loadSources, toConfig, urlsFor, wireOf, transportOf, captureOf, targetsOf, methodOf, paceOf, pacedIn, acceptOf,
          localPathOf, awaitingFirstFile, keepOf } from "../lib/sources.mjs";
-import { fetchWithin, deadlineFrom, shareOf, SOURCE_FETCH_MS_DEFAULT,
-         BROWSER_FLOOR_MS } from "../lib/deadline.mjs";
+import { fetchWithin, deadlineFrom, attemptMark, SOURCE_FETCH_MS_DEFAULT,
+         BROWSER_FLOOR_MS, FETCH_FLOOR_MS } from "../lib/deadline.mjs";
 import { capture, captureRendered, captureFetched } from "../lib/cdp.mjs";
 import { Breaker, Backoff, Skipped, isSkip, nextStreak, carriesStreak, botCheckMarks,
          botCheckWaiting as waitingOutBotCheck, refusalHolds, refusalWaiting as waitingOutRefusal,
@@ -709,10 +709,22 @@ async function getPage(s) {
         continue;
       }
       try {
+        /* NOT ASKED WITH NO TIME TO ANSWER -- 2026-12-28. Under FETCH_FLOOR_MS
+           (lib/deadline.mjs) a fetch fails on the clock, not on the board, and
+           a failure is recorded broken against the operator. 127 boards were,
+           at 1 to 188ms, on the pass stamped 2026-12-28T19:50:39Z. Below the
+           floor the address is skipped, as a browser read is: checked before the
+           host gate, so the gate does not count a request that was never made,
+           and again inside it against the board's own deadline. */
+        const tooLate = (ms, of) => Object.assign(new Skipped(`not asked this pass: ${Math.round(Math.max(0, ms))}ms `
+          + `${of} were left, under the ${FETCH_FLOOR_MS}ms floor a fetch is given. Asking would have failed on the clock `
+          + `rather than on the board, and been recorded against them`), { carry: "not reached" });
+        if (budgetLeftMs() < FETCH_FLOOR_MS) throw tooLate(budgetLeftMs(), "of the pass budget");
         const res = await hostGate.run([url], () => {
           deadline ??= fetchDeadline();
-          return fetchWithin(url, { method: methodOf(s.platform), headers, redirect: "follow" },
-                             shareOf(deadline, urls.length - i));
+          const mark = attemptMark(deadline, urls.length - i);
+          if (mark === null) throw tooLate(deadline - Date.now(), "of this board's deadline");
+          return fetchWithin(url, { method: methodOf(s.platform), headers, redirect: "follow" }, mark);
         }, { budgetLeftMs });
         if (!res.ok) {
           /* THE HOST THAT SAID IT is where the redirects ended (bare to www, or
