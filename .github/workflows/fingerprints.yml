@@ -1,0 +1,59 @@
+# One public fingerprint line per daily bid snapshot (owner decision, 2026-12-29).
+#
+# The snapshots are kept in a private archive: one file per Central-time weekday from 15:00, a second from 18:00.
+# This job adds a line for each file it has not fingerprinted yet to data/fingerprints.jsonl: the day, the file
+# name, its length in bytes and the sha256 of its exact stored bytes, with the day the hash was taken. No prices,
+# no names. Once a line is in this repository's history the file it names cannot change without the hash showing.
+# How to recompute a line: docs/FINGERPRINTS.md.
+#
+# APPEND ONLY. The script only adds lines and refuses to rewrite one; before the commit the job checks the new
+# ledger against the last commit's copy byte for byte (check-prefix), and stages that one file only.
+#
+# WHEN. A few minutes after each snapshot slot lands (the snapshots are written by the bids update from 15:00 CT
+# and 18:00 CT on weekdays). 21:47 and 23:47 UTC catch the 15:00 file in standard and daylight time, 00:47 and
+# 02:47 UTC the 18:00 one. A run that finds nothing new commits nothing.
+
+name: snapshot fingerprints
+
+on:
+  schedule:
+    - cron: "47 21,23 * * 1-5"
+    - cron: "47 0,2 * * 2-6"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: fingerprints
+  cancel-in-progress: false
+
+jobs:
+  fingerprint:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Engine checkout
+        uses: ./.github/actions/engine
+        with:
+          token: ${{ secrets.PRIVATE_REPO_TOKEN }}
+          mode: ${{ vars.ENGINE_MODE }}
+
+      - name: Fingerprint new snapshots
+        env:
+          GH_TOKEN: ${{ secrets.PRIVATE_REPO_TOKEN }}
+        run: set -o pipefail; python3 scripts/snapshot_fingerprints.py run --from-api --ref raw --ledger data/fingerprints.jsonl | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Commit
+        run: |
+          git config user.name  "bids"
+          git config user.email "bids@users.noreply.github.com"
+          git show HEAD:data/fingerprints.jsonl > "$RUNNER_TEMP/fingerprints.before" 2>/dev/null || : > "$RUNNER_TEMP/fingerprints.before"
+          python3 scripts/snapshot_fingerprints.py check-prefix "$RUNNER_TEMP/fingerprints.before" data/fingerprints.jsonl
+          git add data/fingerprints.jsonl
+          if git diff --cached --quiet; then
+            echo "nothing new to fingerprint"
+            exit 0
+          fi
+          bash scripts/commit-and-push.sh "bids: snapshot fingerprints"

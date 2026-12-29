@@ -190,7 +190,7 @@ def from_dir(root):
         for name in sorted(os.listdir(d), key=order):
             if _keep(f"{FOLDER}/{year}/{name}"):
                 p = os.path.join(d, name)
-                yield name, None, (lambda p=p: open(p, "rb").read())
+                yield name, None, (lambda p=p: read_bytes(p))
 
 
 def from_git(repo, ref):
@@ -262,8 +262,13 @@ def source_of(a):
     return from_api(a.repo or engine_repo(), a.ref, token)
 
 
+def read_bytes(path):
+    with open(path, "rb") as f:
+        return f.read()
+
+
 def read_text(path):
-    return open(path, encoding="utf-8").read() if os.path.exists(path) else ""
+    return read_bytes(path).decode("utf-8") if os.path.exists(path) else ""
 
 
 def cmd_run(a):
@@ -317,14 +322,14 @@ def cmd_verify(a):
 
 def cmd_hash(a):
     for p in a.files:
-        data = open(p, "rb").read()
+        data = read_bytes(p)
         print(json.dumps({"file": os.path.basename(p), "bytes": len(data), "sha256": hashlib.sha256(data).hexdigest()},
                          separators=(",", ":")))
     return 0
 
 
 def cmd_check_prefix(a):
-    check_prefix(open(a.old, "rb").read(), open(a.new, "rb").read())
+    check_prefix(read_bytes(a.old), read_bytes(a.new))
     print("append only: the old ledger is an exact prefix of the new one")
     return 0
 
