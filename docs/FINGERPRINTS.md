@@ -73,12 +73,16 @@ branch's copy is then behind, not edited. Update the branch from main (merge mai
 
 A line is never rewritten, so once a file has a line, replacing that file in the archive (even for a good reason)
 makes every run fail with "changed in the archive" and add nothing until the original bytes are back. To restore
-them on the archive branch, find the commit that holds the line's blob id and copy the file back from it:
+them, write the blob the line names straight back from the archive's own history, on the archive branch:
 
 ```
-git log --all --format=%H --find-object=<the line's git> -- bids-daily/<year>/<file>   # commits that hold it
-git checkout <that commit> -- bids-daily/<year>/<file>                                  # then commit and push
+git cat-file blob <the line's git> > bids-daily/<year>/<file>
+python3 scripts/snapshot_fingerprints.py hash bids-daily/<year>/<file>   # sha256 and git equal the line's
+# then commit and push
 ```
+
+Run it in a full clone of the archive branch (not a shallow one): the blob id names the exact bytes, and the
+history that holds them keeps them, whatever commits came after.
 
 ## How to recompute a line
 

@@ -67,6 +67,7 @@ import subprocess
 import sys
 import urllib.error
 import urllib.request
+import zlib
 
 LEDGER = "data/fingerprints.jsonl"
 FOLDER = "bids-daily"
@@ -120,7 +121,7 @@ def reconstructed(data):
     never sets one). A file that is not gzipped JSON is an error: it needs a person, not a guess."""
     try:
         doc = json.loads(gzip.decompress(data))
-    except (OSError, EOFError, ValueError) as e:
+    except (OSError, EOFError, ValueError, zlib.error) as e:
         raise RuntimeError(f"not a gzipped JSON snapshot ({type(e).__name__})") from None
     return isinstance(doc, dict) and doc.get("origin") is not None
 
