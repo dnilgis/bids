@@ -975,12 +975,9 @@ async function readOne(s) {
      the wall anyway. */
   if (budgetLeftMs() <= 0) {
     skippedForTime++;
-    /* NOT REACHED, AND SAID SO ON THE ROW -- 2026-12-29. These were carried with
-       no notAsked, so a reader of the index could not tell a board the clock ran
-       out on from one that was read. 776 rows of the pass stamped
-       2026-12-28T19:50:39Z were. Only the mark is added: status, streak,
-       attemptedAt and checkedAt are the last row's (withCarried). */
-    notAskedCarry.set(s.id, "not reached");
+    /* NO notAsked MARK, ON PURPOSE -- 2026-12-29. A board the pass budget ran out
+       on is carried with its last row and nothing else, so cron health reads it
+       as stale after one missed slot: a pass that runs out of time stays loud. */
     return;
   }
   /* A FILE THAT WILL NOT PARSE MUST NOT KILL THE RUN.

@@ -4,9 +4,11 @@
  * pass stamped 2026-12-28T19:50:39Z in data/index.json: the pass budget was spent (both lanes idle at +359s), boards
  * were asked with 1 to 188ms left and recorded broken. The shared quote pages (sharedFor in scripts/poll.mjs) and
  * the paste fetch were asked on the same clock with no floor at all, so a quote page cut short late in a pass left
- * the boards that need it refusing (or, on the cashgrid adapter, broken) for a quote nobody had time to read. The
- * same pass carried 776 rows the clock ran out on (budget spent before they were reached) with no notAsked mark,
- * so a reader of the index could not tell them from rows that were read.
+ * the boards that need it refusing (or, on the cashgrid adapter, broken) for a quote nobody had time to read.
+ *
+ * A board the pass budget ran out on before it was reached (skippedForTime) stays carried WITHOUT a notAsked
+ * mark: agsist cron health (bid_boards.py reading()) reads a notAsked row as carried, not stale, until the
+ * withdrawal line, and a pass that runs out of time is to stay loud there (stale after one missed slot).
  *
  * End to end here: the real poll against a local host that answers slowly. Every page is synthetic or a committed
  * fixture; no outside host is asked (the quote pages are under the floor by construction, see below).
@@ -116,7 +118,7 @@ test("poll.mjs end to end: a board whose quote pages were not asked for time is 
   }
 });
 
-test("poll.mjs end to end: a board the pass budget ran out on is carried with notAsked \"not reached\", nothing else changed",
+test("poll.mjs end to end: a board the pass budget ran out on is carried unmarked (no notAsked), so health reads it stale",
   { timeout: 150000 }, async () => {
   const seen = [];
   const srv = http.createServer((req, res) => { seen.push(req.url); res.writeHead(500); res.end(); });
@@ -140,7 +142,7 @@ test("poll.mjs end to end: a board the pass budget ran out on is carried with no
       const r = idx.sources.find((x) => x.id === id);
       assert.ok(r, `${id} stays listed\n${log}`);
       assert.equal(r.carried, true, id);
-      assert.equal(r.notAsked, "not reached", `${id}: marked not reached\n${log}`);
+      assert.equal(r.notAsked, undefined, `${id}: no notAsked mark, so cron health counts it stale after a missed slot\n${log}`);
       assert.equal(r.status, "ok", `${id}: status kept`);
       assert.equal(r.health, "live", `${id}: health kept`);
       assert.equal(r.fails, 1, `${id}: streak kept`);
