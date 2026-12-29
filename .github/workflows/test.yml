@@ -77,6 +77,19 @@ jobs:
         with:
           python-version: "3.12"
 
+      # THE FINGERPRINT LEDGER IS APPEND ONLY, 2026-12-29 (docs/FINGERPRINTS.md).
+      # The job that writes data/fingerprints.jsonl checks its own appends; this
+      # is the same check for a person's change: the ledger on the base branch
+      # must be an exact byte prefix of the pull request's, so an edited, deleted
+      # or reordered past line fails here. A base with no ledger yet passes.
+      - name: fingerprint ledger is append only
+        if: github.event_name == 'pull_request'
+        env:
+          BASE: ${{ github.base_ref }}
+        run: |
+          git fetch --quiet --depth 1 origin "+refs/heads/$BASE:refs/remotes/origin/fingerprint-base"
+          python3 scripts/snapshot_fingerprints.py check-base origin/fingerprint-base
+
       # THE WHOLE JAVASCRIPT SUITE. Not a list — the glob, so a new test file is
       # covered the moment it is added and nobody has to remember a workflow.
       - name: node

@@ -87,9 +87,8 @@ sources/portal-*.json  merge=generated
 data/elevator-ids.jsonl  merge=union
 
 
-# data/fingerprints.jsonl, ADDED 2026-12-29: the same answer as the id ledger,
-# for the same reason. One public line per daily bid snapshot (docs/
-# FINGERPRINTS.md), appended and never rewritten. `union` keeps every line from
-# both sides and never drops one; a line for one file twice cannot pass
-# scripts/snapshot_fingerprints.py, so the next run stops and says so.
-data/fingerprints.jsonl  merge=union
+# data/fingerprints.jsonl, 2026-12-29, IS DELIBERATELY ABSENT. It is the public
+# fingerprint ledger (docs/FINGERPRINTS.md), append only, with one writer
+# (.github/workflows/fingerprints.yml, one run at a time). A rebase that meets
+# another change to it is a real disagreement: no driver merges it, the rebase
+# stops and the push fails, so a duplicate or edited line can never be pushed.
