@@ -82,6 +82,8 @@ jobs:
       # is the same check for a person's change: the ledger on the base branch
       # must be an exact byte prefix of the pull request's, so an edited, deleted
       # or reordered past line fails here. A base with no ledger yet passes.
+      # A re-run of an old check can fail after the job has appended lines to
+      # main: the branch is behind, not edited. Update the branch from main.
       - name: fingerprint ledger is append only
         if: github.event_name == 'pull_request'
         env:

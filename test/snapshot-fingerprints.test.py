@@ -14,12 +14,16 @@ What is checked, all without the network:
   - every run compares the whole archive (blob id and length) with the ledger and fails, writing nothing, when a
     stored file changed or went missing;
   - the pull request check (check-base against main) fails an edited, deleted or reordered past line;
-  - the 42 snapshots rebuilt on 2026-10-27 are marked, and no backfill hash changed when they were;
+  - all 94 reconstructed snapshots are marked: 42 "rebuilt" 2026-10-27 (proved by the archive commit of that day),
+    52 "rebuilt_by" 2026-10-20 (the archive's history begins with them that day), and no backfill hash changed;
+  - a new file that carries an "origin" is marked "rebuilt_by" its hash day by itself, and a file that is not a
+    gzipped JSON snapshot stops the run;
   - the workflow checks the prefix before it commits and after the push, the ledger has no merge driver, and a read
     error names the file and the status, never the archive's address.
 
     python3 test/snapshot-fingerprints.test.py
 """
+import gzip
 import hashlib
 import importlib.util
 import io
@@ -56,6 +60,17 @@ REBUILT_2026_10_27 = """
 2026-09-17 2026-09-18 2026-09-21 2026-09-22 2026-09-23 2026-09-24 2026-09-25 2026-09-28 2026-09-29 2026-09-30
 2026-10-01 2026-10-02 2026-10-05 2026-10-06 2026-10-07 2026-10-08 2026-10-09 2026-10-12 2026-10-13 2026-10-14
 2026-10-15 2026-10-16""".split()
+
+# The 52 snapshots rebuilt from the git history of the bids feed (each carries "origin":{"backfill":"git history of
+# data/bids.json",...}). The archive's history begins with them, these exact bytes, in its first commit on
+# 2026-10-20; no commit proves an earlier day, so they are marked rebuilt on or before it.
+REBUILT_BY_2026_10_20 = """
+2026-06-09 2026-06-10 2026-06-11 2026-06-12 2026-06-15 2026-06-16 2026-06-17 2026-06-18 2026-06-19 2026-06-22
+2026-06-23 2026-06-24 2026-06-25 2026-06-26 2026-06-29 2026-06-30 2026-07-01 2026-07-02 2026-07-03 2026-07-06
+2026-07-07 2026-07-08 2026-07-09 2026-07-10 2026-07-13 2026-07-14 2026-07-15 2026-07-16 2026-07-17 2026-07-20
+2026-07-21 2026-07-22 2026-07-23 2026-07-24 2026-07-27 2026-07-28 2026-07-29 2026-07-30 2026-07-31 2026-08-03
+2026-08-04 2026-08-05 2026-08-06 2026-08-07 2026-08-10 2026-08-11 2026-08-12 2026-08-13 2026-08-14 2026-08-17
+2026-08-18 2026-08-19""".split()
 
 # sha256 over "file bytes sha256\n" for every backfill line, as first written on 2026-12-29 (before the git and
 # rebuilt fields were added). Marking the rebuilt files must not change one hash.
@@ -266,6 +281,62 @@ class WholeArchive(unittest.TestCase):
         self.assertEqual(len(fp.changed(lines, listed)), 1)
 
 
+class ReconstructedMarkedByItself(unittest.TestCase):
+    """A new file that says where it came from ("origin") is marked rebuilt_by its hash day."""
+
+    def _snap(self, origin):
+        doc = {"schema": "agsist-bids-daily/1", "day": "2026-12-29", "note": "test fixture, made up"}
+        if origin is not None:
+            doc["origin"] = origin
+        return gzip.compress(json.dumps(doc).encode(), mtime=0)
+
+    def test_origin_marks_the_line_and_a_live_file_is_not_marked(self):
+        with tempfile.TemporaryDirectory() as d:
+            repo = archive(d)
+            (repo / "bids-daily" / "2026" / "2026-12-29.json.gz").write_bytes(
+                self._snap({"backfill": "git history of data/bids.json", "commit": "0" * 40}))
+            (repo / "bids-daily" / "2026" / "2026-12-29-1800.json.gz").write_bytes(self._snap(None))
+            commit_all(repo, "one rebuilt, one live")
+            ledger = Path(d) / "fingerprints.jsonl"
+            code, out = run("run", "--ledger", str(ledger), "--from-git", str(repo), "--ref", "raw",
+                            "--hashed", "2026-12-30")
+            self.assertEqual(code, 0, out)
+            got = {o["file"]: o for o in fp.parse(ledger.read_text())}
+            self.assertEqual(got["2026-12-29.json.gz"]["rebuilt_by"], "2026-12-30")
+            self.assertNotIn("rebuilt", got["2026-12-29.json.gz"])
+            for n in ("2026-12-29-1800.json.gz", "2026-12-28.json.gz", "2026-12-28-1800.json.gz"):
+                self.assertNotIn("rebuilt_by", got[n], n)
+                self.assertNotIn("rebuilt", got[n], n)
+            self.assertIn("2026-12-29.json.gz", out)
+            self.assertIn("(reconstructed: rebuilt_by)", out)
+
+    def test_a_file_that_is_not_a_gzipped_snapshot_stops_the_run(self):
+        with tempfile.TemporaryDirectory() as d:
+            repo = archive(d)
+            (repo / "bids-daily" / "2026" / "2026-12-29.json.gz").write_bytes(b"not gzip at all")
+            commit_all(repo, "broken")
+            ledger = Path(d) / "fingerprints.jsonl"
+            code, out = run("run", "--ledger", str(ledger), "--from-git", str(repo), "--ref", "raw",
+                            "--hashed", "2026-12-30")
+            self.assertEqual(code, 1, out)
+            self.assertIn("2026-12-29.json.gz: not a gzipped JSON snapshot", out)
+            self.assertFalse(ledger.exists() and ledger.read_text(), "nothing written")
+
+    def test_the_marks_are_strict(self):
+        text = (FIX / "ledger.jsonl").read_text()
+        a = text.splitlines()[0]
+        both = a[:-1] + ',"rebuilt":"2026-12-28","rebuilt_by":"2026-12-28"}\n'
+        early = a[:-1] + ',"rebuilt_by":"2026-12-27"}\n'
+        late = a[:-1] + ',"rebuilt_by":"2026-12-30"}\n'
+        ok = a[:-1] + ',"rebuilt_by":"2026-12-29"}\n'
+        for bad in (both, early, late):
+            with self.assertRaises(ValueError):
+                fp.parse(bad)
+        self.assertEqual(fp.parse(ok)[0]["rebuilt_by"], "2026-12-29")
+        with self.assertRaises(ValueError):
+            fp.line_for("2026-12-28.json.gz", b"x", "2026-12-29", rebuilt="2026-12-29", rebuilt_by="2026-12-29")
+
+
 class PullRequestCheck(unittest.TestCase):
     """check-base: the ledger on main must be an exact prefix of the pull request's (test.yml runs it)."""
 
@@ -380,12 +451,20 @@ class RealLedger(unittest.TestCase):
     def test_the_rebuilt_snapshots_are_marked_and_no_hash_changed(self):
         lines = fp.parse((ROOT / fp.LEDGER).read_text())
         self.assertEqual(len(REBUILT_2026_10_27), 42)
-        marked = sorted(o["day"] for o in lines if "rebuilt" in o)
-        self.assertEqual(marked, REBUILT_2026_10_27)
+        self.assertEqual(len(REBUILT_BY_2026_10_20), 52)
+        self.assertEqual(sorted(o["day"] for o in lines if "rebuilt" in o), REBUILT_2026_10_27)
+        self.assertEqual(sorted(o["day"] for o in lines if "rebuilt_by" in o), REBUILT_BY_2026_10_20)
         for o in lines:
             if "rebuilt" in o:
                 self.assertEqual(o["rebuilt"], "2026-10-27", o["file"])
+            if "rebuilt_by" in o:
+                self.assertEqual(o["rebuilt_by"], "2026-10-20", o["file"])
+            if "rebuilt" in o or "rebuilt_by" in o:
                 self.assertEqual(o["file"], o["day"] + ".json.gz")
+        # the first 94 days, every weekday Jun 9 to Oct 16, are all reconstructions; nothing after is marked
+        marked = sorted(REBUILT_2026_10_27 + REBUILT_BY_2026_10_20)
+        self.assertEqual(marked, sorted(o["day"] for o in lines if o["day"] <= "2026-10-16"))
+        self.assertEqual(len(marked), 94)
         back = [o for o in lines if o["hashed"] == "2026-12-29"]
         digest = hashlib.sha256("".join(f"{o['file']} {o['bytes']} {o['sha256']}\n" for o in back).encode()).hexdigest()
         self.assertEqual(digest, BACKFILL_HASHES, "a backfill hash changed")

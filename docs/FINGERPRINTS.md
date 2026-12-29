@@ -17,7 +17,8 @@ was committed here.
 | `sha256` | the sha256 of the exact stored bytes: the `.json.gz` file as kept, not the JSON inside it |
 | `git` | the git blob id of the same bytes, so each run can check the whole archive from its file listing |
 | `hashed` | the Central-time day the line was written |
-| `rebuilt` | only on a file rewritten after its day: the day the stored file was written (below) |
+| `rebuilt` | only on a file reconstructed after its day, when a commit proves the day the stored file was written (below) |
+| `rebuilt_by` | only on a file reconstructed after its day when no commit proves the day: the stored file existed by then, so it was rebuilt on or before it (below) |
 
 No prices, no elevator names and nothing else from inside a file is published here.
 
@@ -28,10 +29,19 @@ They prove those files have not changed since that day, not since the day each w
 
 ## The rebuilt snapshots
 
-On 2026-10-27 the 42 weekday snapshots from 2026-08-20 to 2026-10-16 were rebuilt from this repository's own bid
-history (one of them, 2026-09-01, was stored then for the first time). Those files were not
-written on their own day, and their lines say so with `"rebuilt":"2026-10-27"`. Their hashes are of the files as
-stored now, the rebuilt ones.
+The archive's first 94 snapshots, every weekday from 2026-06-09 to 2026-10-16, were not written on their own day.
+They were reconstructed later from history, and each says so in its own `origin` field. Their hashes are of the
+files as stored now.
+
+- 52 files, 2026-06-09 to 2026-08-19: rebuilt from the git history of the bids feed. The archive's history begins
+  with a copy taken on 2026-10-20 that already holds these exact bytes, and no earlier commit is left to prove the
+  day they were written, so their lines say `"rebuilt_by":"2026-10-20"`: rebuilt on or before that day.
+- 42 files, 2026-08-20 to 2026-10-16: rebuilt on 2026-10-27 from this repository's bid board history, in one
+  archive commit of that day (41 replaced earlier versions; 2026-09-01 was stored then for the first time). Their
+  lines say `"rebuilt":"2026-10-27"`.
+
+From 2026-10-19 on, every snapshot was written by the live writer on its own day and carries no `origin`. A new file
+that carries one (a future backfill or rebuild) is marked `"rebuilt_by"` its hash day automatically.
 
 ## When a line is written
 
@@ -51,9 +61,24 @@ nothing is written.
 
 A line is never changed or removed. The script adds lines only for files the ledger does not name, refuses to write
 a different line for a file it already names, and checks that the old ledger is an exact byte prefix of the new one.
-The job runs that check before it commits and again on what landed after the push, and the ledger has no merge
-driver, so a rebase that meets another change to it stops. Every pull request runs the same prefix check against
-main. Git history is the date: the commit that added a line shows when it was public.
+The job runs that check before it commits and again on what landed after the push. The ledger has no merge driver:
+a conflicting change stops the rebase; anything else is caught after the push by the landed check. Every pull
+request runs the same prefix check against main. Git history is the date: the commit that added a line shows when
+it was public.
+
+A pull request check that was green can go red when it is re-run after the job has appended lines to main: the
+branch's copy is then behind, not edited. Update the branch from main (merge main into it) and the check passes.
+
+## When a stored snapshot is replaced
+
+A line is never rewritten, so once a file has a line, replacing that file in the archive (even for a good reason)
+makes every run fail with "changed in the archive" and add nothing until the original bytes are back. To restore
+them on the archive branch, find the commit that holds the line's blob id and copy the file back from it:
+
+```
+git log --all --format=%H --find-object=<the line's git> -- bids-daily/<year>/<file>   # commits that hold it
+git checkout <that commit> -- bids-daily/<year>/<file>                                  # then commit and push
+```
 
 ## How to recompute a line
 

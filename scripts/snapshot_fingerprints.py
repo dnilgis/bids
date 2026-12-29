@@ -17,8 +17,14 @@ private archive. This script writes one public line per snapshot file to data/fi
            whole archive with the ledger from its file listing alone
   hashed   the Central-time day this line was written. Lines written on 2026-12-29 for days before it are the
            one-time backfill: they say when the hash was taken, never that it was taken earlier.
-  rebuilt  only on files that were rebuilt after their day (2026-10-27: 42 snapshots from Aug 20 to Oct 16 were
-           rebuilt from the public bids history). The day the stored file was written.
+  rebuilt     only on a file reconstructed after its day, when a commit proves the day the stored bytes were
+              written: 2026-10-27 for the 42 snapshots from Aug 20 to Oct 16 rebuilt from the bids board history.
+  rebuilt_by  only on a file reconstructed after its day when no commit proves the day: the stored bytes existed
+              by then ("rebuilt on or before"). 2026-10-20 for the 52 snapshots from Jun 9 to Aug 19 rebuilt from
+              the git history of the bids feed; the archive's history starts with them on Oct 20.
+  A reconstructed snapshot says so itself: it carries an "origin" (the live writer never sets one). `run` reads
+  that field from every new file and marks the line "rebuilt_by" its hash day, so a future reconstruction is
+  marked without anyone remembering to.
 
 No prices, no elevator names, nothing from inside the file. Once this repository's history holds a line, the file it
 names cannot change without the hash showing it.
@@ -51,6 +57,7 @@ COMMANDS
     check-base REF [--ledger L]
 """
 import argparse
+import gzip
 import datetime as dt
 import hashlib
 import json
@@ -68,7 +75,7 @@ DAY = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 SHA = re.compile(r"^[0-9a-f]{64}$")
 GIT = re.compile(r"^[0-9a-f]{40}$")
 FIELDS = ("day", "file", "bytes", "sha256", "git", "hashed")
-OPTIONAL = ("rebuilt",)
+OPTIONAL = ("rebuilt", "rebuilt_by")
 UA = "AGSIST/1.0 agsist-bidreader (+https://agsist.com; snapshot fingerprints)"
 API = "https://api.github.com"
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -108,7 +115,17 @@ def order(name):
     return (day_of(name) or "", m.group(4) or "1500") if m else ("", name)
 
 
-def line_for(name, data, hashed, rebuilt=None):
+def reconstructed(data):
+    """True when the snapshot carries an "origin" (a backfill or rebuild says where it came from; the live writer
+    never sets one). A file that is not gzipped JSON is an error: it needs a person, not a guess."""
+    try:
+        doc = json.loads(gzip.decompress(data))
+    except (OSError, EOFError, ValueError) as e:
+        raise RuntimeError(f"not a gzipped JSON snapshot ({type(e).__name__})") from None
+    return isinstance(doc, dict) and doc.get("origin") is not None
+
+
+def line_for(name, data, hashed, rebuilt=None, rebuilt_by=None):
     day = day_of(name)
     if not day:
         raise ValueError(f"not a snapshot file name: {name}")
@@ -118,8 +135,12 @@ def line_for(name, data, hashed, rebuilt=None):
         raise Refused(f"{name}: a hash cannot be dated {hashed}, before the snapshot's own day {day}")
     line = {"day": day, "file": name, "bytes": len(data), "sha256": hashlib.sha256(data).hexdigest(),
             "git": git_blob_sha(data), "hashed": hashed}
+    if rebuilt and rebuilt_by:
+        raise ValueError(f"{name}: rebuilt or rebuilt_by, not both")
     if rebuilt:
         line["rebuilt"] = rebuilt
+    if rebuilt_by:
+        line["rebuilt_by"] = rebuilt_by
     return line
 
 
@@ -133,14 +154,16 @@ def parse(text):
     out, seen = [], set()
     if text and not text.endswith("\n"):
         raise ValueError("the ledger does not end with a newline (a cut-off write?)")
+    tails = {()} | {(k,) for k in OPTIONAL}
     for i, raw in enumerate(text.splitlines(), 1):
         try:
             obj = json.loads(raw)
         except json.JSONDecodeError as e:
             raise ValueError(f"line {i}: not JSON ({e.msg})")
         if not isinstance(obj, dict) or tuple(obj)[:len(FIELDS)] != FIELDS \
-                or tuple(obj)[len(FIELDS):] not in ((), OPTIONAL):
-            raise ValueError(f"line {i}: fields must be exactly {', '.join(FIELDS)} (then rebuilt, if any) in order")
+                or tuple(obj)[len(FIELDS):] not in tails:
+            raise ValueError(f"line {i}: fields must be exactly {', '.join(FIELDS)} (then one of rebuilt, "
+                             "rebuilt_by, if any) in order")
         if dumps(obj) != raw:
             raise ValueError(f"line {i}: not in the one written form (spacing or key order)")
         if day_of(obj["file"]) != obj["day"]:
@@ -153,10 +176,9 @@ def parse(text):
             raise ValueError(f"line {i}: git must be 40 lowercase hex characters")
         if not DAY.match(str(obj["hashed"])) or obj["hashed"] < obj["day"]:
             raise ValueError(f"line {i}: hashed {obj['hashed']} is not a day on or after {obj['day']}")
-        if "rebuilt" in obj and (not DAY.match(str(obj["rebuilt"]))
-                                 or not obj["day"] <= obj["rebuilt"] <= obj["hashed"]):
-            raise ValueError(f"line {i}: rebuilt {obj['rebuilt']} must be a day between {obj['day']} and "
-                             f"{obj['hashed']}")
+        for k in OPTIONAL:
+            if k in obj and (not DAY.match(str(obj[k])) or not obj["day"] <= obj[k] <= obj["hashed"]):
+                raise ValueError(f"line {i}: {k} {obj[k]} must be a day between {obj['day']} and {obj['hashed']}")
         if obj["file"] in seen:
             raise ValueError(f"line {i}: {obj['file']} is already in the ledger")
         seen.add(obj["file"])
@@ -337,7 +359,14 @@ def cmd_run(a):
         if day_of(name) > hashed:
             print(f"skip {name}: dated after {hashed}")
             continue
-        new.append(line_for(name, stored_bytes(name, sha, fetch), hashed))
+        data = stored_bytes(name, sha, fetch)
+        try:
+            rebuilt_by = hashed if reconstructed(data) else None
+        except RuntimeError as e:
+            print(f"::error title=snapshot fingerprints::{name}: {e}")
+            print("fingerprints: nothing written")
+            return 1
+        new.append(line_for(name, data, hashed, rebuilt_by=rebuilt_by))
         if a.max and len(new) >= a.max:
             break
     out, added = append(text, new)
@@ -350,7 +379,8 @@ def cmd_run(a):
         f.write(out[len(text):])
     check_prefix(text, read_text(a.ledger))
     for x in added:
-        print(f"fingerprint {x['file']} {x['bytes']} bytes sha256 {x['sha256']} hashed {x['hashed']}")
+        mark = " (reconstructed: rebuilt_by)" if "rebuilt_by" in x else ""
+        print(f"fingerprint {x['file']} {x['bytes']} bytes sha256 {x['sha256']} hashed {x['hashed']}{mark}")
     print(f"fingerprints: {len(added)} added")
     return 0
 
