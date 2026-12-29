@@ -22,9 +22,10 @@ private archive. This script writes one public line per snapshot file to data/fi
   rebuilt_by  only on a file reconstructed after its day when no commit proves the day: the stored bytes existed
               by then ("rebuilt on or before"). 2026-10-20 for the 52 snapshots from Jun 9 to Aug 19 rebuilt from
               the git history of the bids feed; the archive's history starts with them on Oct 20.
-  A reconstructed snapshot says so itself: it carries an "origin" (the live writer never sets one). `run` reads
-  that field from every new file and marks the line "rebuilt_by" its hash day, so a future reconstruction is
-  marked without anyone remembering to.
+  Only a reconstruction that sets "origin" in the file is marked automatically: `run` reads that field from every
+  new file and marks the line "rebuilt_by" its hash day. The backfill and the board-history rebuild set it, and
+  from 2026-12-29 so does a build for any day but the build's own (build --day <past day>). A file rebuilt some
+  other way without an "origin" reads as written live; whoever makes one sets the field.
 
 No prices, no elevator names, nothing from inside the file. Once this repository's history holds a line, the file it
 names cannot change without the hash showing it.

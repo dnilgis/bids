@@ -40,8 +40,12 @@ files as stored now.
   archive commit of that day (41 replaced earlier versions; 2026-09-01 was stored then for the first time). Their
   lines say `"rebuilt":"2026-10-27"`.
 
-From 2026-10-19 on, every snapshot was written by the live writer on its own day and carries no `origin`. A new file
-that carries one (a future backfill or rebuild) is marked `"rebuilt_by"` its hash day automatically.
+From 2026-10-19 on, every snapshot was written by the live writer on its own day and carries no `origin`.
+
+Only a reconstruction that sets `origin` in the file is marked automatically: the fingerprint job reads that field
+from every new file and marks its line `"rebuilt_by"` its hash day. The backfill and the board-history rebuild set
+it, and from 2026-12-29 so does a snapshot built on any day but its own (a hand build of a past day from an old
+file). A file rebuilt some other way without an `origin` would read as written live, so whoever makes one sets it.
 
 ## When a line is written
 
