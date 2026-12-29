@@ -85,3 +85,11 @@ sources/portal-*.json  merge=generated
 # sides' lines are kept, one key per line, so two runs that each added a key
 # keep both. readLedger() tolerates a key twice and the next write tidies it.
 data/elevator-ids.jsonl  merge=union
+
+
+# data/fingerprints.jsonl, ADDED 2026-12-29: the same answer as the id ledger,
+# for the same reason. One public line per daily bid snapshot (docs/
+# FINGERPRINTS.md), appended and never rewritten. `union` keeps every line from
+# both sides and never drops one; a line for one file twice cannot pass
+# scripts/snapshot_fingerprints.py, so the next run stops and says so.
+data/fingerprints.jsonl  merge=union

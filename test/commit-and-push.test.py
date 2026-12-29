@@ -260,7 +260,9 @@ def main():
     # appended to, never regenerated and never edited by hand in a way two
     # jobs could disagree about: keeping one side would lose the other run's
     # ids, so its answer is git's built-in `union`, and it must say exactly that.
-    UNION = {"data/elevator-ids.jsonl"}
+    # data/fingerprints.jsonl (scripts/snapshot_fingerprints.py, 2026-12-29) is
+    # the same kind of ledger: one line per snapshot, append only.
+    UNION = {"data/elevator-ids.jsonl", "data/fingerprints.jsonl"}
     import re as _re2
     staged, roots = set(), [ROOT / "scripts", ROOT / ".github" / "workflows"]
     for d in roots:
