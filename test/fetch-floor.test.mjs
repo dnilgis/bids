@@ -59,7 +59,7 @@ test("poll.mjs end to end: a board reached with under the fetch floor left is ca
       writeFileSync(join(T, "sources", `${id}.json`),
         JSON.stringify({ ...base, id, url: `http://127.0.0.1:${port}/${id}/` }, null, 2));
     /* Each board read fine before, one failure on its streak: the fields a skip must leave alone. */
-    const was = "2026-12-28T15:00:00.000Z";
+    const was = new Date(Date.now() - 2 * 3600_000).toISOString();   /* two hours ago, never a pinned day */
     writeFileSync(join(T, "data/index.json"), JSON.stringify({ sources: ids.map((id) => ({
       id, platform: base.platform, url: `http://127.0.0.1:${port}/${id}/`, status: "ok", health: "live",
       checkedAt: was, pricedAt: was, attemptedAt: was, fails: 1, rows: 4 })), hosts: {} }));
