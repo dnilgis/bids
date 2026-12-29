@@ -98,3 +98,44 @@ test("a row that does not carry the field is tested exactly as before", () => {
   const bare = rows.map(({ identityCheckable, ...r }) => r);
   assert.deepEqual(roundingEvidence(bare), { ...roundingEvidence(rows), otherUnit: 0 });
 });
+
+/* ── THE SHAPE PRINTER — 2026-12-28 ───────────────────────────────────────
+ * Bushel's 8.0.0 front end asks GetPublicBidsList, and the probe prints what
+ * that answers as a skeleton before anybody writes code for it. The log is
+ * public and may carry no exchange futures price (lib/ds45.mjs), so the
+ * printer must print keys and types and not one value. Checked against the
+ * captured CHS board, whose every price is a string of digits. */
+import { shapeOf } from "../scripts/bushel-probe.mjs";
+
+test("the shape of a captured board names its keys and prints none of its values", () => {
+  const body = readFileSync("fixtures/bushel-chsfarmersalliance.json", "utf8");
+  const shape = shapeOf(body);
+  for (const k of ["locations", "groups", "bids", "bidPrice", "basisPrice", "futuresPrice", "lastUpdated"])
+    assert.ok(shape.includes(`${k}: `), `${k} is missing from ${shape}`);
+  /* array lengths are the only numbers it may print, and they are counts */
+  assert.doesNotMatch(shape.replace(/\[\d+ x /g, "["), /\d/, `a value reached the shape: ${shape}`);
+  const leaves = [];
+  const walk = (v) => {
+    if (v && typeof v === "object") Object.values(v).forEach(walk);
+    else if (typeof v === "string" && v.length >= 3) leaves.push(v);
+  };
+  walk(JSON.parse(body));
+  const keys = new Set();
+  const keyWalk = (v) => { if (v && typeof v === "object") for (const [k, x] of Object.entries(v)) { keys.add(k); keyWalk(x); } };
+  keyWalk(JSON.parse(body));
+  for (const v of leaves.filter((x) => !keys.has(x) && !["str", "num", "bool", "null"].includes(x)))
+    assert.ok(!shape.includes(v), `the value ${JSON.stringify(v)} reached the shape`);
+});
+
+test("the shape printer says what a body is when it is not JSON, without printing it", () => {
+  assert.equal(shapeOf("<html>down 4.31</html>"), "not JSON (22 character(s))");
+  assert.equal(shapeOf(JSON.stringify({ a: [], b: [1, "x"], c: null })), "{a: [], b: [2 x num|str], c: null}");
+});
+
+test("the probe asks Bushel's 8.0.0 address first, then the two it knew", async () => {
+  const src = readFileSync("scripts/bushel-probe.mjs", "utf8");
+  const block = src.slice(src.indexOf("const TARGETS = ["), src.indexOf("];", src.indexOf("const TARGETS = [")));
+  const order = ["/bids/v1/GetPublicBidsList", "/bids/v1/GetBidsList", "/api/v1/cash-bids"].map((t) => block.indexOf(t));
+  assert.ok(order.every((i) => i > 0), `a target is missing: ${block}`);
+  assert.deepEqual([...order].sort((a, b) => a - b), order, "the targets are out of order");
+});

@@ -49,7 +49,7 @@ import { rowsFromCapture, residualCents } from "../lib/rounding.mjs";
 import { pasteOf, stoppedOf } from "../lib/sources.mjs";
 import { dueNow, isScheduled, nextSlot } from "../lib/schedule.mjs";
 import { slotsBefore } from "../lib/schedule.mjs";
-import { loadSources, toConfig, urlsFor, wireOf, transportOf, captureOf, methodOf, paceOf, pacedIn, acceptOf,
+import { loadSources, toConfig, urlsFor, wireOf, transportOf, captureOf, targetsOf, methodOf, paceOf, pacedIn, acceptOf,
          localPathOf, awaitingFirstFile, keepOf } from "../lib/sources.mjs";
 import { fetchWithin, deadlineFrom, shareOf, SOURCE_FETCH_MS_DEFAULT,
          BROWSER_FLOOR_MS } from "../lib/deadline.mjs";
@@ -593,7 +593,7 @@ async function getPage(s) {
             ? captureRendered({ pageUrl: s.browserPage, target: s.url, timeoutMs: waited, keep: keepOf(s.platform) })
             : how === "fetched"
               ? captureFetched({ pageUrl: s.browserPage, target: s.url, timeoutMs: waited })
-              : capture({ pageUrl: s.browserPage, target: s.url, timeoutMs: waited, accept: acceptOf(s.platform) });
+              : capture({ pageUrl: s.browserPage, target: targetsOf(s), timeoutMs: waited, accept: acceptOf(s.platform) });
         }, { budgetLeftMs, floorMs: BROWSER_FLOOR_MS });
       } catch (e) {
         if (isSkip(e)) throw e;   /* the host gate had no time left: not asked */

@@ -35,7 +35,38 @@
  */
 import { readFileSync } from "node:fs";
 import { capture } from "../lib/cdp.mjs";
-import { extract } from "../lib/adapters/bushel.mjs";
+import { extract, VERIFIED_NAMED } from "../lib/adapters/bushel.mjs";
+import { SHARED_PAGES } from "../lib/adapters/index.mjs";
+import { readShared, describeQuotes } from "../lib/quotes.mjs";
+import { safeFetch } from "../lib/safe-fetch.mjs";
+import { UA } from "../lib/ua.mjs";
+
+/* THE PASS'S QUOTES, READ ONCE PER RUN -- 2026-12-28. Bushel's public bid list
+   names each row's contract and prints no price (lib/adapters/bushel.mjs), so
+   its rows can only be checked against the CBOT quotes the poller reads every
+   pass. The probe reads the same pages the same way (lib/quotes.mjs
+   readShared, the bushel spec in lib/adapters/index.mjs), once, so what it
+   prints is what a pass would publish. It prints counts and the reasons rows
+   were refused, which name contracts and never a price. */
+let quotesOnce = null;
+async function quotes() {
+  if (quotesOnce) return quotesOnce;
+  quotesOnce = (async () => {
+    const get = async (u) => {
+      try {
+        const res = await safeFetch(u, { headers: { "User-Agent": UA, Accept: "text/html" },
+                                         signal: AbortSignal.timeout(20000) });
+        if (!res.ok) return { ok: false, error: `HTTP ${res.status}` };
+        return { ok: true, body: await res.text() };
+      } catch (e) { return { ok: false, error: e.message }; }
+    };
+    const { ctx, problems } = await readShared(SHARED_PAGES.bushel, get, { now: new Date() });
+    const said = describeQuotes(ctx?.contracts);
+    console.log(`   quotes    ${said || "none read"}${problems.length ? ` (${problems.length} page(s) failed)` : ""}`);
+    return ctx;
+  })();
+  return quotesOnce;
+}
 
 /* TWO GENERATIONS, AND THIS KNEW ONE — 2026-08-29.
  *
@@ -73,11 +104,61 @@ import { extract } from "../lib/adapters/bushel.mjs";
  *
  * which is the origin the comment above could only record from discover's
  * ledger. The entry below STAYS A PATH anyway: one site measured is one site,
- * and a substring target costs nothing while a wrong origin costs a run. */
+ * and a substring target costs nothing while a wrong origin costs a run.
+ *
+ * A THIRD ADDRESS — 2026-12-28. From Dec 23 the CHS, Michigan Ag and other
+ * first-generation pages load Bushel's 8.0.0 front end, and it no longer asks
+ * for GetBidsList. The poll's own request lists (run 52372529341, 19:50 UTC
+ * Dec 28, chs-texoma-frederick and chsdevilslake-hannaford among them) show
+ * the page asking api.bushelpowered.com/.../bids/v1/GetPublicBidsList instead,
+ * next to the same GetMarketsConfig. Nothing refused us: the page simply asks
+ * for something else. It is tried FIRST because that is where those pages
+ * went, and what it answers is printed as a shape (below) before any code
+ * reads it. */
 const TARGETS = [
+  "https://api.bushelpowered.com/api/markets/aggregator/bids/v1/GetPublicBidsList",
   "https://api.bushelpowered.com/api/markets/aggregator/bids/v1/GetBidsList",
   "/api/v1/cash-bids",
 ];
+
+/* THE SHAPE OF A BODY, WITH EVERY VALUE TAKEN OUT — 2026-12-28.
+ * A new address needs its body read before an adapter branch is written for
+ * it (the rule above). This repository's Actions logs are public, and no
+ * exchange futures price may be printed in them (lib/ds45.mjs), so the body
+ * itself is never printed here. What is printed is its skeleton: the keys,
+ * the type of each value, and for an array its length and the union of its
+ * items' keys. A string prints as `str`, a number as `num`. No value of any
+ * kind reaches the log. Exported for its test. */
+export function shapeOf(body, maxDepth = 8) {
+  let data;
+  try { data = JSON.parse(String(body)); }
+  catch { return `not JSON (${String(body ?? "").length} character(s))`; }
+  const walk = (v, depth) => {
+    if (v === null) return "null";
+    if (Array.isArray(v)) {
+      if (!v.length) return "[]";
+      if (depth >= maxDepth) return `[${v.length} x ...]`;
+      const objs = v.filter((x) => x && typeof x === "object" && !Array.isArray(x));
+      if (objs.length === v.length) {
+        const merged = {};
+        for (const o of objs) for (const [k, x] of Object.entries(o)) if (!(k in merged) || merged[k] === null) merged[k] = x;
+        return `[${v.length} x ${walk(merged, depth + 1)}]`;
+      }
+      return `[${v.length} x ${[...new Set(v.map((x) => walk(x, depth + 1)))].join("|")}]`;
+    }
+    switch (typeof v) {
+      case "string": return "str";
+      case "number": return "num";
+      case "boolean": return "bool";
+      case "object": {
+        if (depth >= maxDepth) return "{...}";
+        return `{${Object.entries(v).map(([k, x]) => `${k}: ${walk(x, depth + 1)}`).join(", ")}}`;
+      }
+      default: return typeof v;
+    }
+  };
+  return walk(data, 0);
+}
 
 const args = process.argv.slice(2);
 const arg = (name, dflt = null) => {
@@ -176,7 +257,17 @@ export async function probeOne(where, opts = {}) {
   console.log(`\n── ${where}`);
   const { body, from } = await bodyFor(opts);
   if (from) console.log(`   read from ${from}`);
-  const rows = extract(body, opts.page || opts.fixture || where);
+  if (from) console.log(`   shape     ${shapeOf(body)}`);
+  const shared = opts.fixture ? (opts.shared ?? null) : await quotes();
+  const rows = extract(body, opts.page || opts.fixture || where, shared);
+  const named = rows.filter((r) => r.verifiedBy === VERIFIED_NAMED).length;
+  if (named || rows.unreconciled?.length) {
+    console.log(`   named     ${named} row(s) checked against the quotes and kept; `
+      + `${rows.unreconciled?.length ?? 0} refused`);
+    const why = new Map();
+    for (const u of rows.unreconciled ?? []) why.set(u.why, (why.get(u.why) ?? 0) + 1);
+    for (const [w, n] of why) console.log(`      ${n} x ${w}`);
+  }
   const byLoc = new Map();
   for (const r of rows) {
     const k = `${r.locationId}${SEP}${r.location}`;

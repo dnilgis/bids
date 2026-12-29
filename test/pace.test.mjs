@@ -48,9 +48,10 @@ test("NEW Coop: no accept test is left to wait past its check page (2026-12-22);
   assert.equal(acceptOf("newcoop"), null);
   assert.equal(acceptOf("dtn-cs"), null);
   assert.equal(typeof acceptOf("agricharts-cashgrid-browser"), "function");
-  /* and poll hands it to capture() */
+  /* and poll hands it to capture(), with the source's target list
+     (lib/sources.mjs targetsOf: its url, or that and where its page now asks) */
   const poll = rf(new URL("../scripts/poll.mjs", import.meta.url), "utf8");
-  assert.match(poll, /capture\(\{ pageUrl: s\.browserPage, target: s\.url, timeoutMs: waited, accept: acceptOf\(s\.platform\) \}\)/);
+  assert.match(poll, /capture\(\{ pageUrl: s\.browserPage, target: targetsOf\(s\), timeoutMs: waited, accept: acceptOf\(s\.platform\) \}\)/);
 });
 
 import { extract as dtnExtract, DtnCsEmpty, DtnCsRefused } from "../lib/adapters/dtn-cs.mjs";
