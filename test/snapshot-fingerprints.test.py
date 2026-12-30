@@ -34,6 +34,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+import zlib
 from contextlib import redirect_stdout
 from pathlib import Path
 
@@ -320,6 +321,25 @@ class ReconstructedMarkedByItself(unittest.TestCase):
                             "--hashed", "2026-12-30")
             self.assertEqual(code, 1, out)
             self.assertIn("2026-12-29.json.gz: not a gzipped JSON snapshot", out)
+            self.assertFalse(ledger.exists() and ledger.read_text(), "nothing written")
+
+    def test_a_corrupt_gzip_stream_stops_the_run_with_an_error(self):
+        # a good gzip header over a broken deflate stream: gzip raises zlib.error, which is not an OSError
+        bad = bytearray(gzip.compress(b'{"day":"2026-12-29"}' * 50, mtime=0))
+        bad[10] = 0xFF
+        with self.assertRaises(zlib.error):
+            gzip.decompress(bytes(bad))
+        with tempfile.TemporaryDirectory() as d:
+            repo = archive(d)
+            (repo / "bids-daily" / "2026" / "2026-12-29.json.gz").write_bytes(bytes(bad))
+            commit_all(repo, "corrupt stream")
+            ledger = Path(d) / "fingerprints.jsonl"
+            code, out = run("run", "--ledger", str(ledger), "--from-git", str(repo), "--ref", "raw",
+                            "--hashed", "2026-12-30")
+            self.assertEqual(code, 1, out)
+            self.assertIn("::error title=snapshot fingerprints::2026-12-29.json.gz: not a gzipped JSON snapshot (error)",
+                          out)
+            self.assertIn("nothing written", out)
             self.assertFalse(ledger.exists() and ledger.read_text(), "nothing written")
 
     def test_the_marks_are_strict(self):

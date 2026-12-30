@@ -40,8 +40,12 @@ files as stored now.
   archive commit of that day (41 replaced earlier versions; 2026-09-01 was stored then for the first time). Their
   lines say `"rebuilt":"2026-10-27"`.
 
-From 2026-10-19 on, every snapshot was written by the live writer on its own day and carries no `origin`. A new file
-that carries one (a future backfill or rebuild) is marked `"rebuilt_by"` its hash day automatically.
+From 2026-10-19 on, every snapshot was written by the live writer on its own day and carries no `origin`.
+
+Only a reconstruction that sets `origin` in the file is marked automatically: the fingerprint job reads that field
+from every new file and marks its line `"rebuilt_by"` its hash day. The backfill and the board-history rebuild set
+it, and from 2026-12-29 so does a snapshot built on any day but its own (a hand build of a past day from an old
+file). A file rebuilt some other way without an `origin` would read as written live, so whoever makes one sets it.
 
 ## When a line is written
 
@@ -73,12 +77,16 @@ branch's copy is then behind, not edited. Update the branch from main (merge mai
 
 A line is never rewritten, so once a file has a line, replacing that file in the archive (even for a good reason)
 makes every run fail with "changed in the archive" and add nothing until the original bytes are back. To restore
-them on the archive branch, find the commit that holds the line's blob id and copy the file back from it:
+them, write the blob the line names straight back from the archive's own history, on the archive branch:
 
 ```
-git log --all --format=%H --find-object=<the line's git> -- bids-daily/<year>/<file>   # commits that hold it
-git checkout <that commit> -- bids-daily/<year>/<file>                                  # then commit and push
+git cat-file blob <the line's git> > bids-daily/<year>/<file>
+python3 scripts/snapshot_fingerprints.py hash bids-daily/<year>/<file>   # sha256 and git equal the line's
+# then commit and push
 ```
+
+Run it in a full clone of the archive branch (not a shallow one): the blob id names the exact bytes, and the
+history that holds them keeps them, whatever commits came after.
 
 ## How to recompute a line
 
