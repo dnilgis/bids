@@ -1,18 +1,12 @@
 {
- "generated": "2026-12-29T07:18:36Z",
+ "generated": "2026-12-30T07:12:18Z",
  "note": "Licensed grain dealers and warehouses as each state publishes them. Name, city, county and phone \u2014 no street address, so anything mapped from here is a town centroid. A dealer licence is not proof a farmer can sell there.",
  "counts": {
-  "businesses": 7127,
+  "businesses": 7128,
   "statesAsked": "all",
   "carriedFromCommitted": 0,
   "licensedButLocatedElsewhere": 32,
-  "incompleteSources": [
-   {
-    "url": "https://datcp.wi.gov/Documents/LicensedGrainDealersAndWarehouseKeepers.xls",
-    "state": "WI",
-    "why": "the live fetch failed (URLError: <urlopen error timed out>) and this run read the committed snapshot fixtures/registry-wi-datcp.xls instead"
-   }
-  ],
+  "incompleteSources": [],
   "byState": {
    "AL": 8,
    "AR": 133,
@@ -22,7 +16,7 @@
    "CT": 2,
    "DE": 3,
    "GA": 8,
-   "IA": 901,
+   "IA": 902,
    "ID": 74,
    "IL": 701,
    "IN": 396,
@@ -58,7 +52,7 @@
    "WY": 5
   },
   "both_licences": 1981,
-  "with_phone": 582
+  "with_phone": 583
  },
  "diagnostics": [
   {
@@ -217,62 +211,67 @@
     {
      "url": "https://data.iowaagriculture.gov/licensing_lists/graindealers/",
      "status": 200,
-     "bytes": 12068
+     "bytes": 12107
     },
     {
      "url": "POST offset=25",
-     "status": 200,
-     "bytes": 12405
-    },
-    {
-     "url": "POST offset=25",
-     "status": 200,
-     "bytes": 12405
-    },
-    {
-     "url": "POST offset=50",
-     "status": 200,
-     "bytes": 12448
-    },
-    {
-     "url": "POST offset=75",
-     "status": 200,
-     "bytes": 12443
-    },
-    {
-     "url": "POST offset=100",
      "status": 200,
      "bytes": 12444
     },
     {
+     "url": "POST offset=25",
+     "status": 200,
+     "bytes": 12444
+    },
+    {
+     "url": "POST offset=50",
+     "status": 200,
+     "bytes": 12487
+    },
+    {
+     "url": "POST offset=75",
+     "status": 200,
+     "bytes": 12501
+    },
+    {
+     "url": "POST offset=100",
+     "status": 200,
+     "bytes": 12461
+    },
+    {
      "url": "POST offset=125",
      "status": 200,
-     "bytes": 12364
+     "bytes": 12406
     },
     {
      "url": "POST offset=150",
      "status": 200,
-     "bytes": 12407
+     "bytes": 12444
     },
     {
      "url": "POST offset=175",
      "status": 200,
-     "bytes": 12464
+     "bytes": 12493
     },
     {
      "url": "POST offset=200",
      "status": 200,
-     "bytes": 12448
+     "bytes": 12496
     },
     {
      "url": "POST offset=225",
      "status": 200,
-     "bytes": 12316
+     "bytes": 12426
+    },
+    {
+     "url": "POST offset=250",
+     "status": 200,
+     "bytes": 9176
     }
    ],
    "statedTotal": {
     "shown": 25,
-    "total": 250
+    "total": 251
    },
    "tables": 1,
    "headerCells": [
@@ -281,7 +280,7 @@
     "County",
     "Phone"
    ],
-   "rowsSeen": 314,
+   "rowsSeen": 316,
    "columnMap": [
     {
      "rows": 2,
@@ -306,24 +305,25 @@
     25,
     25,
     25,
-    25
+    25,
+    1
    ],
    "offsetMode": "absolute",
    "tailSweep": [
     {
-     "offset": 225,
+     "offset": 226,
      "new": 0,
      "gotPageOneBack": false
     },
     {
-     "offset": 249,
+     "offset": 250,
      "new": 0,
      "gotPageOneBack": false
     }
    ],
-   "covered": 250,
-   "shortButCovered": "the page says 250 and 249 unique businesses came back; the walk read every row, so the difference is names repeating in the same town",
-   "kept": 249,
+   "covered": 251,
+   "shortButCovered": "the page says 251 and 250 unique businesses came back; the walk read every row, so the difference is names repeating in the same town",
+   "kept": 250,
    "sample": [
     {
      "name": "218 Grain, LLC",
@@ -411,7 +411,7 @@
      },
      {
       "param": "https://agriculture.mo.gov/grains/grainsearch.php?PageNum=2",
-      "bytes": 279677,
+      "bytes": 279676,
       "bytesDiffer": true,
       "newBusinesses": 0,
       "changed": false
@@ -446,7 +446,7 @@
      },
      {
       "param": "https://agriculture.mo.gov/grains/grainsearch.php?per_page=1000&page=2",
-      "bytes": 279677,
+      "bytes": 279678,
       "bytesDiffer": true,
       "newBusinesses": 0,
       "changed": false
@@ -462,7 +462,7 @@
     {
      "url": "https://agriculture.mo.gov/grains/grainsearch.php",
      "status": 200,
-     "bytes": 279678
+     "bytes": 279677
     }
    ],
    "tables": 1,
@@ -507,42 +507,45 @@
    "kept": 288,
    "sample": [
     {
-     "name": "Show-Me MFA Agri Services- Centralia",
-     "city": "Centralia",
-     "county": "Boone",
-     "phone": "(573) 682-2157",
-     "address": "202 N JeffersonPO Box 67",
-     "zip": "65240",
+     "name": "Cameron Co-operative Elevator Associatio",
+     "city": "Cameron",
+     "county": "Clinton",
+     "phone": "(816) 632-2124",
+     "address": "102 South Walnut",
+     "zip": "64429",
      "st": "MO",
-     "capacity": "2091000",
-     "licence": "WH-554",
+     "capacity": "2069000",
+     "licence": "WH-131",
      "kind": "dealer+warehouse",
+     "nameTruncated": true,
      "state": "MO"
     },
     {
-     "name": "MFA Northwest Agri Services- Maryville",
-     "city": "Maryville",
-     "county": "Nodaway",
-     "phone": "(660) 582-2102",
-     "address": "221 N Depot Street",
-     "zip": "64468",
+     "name": "Mid Missouri Agri Services- Sweet Springs",
+     "city": "Sweet Springs",
+     "county": "Saline",
+     "phone": "(660) 335-6355",
+     "address": "125 Lexington Ave",
+     "zip": "65351",
      "st": "MO",
-     "capacity": "3320000",
-     "licence": "WH-572",
+     "capacity": "2660000",
+     "licence": "WH-1031",
      "kind": "dealer+warehouse",
+     "nameRepaired": "city",
      "state": "MO"
     },
     {
-     "name": "ADM Processing- Mexico",
-     "city": "Mexico",
-     "county": "Audrain",
-     "phone": "(573) 581-4195",
-     "address": "400 E HoltPO Box 797",
-     "zip": "65265",
+     "name": "Producers Cooperative Association of Gir",
+     "city": "Liberal",
+     "county": "Barton",
+     "phone": "(417) 843-6465",
+     "address": "1246 W. Highway K",
+     "zip": "64762",
      "st": "MO",
-     "capacity": "2133000",
-     "licence": "WH-988",
+     "capacity": "3072000",
+     "licence": "WH-1086",
      "kind": "dealer+warehouse",
+     "nameTruncated": true,
      "state": "MO"
     }
    ],
@@ -764,18 +767,10 @@
    "kind": "dealer+warehouse",
    "note": "DATCP licensees, xls",
    "route": "xls",
-   "errors": [
-    "URLError: <urlopen error timed out>"
-   ],
-   "usedSnapshot": {
-    "path": "fixtures/registry-wi-datcp.xls",
-    "bytes": 3137536
-   },
-   "INCOMPLETE": "the live fetch failed (URLError: <urlopen error timed out>) and this run read the committed snapshot fixtures/registry-wi-datcp.xls instead",
    "pages": [
     {
      "url": "https://datcp.wi.gov/Documents/LicensedGrainDealersAndWarehouseKeepers.xls",
-     "status": null,
+     "status": 200,
      "bytes": 3137536
     }
    ],
@@ -824,9 +819,7 @@
      "st": "WI",
      "zip": "54747",
      "kind": "dealer+warehouse",
-     "state": "WI",
-     "via": "snapshot",
-     "snapshot": "fixtures/registry-wi-datcp.xls"
+     "state": "WI"
     },
     {
      "name": "24/7 Grain Services LLC",
@@ -836,9 +829,7 @@
      "st": "WI",
      "zip": "54805",
      "kind": "dealer+warehouse",
-     "state": "WI",
-     "via": "snapshot",
-     "snapshot": "fixtures/registry-wi-datcp.xls"
+     "state": "WI"
     },
     {
      "name": "Ace Ethanol, LLC",
@@ -848,9 +839,7 @@
      "st": "WI",
      "zip": "54768",
      "kind": "dealer+warehouse",
-     "state": "WI",
-     "via": "snapshot",
-     "snapshot": "fixtures/registry-wi-datcp.xls"
+     "state": "WI"
     }
    ],
    "state": "WI"
@@ -1584,7 +1573,7 @@
    "name": "CHS, Inc.",
    "city": "Inver Grove Heights",
    "county": null,
-   "phone": "651-355-3289",
+   "phone": "651-355-4962",
    "state": null,
    "address": null,
    "zip": null,
@@ -20918,6 +20907,29 @@
     "warehouse"
    ],
    "source": "registry-wcmd"
+  },
+  {
+   "name": "Fremont Farms Cooperative",
+   "city": "Malcolm",
+   "county": "Poweshiek",
+   "phone": "641-528-3447",
+   "state": "IA",
+   "address": null,
+   "zip": null,
+   "capacity": null,
+   "licenceClass": null,
+   "licenceStatus": null,
+   "nameTruncated": null,
+   "nameRepaired": null,
+   "outOfState": null,
+   "licensedBy": null,
+   "cityAlt": null,
+   "nameAlt": null,
+   "facility": null,
+   "licences": [
+    "dealer"
+   ],
+   "source": "registry-ia"
   },
   {
    "name": "Heartland Co-op",
@@ -85812,8 +85824,8 @@
    "state": "MO",
    "address": "1246 W. Highway K",
    "zip": "64762",
-   "capacity": null,
-   "licenceClass": null,
+   "capacity": "3072000",
+   "licenceClass": "WH-1086",
    "licenceStatus": null,
    "nameTruncated": true,
    "nameRepaired": null,
