@@ -1,5 +1,5 @@
 {
- "generated": "2026-12-30T07:23:52Z",
+ "generated": "2026-12-31T07:28:02Z",
  "note": "What each state publishes and in what shape. Candidates were found by search; most had never been opened when this list was written. Nothing here is parsed or trusted \u2014 this is reconnaissance.",
  "results": [
   {
@@ -22,7 +22,7 @@
    "url": "https://data.iowaagriculture.gov/licensing_lists/graindealers/",
    "status": 200,
    "contentType": "text/html",
-   "bytes": 12107,
+   "bytes": 12120,
    "ua": "ours",
    "rows": 26,
    "headerCells": [
@@ -37,7 +37,7 @@
    "expected": "licensing list, dealers",
    "confidence": "confirmed, 251 rows, paginated",
    "kept": "debug/registries/survey/ia-licensing-list-dealers.html",
-   "keptBytes": 10718
+   "keptBytes": 10731
   },
   {
    "url": "https://data.iowaagriculture.gov/licensing_lists/grainwarehouse/",
@@ -64,7 +64,7 @@
    "url": "https://agriculture.mo.gov/grains/grainsearch.php",
    "status": 200,
    "contentType": "text/html",
-   "bytes": 279687,
+   "bytes": 279685,
    "ua": "ours",
    "rows": 304,
    "headerCells": [
@@ -219,7 +219,7 @@
    "url": "https://www.mda.state.mn.us/warehouse-licensing",
    "status": 200,
    "contentType": "text/html",
-   "bytes": 15060,
+   "bytes": 15061,
    "ua": "ours",
    "rows": 0,
    "headerCells": [],
@@ -229,7 +229,7 @@
    "expected": "warehouse licensing",
    "confidence": "search 2026-09-04, unopened",
    "kept": "debug/registries/survey/mn-warehouse-licensing.html",
-   "keptBytes": 2668
+   "keptBytes": 2669
   },
   {
    "url": "https://www2.mda.state.mn.us/webapp/lis/default.jsp",
@@ -479,26 +479,16 @@
   },
   {
    "url": "https://prod-agr.mt.gov/Topics/A-D/Commodity-Pages/Commodity-Warehouse-License",
-   "status": 200,
-   "contentType": "text/html",
-   "bytes": 196631,
-   "ua": "ours",
-   "rows": 0,
-   "headerCells": [],
-   "dataLinks": [
-    "../../../Home/Montana-Dept-Agriculture-Annual-Plan.pdf",
-    "../../../_docs/Legislative-docs/Org-Chart.pdf",
-    "../../../_docs/commodities-docs/CommodityLic_CDForm.pdf",
-    "../../../_docs/commodities-docs/CommodityLic_LetterCreditForm.pdf",
-    "https://agr.mt.gov/_docs/weeds-docs/Fall-2025-EDRR-Webinar-Invite.pdf",
-    "../../../_docs/commodities-docs/CommodityLic_BondingForm.pdf"
+   "status": 0,
+   "ua": "ours, slow",
+   "error": "URLError: <urlopen error timed out>",
+   "attempts": [
+    "URLError: <urlopen error timed out>",
+    "URLError: <urlopen error timed out>"
    ],
-   "shape": "page offering a data file",
    "state": "MT",
    "expected": "commodity warehouse licence",
-   "confidence": "search 2026-09-04, unopened",
-   "kept": "debug/registries/survey/mt-commodity-warehouse-licence.html",
-   "keptBytes": 78169
+   "confidence": "search 2026-09-04, unopened"
   },
   {
    "url": "https://ag.ok.gov/licensing-permits/",
@@ -599,7 +589,7 @@
    "url": "http://agr.georgia.gov/warehouse.aspx",
    "status": 200,
    "contentType": "text/html",
-   "bytes": 113636,
+   "bytes": 113752,
    "ua": "ours",
    "rows": 0,
    "headerCells": [],
@@ -609,13 +599,13 @@
    "expected": "state licensed warehouses",
    "confidence": "from grainjournal.com 2026-09-04; unopened",
    "kept": "debug/registries/survey/ga-state-licensed-warehouses.html",
-   "keptBytes": 108109
+   "keptBytes": 108225
   },
   {
    "url": "http://mda.maryland.gov/foodfeedquality/Pages/grain.aspx",
    "status": 200,
    "contentType": "text/html",
-   "bytes": 68758,
+   "bytes": 68788,
    "ua": "ours",
    "rows": 0,
    "headerCells": [],
@@ -625,7 +615,7 @@
    "expected": "grain licensing",
    "confidence": "from grainjournal.com 2026-09-04; unopened",
    "kept": "debug/registries/survey/md-grain-licensing.html",
-   "keptBytes": 65825
+   "keptBytes": 65855
   },
   {
    "url": "https://www.mdac.ms.gov/bureaus-departments/regulatory-services/grain-dealers-warehouses/",
@@ -677,8 +667,12 @@
   {
    "url": "https://mtplants.mt.gov/Licenses/External/ExternalLicenseSearch.aspx",
    "status": 0,
-   "ua": "ours",
-   "error": "HTTPError: HTTP Error 302: The HTTP server returned a redirect error that would lead to an infinite loop.\nThe last 30x error message was:\nFou -> /Licenses/External/ExternalLicenseSearch.aspx",
+   "ua": "ours, slow",
+   "error": "URLError: <urlopen error timed out>",
+   "attempts": [
+    "URLError: <urlopen error timed out>",
+    "URLError: <urlopen error timed out>"
+   ],
    "state": "MT",
    "expected": "licence search",
    "confidence": "from grainjournal.com 2026-09-04; unopened"
@@ -836,7 +830,7 @@
    "url": "https://publicdashboards.dl.usda.gov/t/MRP_PUB/views/WCMDDashboard/WCMDDashboard?:isGuestRedirectFromVizportal=y&:embed=y",
    "status": 200,
    "contentType": "text/html",
-   "bytes": 9720,
+   "bytes": 9725,
    "ua": "ours",
    "rows": 0,
    "headerCells": [],
@@ -962,7 +956,7 @@
    "url": "https://catalog.data.gov/dataset/uswa-active-warehouses",
    "status": 200,
    "contentType": "text/html",
-   "bytes": 135345,
+   "bytes": 134959,
    "ua": "ours",
    "rows": 17,
    "headerCells": [
@@ -987,7 +981,7 @@
    "expected": "USWA active warehouses, data.gov",
    "confidence": "read 2026-09-04: its only distribution is a PDF at fsa.usda.gov",
    "kept": "debug/registries/survey/us-uswa-active-warehouses-data-gov.html",
-   "keptBytes": 51011
+   "keptBytes": 50625
   },
   {
    "url": "http://www.fsa.usda.gov/Internet/FSA_File/whselst2010.pdf",
