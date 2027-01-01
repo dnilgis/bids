@@ -1,5 +1,5 @@
 {
- "generated": "2026-12-31T07:28:02Z",
+ "generated": "2027-01-01T07:26:50Z",
  "note": "What each state publishes and in what shape. Candidates were found by search; most had never been opened when this list was written. Nothing here is parsed or trusted \u2014 this is reconnaissance.",
  "results": [
   {
@@ -64,7 +64,7 @@
    "url": "https://agriculture.mo.gov/grains/grainsearch.php",
    "status": 200,
    "contentType": "text/html",
-   "bytes": 279685,
+   "bytes": 280119,
    "ua": "ours",
    "rows": 304,
    "headerCells": [
@@ -90,7 +90,7 @@
    "expected": "dealer/warehouse database",
    "confidence": "confirmed, 304 rows",
    "kept": "debug/registries/survey/mo-dealer-warehouse-database.html",
-   "keptBytes": 270355
+   "keptBytes": 270478
   },
   {
    "url": "https://psc.nebraska.gov/sites/default/files/doc/administration/RR-212/Mailing%20List%20GDGW,%20Interested%20Parties,%20&%20Insurance%20Carriers.pdf",
@@ -219,7 +219,7 @@
    "url": "https://www.mda.state.mn.us/warehouse-licensing",
    "status": 200,
    "contentType": "text/html",
-   "bytes": 15061,
+   "bytes": 15060,
    "ua": "ours",
    "rows": 0,
    "headerCells": [],
@@ -229,7 +229,7 @@
    "expected": "warehouse licensing",
    "confidence": "search 2026-09-04, unopened",
    "kept": "debug/registries/survey/mn-warehouse-licensing.html",
-   "keptBytes": 2669
+   "keptBytes": 2668
   },
   {
    "url": "https://www2.mda.state.mn.us/webapp/lis/default.jsp",
@@ -314,7 +314,7 @@
    "url": "https://texasagriculture.gov/Home/Production-Agriculture/Grain-Warehouse",
    "status": 200,
    "contentType": "text/html",
-   "bytes": 68342,
+   "bytes": 68251,
    "ua": "ours",
    "rows": 36,
    "headerCells": [
@@ -345,7 +345,7 @@
    "expected": "grain warehouse programme",
    "confidence": "READ 2026-09-04: a programme page. Its 36 <tr> are FORMS, not warehouses \u2014 the survey's own row count called it a table and was wrong. The list is one link down",
    "kept": "debug/registries/survey/tx-grain-warehouse-programme.html",
-   "keptBytes": 56374
+   "keptBytes": 56278
   },
   {
    "url": "https://texasagriculture.gov/Portals/0/Reports/PIR/grain_warehouse.xls?ver=8h5xCiF7GXXNfllq9gtibA%3d%3d",
@@ -479,16 +479,26 @@
   },
   {
    "url": "https://prod-agr.mt.gov/Topics/A-D/Commodity-Pages/Commodity-Warehouse-License",
-   "status": 0,
-   "ua": "ours, slow",
-   "error": "URLError: <urlopen error timed out>",
-   "attempts": [
-    "URLError: <urlopen error timed out>",
-    "URLError: <urlopen error timed out>"
+   "status": 200,
+   "contentType": "text/html",
+   "bytes": 196631,
+   "ua": "ours",
+   "rows": 0,
+   "headerCells": [],
+   "dataLinks": [
+    "../../../Home/Montana-Dept-Agriculture-Annual-Plan.pdf",
+    "../../../_docs/Legislative-docs/Org-Chart.pdf",
+    "../../../_docs/commodities-docs/CommodityLic_CDForm.pdf",
+    "../../../_docs/commodities-docs/CommodityLic_LetterCreditForm.pdf",
+    "https://agr.mt.gov/_docs/weeds-docs/Fall-2025-EDRR-Webinar-Invite.pdf",
+    "../../../_docs/commodities-docs/CommodityLic_BondingForm.pdf"
    ],
+   "shape": "page offering a data file",
    "state": "MT",
    "expected": "commodity warehouse licence",
-   "confidence": "search 2026-09-04, unopened"
+   "confidence": "search 2026-09-04, unopened",
+   "kept": "debug/registries/survey/mt-commodity-warehouse-licence.html",
+   "keptBytes": 78169
   },
   {
    "url": "https://ag.ok.gov/licensing-permits/",
@@ -605,7 +615,7 @@
    "url": "http://mda.maryland.gov/foodfeedquality/Pages/grain.aspx",
    "status": 200,
    "contentType": "text/html",
-   "bytes": 68788,
+   "bytes": 68662,
    "ua": "ours",
    "rows": 0,
    "headerCells": [],
@@ -615,13 +625,13 @@
    "expected": "grain licensing",
    "confidence": "from grainjournal.com 2026-09-04; unopened",
    "kept": "debug/registries/survey/md-grain-licensing.html",
-   "keptBytes": 65855
+   "keptBytes": 65729
   },
   {
    "url": "https://www.mdac.ms.gov/bureaus-departments/regulatory-services/grain-dealers-warehouses/",
    "status": 200,
    "contentType": "text/html",
-   "bytes": 484177,
+   "bytes": 484173,
    "ua": "ours",
    "rows": 0,
    "headerCells": [],
@@ -667,12 +677,8 @@
   {
    "url": "https://mtplants.mt.gov/Licenses/External/ExternalLicenseSearch.aspx",
    "status": 0,
-   "ua": "ours, slow",
-   "error": "URLError: <urlopen error timed out>",
-   "attempts": [
-    "URLError: <urlopen error timed out>",
-    "URLError: <urlopen error timed out>"
-   ],
+   "ua": "ours",
+   "error": "HTTPError: HTTP Error 302: The HTTP server returned a redirect error that would lead to an infinite loop.\nThe last 30x error message was:\nFou -> /Licenses/External/ExternalLicenseSearch.aspx",
    "state": "MT",
    "expected": "licence search",
    "confidence": "from grainjournal.com 2026-09-04; unopened"
